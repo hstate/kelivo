@@ -88,8 +88,9 @@ abstract final class _MemoryRebuild {
     var calls = 0;
     Future<String> call(String prompt) async {
       if (calls >= 32) throw const FormatException('rebuild_yield');
-      if (!await inputsValid())
+      if (!await inputsValid()) {
         throw const FormatException('rebuild_source_changed');
+      }
       calls++;
       return generate(prompt);
     }
@@ -123,8 +124,9 @@ abstract final class _MemoryRebuild {
     var candidates = decode(state['candidates']);
     if (state['phase'] == 'extract') {
       final start = state['cursor'] as int;
-      if (start < 0 || start > chunks.length)
+      if (start < 0 || start > chunks.length) {
         throw const FormatException('rebuild_cursor');
+      }
       for (var index = start; index < chunks.length; index++) {
         final prompt = MemoryConsolidator.buildPrompt(
           scopeKey: scopeKey,
@@ -177,16 +179,18 @@ abstract final class _MemoryRebuild {
           group = [];
           size = 0;
         }
-        if (cost > 24000)
+        if (cost > 24000) {
           throw const FormatException('rebuild_candidate_budget');
+        }
         group.add(claim);
         size += cost;
       }
       if (group.isNotEmpty) groups.add(group);
       final merged = decode(state['nextCandidates']);
       final cursor = state['cursor'] as int;
-      if (cursor < 0 || cursor > groups.length)
+      if (cursor < 0 || cursor > groups.length) {
         throw const FormatException('rebuild_merge_cursor');
+      }
       for (var index = cursor; index < groups.length; index++) {
         final selected = groups[index];
         final ids = selected

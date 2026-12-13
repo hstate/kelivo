@@ -520,8 +520,9 @@ final class BusinessSettingsMerger {
       final activity = RecentActivity.fromJson(
         _jsonMap(row.payload, 'memory_activity_v1'),
       );
-      if (activity.excluded)
+      if (activity.excluded) {
         byId[row.id] = row.copyWith(payload: jsonEncode(activity.toJson()));
+      }
     }
     return _assignSortOrders(byId.values.toList());
   }

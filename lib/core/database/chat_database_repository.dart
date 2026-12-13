@@ -10181,8 +10181,9 @@ WHERE m.conversation_id = ?2 AND c.assistant_id = ?3
         observedAt: source.observedAt,
       );
       if (current.length != 1 ||
-          current.single.sourceRevision != source.sourceRevision)
+          current.single.sourceRevision != source.sourceRevision) {
         return false;
+      }
     }
     return true;
   }
@@ -10202,8 +10203,12 @@ WHERE m.conversation_id = ?2 AND c.assistant_id = ?3
                   owner != assistantId))) {
         return false;
       }
-      if (!await validateMemoryEvidence(evidence: [source], assistantId: owner))
+      if (!await validateMemoryEvidence(
+        evidence: [source],
+        assistantId: owner,
+      )) {
         return false;
+      }
     }
     return true;
   }
@@ -10215,8 +10220,9 @@ WHERE m.conversation_id = ?2 AND c.assistant_id = ?3
   >
   readRecentActivityHead(String conversationId, String assistantId) async {
     final conversation = await getConversation(conversationId);
-    if (conversation == null || conversation.assistantId != assistantId)
+    if (conversation == null || conversation.assistantId != assistantId) {
       return null;
+    }
     final ids = <String>[];
     await readSelectedMessageTextTail(
       conversationId,
@@ -10349,8 +10355,9 @@ ORDER BY c.updated_at ASC, c.id ASC LIMIT ?4
         endOrder = message.order;
         continue;
       }
-      if (accepted.isNotEmpty && characters + message.text.length > 12000)
+      if (accepted.isNotEmpty && characters + message.text.length > 12000) {
         break;
+      }
       if (accepted.isEmpty) startOrder = message.order;
       accepted.add(message);
       endOrder = message.order;
@@ -10399,13 +10406,16 @@ ORDER BY c.updated_at ASC, c.id ASC LIMIT ?4
     final now = DateTime.now().toUtc();
     final visible = <MemoryEntry>[];
     for (final entry in await queryVisibleMemories(assistantId: assistantId)) {
-      if (!entry.metadata.usableAt(now) || !entry.metadata.hasStableObservation)
+      if (!entry.metadata.usableAt(now) ||
+          !entry.metadata.hasStableObservation) {
         continue;
+      }
       if (!await validateKnowledgeEvidence(
         evidence: entry.metadata.evidence,
         assistantId: assistantId,
-      ))
+      )) {
         continue;
+      }
       visible.add(entry);
     }
     return (
@@ -10446,8 +10456,9 @@ ORDER BY c.updated_at ASC, c.id ASC LIMIT ?4
         if (await validateKnowledgeEvidence(
           evidence: [for (final memory in sources) ...memory.metadata.evidence],
           assistantId: assistantId,
-        ))
+        )) {
           claims.add(claim);
+        }
       }
     }
     return claims;
@@ -10474,8 +10485,9 @@ ORDER BY c.updated_at ASC, c.id ASC LIMIT ?4
           activity.updatedAt.isBefore(now.subtract(const Duration(days: 7))) ||
           activity.updatedAt.isAfter(now) ||
           (activity.scopeKey != 'global' &&
-              activity.scopeKey != 'assistant:$assistantId'))
+              activity.scopeKey != 'assistant:$assistantId')) {
         continue;
+      }
       final head = await readRecentActivityHead(
         activity.conversationId,
         activity.assistantId,

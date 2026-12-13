@@ -286,8 +286,9 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       for (final memory in expectedMemories) memory.id: memory.revision,
     };
     if (all.length != expected.length ||
-        all.any((memory) => expected[memory.id] != memory.revision))
+        all.any((memory) => expected[memory.id] != memory.revision)) {
       return false;
+    }
     final sources = <String, MemoryEvidence>{};
     final resolvedPending = [
       for (final fact in await adaptive.readPendingFacts())
@@ -336,9 +337,13 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
     for (final item in [...candidates, ...result.corrections]) {
       addCandidateSources(item);
     }
-    for (final item in result.supersedes) addCandidateSources(item.candidate);
+    for (final item in result.supersedes) {
+      addCandidateSources(item.candidate);
+    }
     if (result.activity != null) addSources(result.activity!.evidence);
-    for (final item in result.forgetRequests) addSources(item.evidence);
+    for (final item in result.forgetRequests) {
+      addSources(item.evidence);
+    }
     if (pending != null &&
         pending.upserts.any(
           (fact) =>
@@ -428,7 +433,9 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
           for (final source in old.metadata.evidence) source.id: source,
         };
         final before = evidence.length;
-        for (final source in item.evidence) evidence[source.id] = source;
+        for (final source in item.evidence) {
+          evidence[source.id] = source;
+        }
         final kind =
             old.metadata.evidenceKind == MemoryEvidenceKind.observed &&
                 item.evidenceKind == MemoryEvidenceKind.explicit
@@ -469,7 +476,9 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       return id;
     }
 
-    for (final item in candidates) addCandidate(item);
+    for (final item in candidates) {
+      addCandidate(item);
+    }
     for (final item in result.supersedes) {
       final index = next.indexWhere((entry) => entry.id == item.targetMemoryId);
       if (index < 0) return false;
@@ -537,7 +546,7 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       final pending = raw == null
           ? await adaptive.readForgetIntents()
           : [
-              for (final item in jsonDecode(raw) as List)
+              for (final item in jsonDecode(raw as String) as List)
                 MemoryForgetIntent.fromJson(
                   (item as Map).cast<String, dynamic>(),
                 ),
@@ -573,7 +582,9 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
                 ),
             ];
       final byId = {for (final fact in current) fact.id: fact};
-      for (final id in pending.removeIds) byId.remove(id);
+      for (final id in pending.removeIds) {
+        byId.remove(id);
+      }
       final active = {
         for (final entry in next)
           if (entry.status == MemoryStatus.active)
@@ -747,36 +758,39 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
 
   /// Independent evidence is deduplicated by user revision, not by runs or
   /// regenerated assistant messages. Confirmation does not reorder facts.
-  Future<bool> attachEvidence(
-    String id,
-    List<MemoryEvidence> evidence,
-  ) => runExclusive(() async {
-    final all = await readAll();
-    final index = all.indexWhere((item) => item.id == id);
-    if (index < 0) return false;
-    final entry = all[index];
-    final byId = {for (final item in entry.metadata.evidence) item.id: item};
-    for (final item in evidence) {
-      final expectedScope = entry.scope == MemoryScope.global
-          ? 'global'
-          : 'assistant:${entry.assistantId}';
-      if (item.scopeKey != expectedScope) {
-        throw const FormatException('memory_evidence_scope');
-      }
-      byId[item.id] = item;
-    }
-    if (jsonEncode([for (final item in byId.values) item.toJson()]) ==
-        jsonEncode([for (final item in entry.metadata.evidence) item.toJson()]))
-      return true;
-    all[index] = entry.copyWith(
-      metadata: entry.metadata.copyWith(
-        evidence: byId.values.toList(),
-        lastConfirmedAt: DateTime.now().toUtc(),
-      ),
-    );
-    await writeAll(all);
-    return true;
-  });
+  Future<bool> attachEvidence(String id, List<MemoryEvidence> evidence) =>
+      runExclusive(() async {
+        final all = await readAll();
+        final index = all.indexWhere((item) => item.id == id);
+        if (index < 0) return false;
+        final entry = all[index];
+        final byId = {
+          for (final item in entry.metadata.evidence) item.id: item,
+        };
+        for (final item in evidence) {
+          final expectedScope = entry.scope == MemoryScope.global
+              ? 'global'
+              : 'assistant:${entry.assistantId}';
+          if (item.scopeKey != expectedScope) {
+            throw const FormatException('memory_evidence_scope');
+          }
+          byId[item.id] = item;
+        }
+        if (jsonEncode([for (final item in byId.values) item.toJson()]) ==
+            jsonEncode([
+              for (final item in entry.metadata.evidence) item.toJson(),
+            ])) {
+          return true;
+        }
+        all[index] = entry.copyWith(
+          metadata: entry.metadata.copyWith(
+            evidence: byId.values.toList(),
+            lastConfirmedAt: DateTime.now().toUtc(),
+          ),
+        );
+        await writeAll(all);
+        return true;
+      });
 
   /// Correct a derived claim without rewriting its truthful source facts.
   /// The replacement is an authoritative manual fact with explicit source links.
@@ -786,8 +800,9 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
     required String content,
   }) => runExclusive(() async {
     final text = content.trim();
-    if (!isMemoryScopeKey(scopeKey) || text.isEmpty || text.length > 1600)
+    if (!isMemoryScopeKey(scopeKey) || text.isEmpty || text.length > 1600) {
       return false;
+    }
     final all = await readAll();
     final snapshots = await adaptive.readKnowledge();
     final snapshot = snapshots
@@ -797,15 +812,17 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
         !snapshot.claims.any(
           (claim) =>
               jsonEncode(claim.toJson()) == jsonEncode(expected.toJson()),
-        ))
+        )) {
       return false;
+    }
     final now = DateTime.now().toUtc();
     if (!AdaptiveMemoryRepository.validClaims(
       snapshot,
       all,
       now,
-    ).any((claim) => claim.id == expected.id))
+    ).any((claim) => claim.id == expected.id)) {
       return false;
+    }
     final entry = MemoryEntry(
       id: _newUniqueId({for (final item in all) item.id}),
       scope: scopeKey == 'global' ? MemoryScope.global : MemoryScope.assistant,
@@ -884,14 +901,17 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       final all = await readAll();
       final index = all.indexWhere((entry) => entry.id == id);
       if (index == -1 ||
-          (expectedRevision != null && all[index].revision != expectedRevision))
+          (expectedRevision != null &&
+              all[index].revision != expectedRevision)) {
         return null;
+      }
       final current = all[index];
       if (!manualEdit &&
           (current.source == MemorySource.manual ||
               current.metadata.userConfirmed ||
-              current.metadata.userPinned))
+              current.metadata.userPinned)) {
         return null;
+      }
       final updated = current.copyWith(
         content: content,
         source: manualEdit ? MemorySource.manual : current.source,
@@ -995,8 +1015,9 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
           (!manualEdit &&
               (current.source == MemorySource.manual ||
                   current.metadata.userConfirmed ||
-                  current.metadata.userPinned)))
+                  current.metadata.userPinned))) {
         return false;
+      }
       if (all[index].status == MemoryStatus.archived) {
         _stripReverseRelatedIds(all, id);
         if (await canCommit?.call() == false) throw const MemoryCommitRevoked();
@@ -1107,8 +1128,9 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       }
       if (evidence.isEmpty &&
           memory.source != MemorySource.manual &&
-          !memory.metadata.userConfirmed)
+          !memory.metadata.userConfirmed) {
         continue;
+      }
       final unstable =
           memory.metadata.evidenceKind == MemoryEvidenceKind.observed &&
           evidence.map((source) => source.rootConversationId).toSet().length <
@@ -1179,7 +1201,7 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       conversations.addAll(
         memory.metadata.evidence.map((source) => source.conversationId),
       );
-      if (messages.isNotEmpty)
+      if (messages.isNotEmpty) {
         policies.add(
           MemoryForgetPolicy(
             id: 'forget:${memory.id}:${now.microsecondsSinceEpoch}',
@@ -1188,6 +1210,7 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
             effectiveAt: now,
           ),
         );
+      }
     }
     final removedIds = all
         .where(

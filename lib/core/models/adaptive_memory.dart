@@ -1,5 +1,4 @@
 import 'memory_entry.dart';
-import 'memory_metadata.dart';
 
 bool isMemoryScopeKey(String value) =>
     value == 'global' ||

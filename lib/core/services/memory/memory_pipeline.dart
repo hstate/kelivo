@@ -3,7 +3,6 @@ import '../../models/usage_event.dart';
 import 'dart:async';
 import 'dart:collection';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../utils/utf16_safe_cut.dart';
@@ -282,8 +281,9 @@ class MemoryPipelineService {
     if (!_disposed &&
         _queue.isNotEmpty &&
         _isForeground &&
-        !chatService.hasActiveGenerations)
+        !chatService.hasActiveGenerations) {
       unawaited(_drain());
+    }
   }
 
   Future<String> _callMemoryModel({
@@ -411,8 +411,9 @@ class MemoryPipelineService {
             task.state == MemoryJobState.completed ||
             task.state == MemoryJobState.blocked ||
             task.state == MemoryJobState.running ||
-            (task.nextAttemptAt?.isAfter(now) ?? false))
+            (task.nextAttemptAt?.isAfter(now) ?? false)) {
           continue;
+        }
         final conversationId = task.conversationId;
         if (conversationId == null) continue;
         final conversation = await chatRepository.getConversation(
@@ -470,8 +471,9 @@ class MemoryPipelineService {
     if (config.disabledModels.contains(model) ||
         (config.models.isNotEmpty &&
             !config.models.contains(model) &&
-            config.modelOverrides[model] == null))
+            config.modelOverrides[model] == null)) {
       return;
+    }
     final owners = _assistants().assistants
         .where(
           (assistant) => assistant.enableMemory && assistant.autoOrganizeMemory,
@@ -572,8 +574,9 @@ class MemoryPipelineService {
       if (assistant == null ||
           !assistant.enableMemory ||
           !assistant.allowPastConversationRecall ||
-          chatService.isTemporaryConversation(conversationId))
+          chatService.isTemporaryConversation(conversationId)) {
         return;
+      }
       final scope = MemorySmartAdd.resolveScopeForExtracted(
         policy: assistant.memoryWriteScope,
         scopeAttr: null,
@@ -796,13 +799,14 @@ class MemoryPipelineService {
         )
         .toList();
     for (final old in replaced) {
-      if (old.persisted != null)
+      if (old.persisted != null) {
         await repository.adaptive.putJob(
           old.persisted!.transition(
             MemoryJobState.completed,
             DateTime.now().toUtc(),
           ),
         );
+      }
       _queue.remove(old);
     }
     _queue.addLast(job);
@@ -1105,8 +1109,9 @@ class MemoryPipelineService {
             chatService.isTemporaryConversation(job.conversationId) ||
             current == null ||
             current.assistantId != assistant.id ||
-            current.lastMemoryExtractedOrder != watermark)
+            current.lastMemoryExtractedOrder != watermark) {
           return false;
+        }
         final verified = await chatRepository.readMemoryWriterWindow(
           conversationId: job.conversationId,
           assistantId: assistant.id,
@@ -1117,8 +1122,9 @@ class MemoryPipelineService {
         );
         if (verified == null ||
             verified.messages.isNotEmpty ||
-            verified.endOrder != input.endOrder)
+            verified.endOrder != input.endOrder) {
           return false;
+        }
         await chatRepository.setConversationLastMemoryExtractedOrder(
           job.conversationId,
           input.endOrder,
@@ -1440,8 +1446,9 @@ class MemoryPipelineService {
             chatService.isTemporaryConversation(job.conversationId) ||
             current == null ||
             current.assistantId != assistant.id ||
-            current.lastMemoryExtractedOrder != watermark)
+            current.lastMemoryExtractedOrder != watermark) {
           return false;
+        }
         // Re-read under the mutation lock; an exclusion may have changed.
         final verified = await chatRepository.readMemoryWriterWindow(
           conversationId: job.conversationId,
@@ -1453,8 +1460,9 @@ class MemoryPipelineService {
         );
         if (verified == null ||
             verified.messages.isNotEmpty ||
-            verified.endOrder != input.endOrder)
+            verified.endOrder != input.endOrder) {
           return false;
+        }
         await chatRepository.setConversationLastMemoryExtractedOrder(
           job.conversationId,
           input.endOrder,
@@ -1885,8 +1893,9 @@ class MemoryPipelineService {
         label: 'memory_conflict_judge',
       );
       judgeStep?.appendPrompt(prompt);
-      if (!canCommit())
+      if (!canCommit()) {
         return _ConflictResolution(result: result, aborted: true);
+      }
       final judgeRequestId = const Uuid().v4();
       void cancelJudge() {
         MemoryModelScheduler.shared.notifyStateChanged();
@@ -2122,8 +2131,9 @@ class MemoryPipelineService {
   /// Cancels only the selected consolidation execution, not other scopes.
   Future<bool> cancelConsolidation(MemoryJob job) async {
     if (job.type != MemoryJobType.consolidate &&
-        job.type != MemoryJobType.rebuild)
+        job.type != MemoryJobType.rebuild) {
       return false;
+    }
     _consolidationCancels[job.runId]?.call();
     return repository.adaptive.cancelJob(job, DateTime.now().toUtc());
   }
@@ -2133,8 +2143,9 @@ class MemoryPipelineService {
     bool allowLargeRebuild = false,
   }) async {
     if (expected.type != MemoryJobType.consolidate &&
-        expected.type != MemoryJobType.rebuild)
+        expected.type != MemoryJobType.rebuild) {
       return false;
+    }
     final current = (await repository.adaptive.readJobs())
         .where((job) => job.id == expected.id)
         .firstOrNull;
@@ -2142,8 +2153,9 @@ class MemoryPipelineService {
         current.state == MemoryJobState.running ||
         current.state == MemoryJobState.completed ||
         current.runId != expected.runId ||
-        current.updatedAt != expected.updatedAt)
+        current.updatedAt != expected.updatedAt) {
       return false;
+    }
     final conversationId = current.conversationId;
     if (conversationId == null) return false;
     final conversation = await chatRepository.getConversation(conversationId);
@@ -2156,8 +2168,9 @@ class MemoryPipelineService {
       scopeAttr: null,
     );
     if (current.scopeKey !=
-        (scope == MemoryScope.global ? 'global' : 'assistant:$assistantId'))
+        (scope == MemoryScope.global ? 'global' : 'assistant:$assistantId')) {
       return false;
+    }
     return consolidateScope(
       assistantId: assistantId,
       conversationId: conversationId,
@@ -2185,8 +2198,9 @@ class MemoryPipelineService {
     if (assistant == null ||
         !assistant.enableMemory ||
         (!manual && !assistant.autoOrganizeMemory) ||
-        chatService.isTemporaryConversation(conversationId))
+        chatService.isTemporaryConversation(conversationId)) {
       return false;
+    }
     final providerId = settings.memoryModelProvider;
     final modelId = settings.memoryModelId;
     if (providerId == null || modelId == null) return false;
@@ -2217,8 +2231,9 @@ class MemoryPipelineService {
     if (config.disabledModels.contains(modelId) ||
         (config.models.isNotEmpty &&
             !config.models.contains(modelId) &&
-            config.modelOverrides[modelId] == null))
+            config.modelOverrides[modelId] == null)) {
       return false;
+    }
     final id = 'consolidate:$scopeKey';
     final oldJob = (await repository.adaptive.readJobs())
         .where((job) => job.id == id)
@@ -2249,8 +2264,9 @@ class MemoryPipelineService {
         !correction &&
         oldJob != null &&
         (oldJob.state == MemoryJobState.blocked ||
-            (oldJob.nextAttemptAt?.isAfter(now) ?? false)))
+            (oldJob.nextAttemptAt?.isAfter(now) ?? false))) {
       return false;
+    }
     final modelKey = '$providerId::$modelId';
     final oldProgress = oldJob?.checkpoint;
     final approved =
@@ -2297,8 +2313,9 @@ class MemoryPipelineService {
       job,
       canCommit: allowed,
       requireExisting: resume,
-    ))
+    )) {
       return false;
+    }
     _consolidationCancels[job.runId!] = () {
       cancelled = true;
       MemoryModelScheduler.shared.notifyStateChanged();

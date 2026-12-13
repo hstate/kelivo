@@ -1391,12 +1391,13 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
           pending: MemoryPendingUpdate(upserts: [fact]),
         );
         respondToModel = (prompt, _) async {
-          if (prompt.contains('记忆冲突判断器'))
+          if (prompt.contains('记忆冲突判断器')) {
             return jsonEncode({
               'decisions': [
                 {'index': 1, 'decision': 'supersede', 'targetMemoryId': old.id},
               ],
             });
+          }
           return jsonEncode({'claims': <Object>[]});
         };
         expect(await pipeline.retryPendingFact(fact), isTrue);

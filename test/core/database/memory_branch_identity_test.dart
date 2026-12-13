@@ -8,7 +8,6 @@ import 'package:Kelivo/core/models/adaptive_memory.dart';
 import 'package:Kelivo/core/models/chat_message.dart';
 import 'package:Kelivo/core/models/conversation.dart';
 import 'package:Kelivo/core/models/memory_entry.dart';
-import 'package:Kelivo/core/models/memory_metadata.dart';
 import 'package:Kelivo/core/services/memory/memory_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 

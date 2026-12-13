@@ -94,10 +94,11 @@ class _AdaptiveMemoryTasksSectionState
   }
 
   void _message(String message) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<bool> _approveRebuild() async {
@@ -182,8 +183,9 @@ class _AdaptiveMemoryTasksSectionState
     final l10n = AppLocalizations.of(context)!;
     final cancellation = _userCancellation;
     try {
-      if (!await action() && cancellation == _userCancellation)
+      if (!await action() && cancellation == _userCancellation) {
         _message(l10n.adaptiveTaskUnavailable);
+      }
     } catch (_) {
       _message(l10n.adaptiveKnowledgeError);
     } finally {

@@ -62,8 +62,9 @@ abstract final class MemoryContextComposer {
           r'```|-----BEGIN|\b(?:sk-|ghp_|github_pat_|AKIA)[A-Za-z0-9_\-]+|(?:api[_ -]?key|password|token|密码|密钥)\s*[:=：]|\b(?:diagnosis|medical record)\b|病历|诊断|身份证|银行卡',
           caseSensitive: false,
         ).hasMatch(text) ||
-        text.split('\n').length > 8)
+        text.split('\n').length > 8) {
       return null;
+    }
     final trimmed = text.trim();
     if (trimmed.isEmpty) return null;
     return trimmed.substring(
@@ -165,16 +166,18 @@ abstract final class MemoryContextComposer {
     final fallbackCounts = <MemoryType, int>{};
     for (final memory in unabsorbed) {
       if (!fullInjectionTypes.contains(memory.type) &&
-          (fallbackCounts[memory.type] ?? 0) >= maxItems)
+          (fallbackCounts[memory.type] ?? 0) >= maxItems) {
         continue;
+      }
       if (knowledge.any(
             (claim) => claim.section != KnowledgeClaim.activeContextSection,
           ) &&
           !fullInjectionTypes.contains(memory.type) &&
           memory.metadata.importance == MemoryImportance.normal &&
           !memory.metadata.userConfirmed &&
-          !memory.metadata.userPinned)
+          !memory.metadata.userPinned) {
         continue;
+      }
       if (add(
         '<user_memory type="${MemoryEntry.typeToString(memory.type)}">${MemoryBlockBuilder.escape(memory.content)}</user_memory>',
         stable,
@@ -204,8 +207,9 @@ abstract final class MemoryContextComposer {
       if (add(
         '<relevant_memory>${MemoryBlockBuilder.escape(memory.content)}</relevant_memory>',
         dynamic,
-      ))
+      )) {
         memoryIds.add(memory.id);
+      }
     }
     final continuation = hasContinuationReference(userMessage);
     for (final claim in knowledge.where(
@@ -215,8 +219,9 @@ abstract final class MemoryContextComposer {
       if (add(
         '<active_context>${MemoryBlockBuilder.escape(claim.text)}</active_context>',
         dynamic,
-      ))
+      )) {
         memoryIds.addAll(claim.sourceRevisions.keys);
+      }
     }
     final candidates = activities
         .where(

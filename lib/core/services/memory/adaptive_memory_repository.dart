@@ -69,8 +69,9 @@ class AdaptiveMemoryRepository {
           claim.sourceRevisions.isEmpty ||
           !KnowledgeClaim.sections.contains(claim.section) ||
           (claim.evidenceKind != MemoryEvidenceKind.explicit &&
-              claim.evidenceKind != MemoryEvidenceKind.observed))
+              claim.evidenceKind != MemoryEvidenceKind.observed)) {
         return false;
+      }
       final conversations = <String>{};
       for (final entry in claim.sourceRevisions.entries) {
         final memory = sources[entry.key];
@@ -94,8 +95,9 @@ class AdaptiveMemoryRepository {
             (snapshot.scopeKey == 'global' &&
                 memory.scope != MemoryScope.global) ||
             (memory.scope == MemoryScope.assistant &&
-                snapshot.scopeKey != 'assistant:${memory.assistantId}'))
+                snapshot.scopeKey != 'assistant:${memory.assistantId}')) {
           return false;
+        }
         conversations.addAll(
           memory.metadata.evidence.map((e) => e.rootConversationId),
         );
@@ -117,11 +119,13 @@ class AdaptiveMemoryRepository {
     if (!canCommit()) return false;
     final memories = await readMemories();
     if (expectedRevisions != null &&
-        !_sameRevisions(memories, expectedRevisions, next.scopeKey, now))
+        !_sameRevisions(memories, expectedRevisions, next.scopeKey, now)) {
       return false;
+    }
     if (validateEvidence != null && !await validateEvidence()) return false;
-    if (validClaims(next, memories, now).length != next.claims.length)
+    if (validClaims(next, memories, now).length != next.claims.length) {
       return false;
+    }
     final all = await readKnowledge();
     final previous = all
         .where((value) => value.scopeKey == next.scopeKey)
@@ -131,8 +135,9 @@ class AdaptiveMemoryRepository {
     // a previously valid profile. Explicit deletion has its own write path.
     if (next.claims.isEmpty &&
         previous != null &&
-        validClaims(previous, memories, now).isNotEmpty)
+        validClaims(previous, memories, now).isNotEmpty) {
       return false;
+    }
     if (!canCommit()) return false;
     all.removeWhere((value) => value.scopeKey == next.scopeKey);
     all.add(next);
@@ -148,14 +153,17 @@ class AdaptiveMemoryRepository {
         // batch back instead of publishing a stale conclusion.
         beforeCommit: () async {
           if (!canCommit()) throw const _CommitRevoked();
-          if (validateEvidence != null && !await validateEvidence())
+          if (validateEvidence != null && !await validateEvidence()) {
             throw const _CommitRevoked();
+          }
           final latest = await readMemories();
           if (expectedRevisions != null &&
-              !_sameRevisions(latest, expectedRevisions, next.scopeKey, now))
+              !_sameRevisions(latest, expectedRevisions, next.scopeKey, now)) {
             throw const _CommitRevoked();
-          if (validClaims(next, latest, now).length != next.claims.length)
+          }
+          if (validClaims(next, latest, now).length != next.claims.length) {
             throw const _CommitRevoked();
+          }
           if (!canCommit()) throw const _CommitRevoked();
         },
       );
@@ -175,8 +183,9 @@ class AdaptiveMemoryRepository {
         .where((value) => value.conversationId == next.conversationId)
         .firstOrNull;
     if (previous != null &&
-        (previous.excluded || previous.sourceRevision > next.sourceRevision))
+        (previous.excluded || previous.sourceRevision > next.sourceRevision)) {
       return;
+    }
     all.removeWhere((value) => value.conversationId == next.conversationId);
     all.add(next);
     try {
@@ -237,8 +246,9 @@ class AdaptiveMemoryRepository {
             current.state == MemoryJobState.completed ||
             current.runId != expected.runId ||
             current.sourceRevision != expected.sourceRevision ||
-            current.createdAt != expected.createdAt)
+            current.createdAt != expected.createdAt) {
           return false;
+        }
         final cancelled = current.transition(
           MemoryJobState.blocked,
           now,
@@ -268,8 +278,9 @@ class AdaptiveMemoryRepository {
               job.id == next.id &&
               job.state != MemoryJobState.blocked &&
               job.state != MemoryJobState.completed,
-        ))
+        )) {
       return false;
+    }
     if (all.any(
       (job) =>
           job.id == next.id &&
@@ -294,12 +305,14 @@ class AdaptiveMemoryRepository {
         final current = all.where((job) => job.id == next.id).firstOrNull;
         // A late callback may neither recreate a cleared row nor overwrite a
         // newer execution. Manual restart must go through claimJob instead.
-        if (current == null && next.state != MemoryJobState.pending)
+        if (current == null && next.state != MemoryJobState.pending) {
           return false;
+        }
         if (next.runId != null && current?.runId != next.runId) return false;
         if (current?.lastErrorCode == 'source_excluded') return false;
-        if (current?.state == MemoryJobState.running && next.runId == null)
+        if (current?.state == MemoryJobState.running && next.runId == null) {
           return false;
+        }
         all.removeWhere((value) => value.id == next.id);
         all.add(next);
         await preferences.setString(
