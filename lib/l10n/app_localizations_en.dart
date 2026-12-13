@@ -8710,101 +8710,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adaptiveKnowledgeError => 'Could not load memory. Try again.';
 
   @override
-  String get adaptiveActivityTitle => 'Recent activity';
-
-  @override
-  String get adaptiveActivityNotice =>
-      'Only accessible activity from the past seven days is shown. Removing activity does not delete chats or saved memories.';
-
-  @override
-  String get adaptiveActivityRecall => 'Reference past chats';
-
-  @override
-  String get adaptiveActivityRemove => 'Remove activity';
-
-  @override
-  String get adaptiveActivityRemoveNotice =>
-      'Remove the selected activity references? Their text will be cleared and these conversations will no longer reappear here. Original chats and saved memories are kept.';
-
-  @override
-  String get adaptiveActivityEmpty => 'No accessible recent activity.';
-
-  @override
-  String get adaptiveRefresh => 'Refresh';
-
-  @override
-  String get adaptiveKnowledgeNotice =>
-      'AI organized this understanding from accessible chats and memories. It may be inaccurate.';
-
-  @override
-  String get adaptiveTasksTitle => 'Memory tasks';
-
-  @override
-  String get adaptiveOrganize => 'Organize now';
-
-  @override
-  String get adaptiveRebuild => 'Rebuild understanding';
-
-  @override
-  String get adaptiveRebuildNotice =>
-      'Rebuild understanding for the selected assistant\'s current write scope from valid saved memories. Large collections require multiple model calls and may incur costs. Progress is saved. This does not re-extract every historical chat or replace manual profile fields.';
-
-  @override
-  String get adaptiveTaskUnavailable =>
-      'Not completed. Check memory permissions, the selected model and source availability, then retry. A large incremental change may require a full rebuild.';
-
-  @override
-  String get adaptiveTaskPending => 'Pending';
-
-  @override
-  String get adaptiveTaskRunning => 'Running';
-
-  @override
-  String get adaptiveTaskRetryWait => 'Waiting to retry';
-
-  @override
-  String get adaptiveTaskCompleted => 'Completed';
-
-  @override
-  String get adaptiveTaskCancelled => 'Cancelled';
-
-  @override
-  String get adaptiveTaskBlocked => 'Needs attention';
-
-  @override
-  String get adaptiveTasksEmpty => 'No memory tasks yet.';
-
-  @override
-  String get adaptiveTaskExtract => 'Extract';
-
-  @override
-  String get adaptiveTaskMerge => 'Merge';
-
-  @override
-  String get adaptiveTaskProgress => 'Completed batches:';
-
-  @override
-  String get adaptiveClearTitle => 'Clear memory';
-
-  @override
-  String get adaptiveClearNotice =>
-      'Delete all saved memory entries (including manual entries), AI understanding, recent activity and pending tasks. Original chats and source-exclusion policies are kept. Manual profile fields are kept unless selected below. This cannot be undone.';
-
-  @override
-  String get adaptiveClearProfile => 'Also delete manual profile fields';
-
-  @override
-  String get adaptiveForgetIntentTitle =>
-      'Forget requests awaiting your decision';
-
-  @override
-  String get adaptiveForgetIntentNotice =>
-      'You asked to forget the following. Nothing is deleted until you confirm.';
-
-  @override
-  String get adaptiveForgetIntentDismiss => 'Dismiss';
-
-  @override
   String get userProfilePageTitle => 'User profile';
 
   @override
@@ -21054,4 +20959,99 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subagentSend => 'Send instructions';
+
+  @override
+  String get adaptiveActivityTitle => 'Recent activity';
+
+  @override
+  String get adaptiveActivityNotice =>
+      'Only accessible activity from the past seven days is shown. Removing activity does not delete chats or saved memories.';
+
+  @override
+  String get adaptiveActivityRecall => 'Reference past chats';
+
+  @override
+  String get adaptiveActivityRemove => 'Remove activity';
+
+  @override
+  String get adaptiveActivityRemoveNotice =>
+      'Remove the selected activity references? Their text will be cleared and these conversations will no longer reappear here. Original chats and saved memories are kept.';
+
+  @override
+  String get adaptiveActivityEmpty => 'No accessible recent activity.';
+
+  @override
+  String get adaptiveRefresh => 'Refresh';
+
+  @override
+  String get adaptiveKnowledgeNotice =>
+      'AI organized this understanding from accessible chats and memories. It may be inaccurate.';
+
+  @override
+  String get adaptiveTasksTitle => 'Memory tasks';
+
+  @override
+  String get adaptiveOrganize => 'Organize now';
+
+  @override
+  String get adaptiveRebuild => 'Rebuild understanding';
+
+  @override
+  String get adaptiveRebuildNotice =>
+      'Rebuild understanding for the selected assistant\'s current write scope from valid saved memories. Large collections require multiple model calls and may incur costs. Progress is saved. This does not re-extract every historical chat or replace manual profile fields.';
+
+  @override
+  String get adaptiveTaskUnavailable =>
+      'Not completed. Check memory permissions, the selected model and source availability, then retry. A large incremental change may require a full rebuild.';
+
+  @override
+  String get adaptiveTaskPending => 'Pending';
+
+  @override
+  String get adaptiveTaskRunning => 'Running';
+
+  @override
+  String get adaptiveTaskRetryWait => 'Waiting to retry';
+
+  @override
+  String get adaptiveTaskCompleted => 'Completed';
+
+  @override
+  String get adaptiveTaskCancelled => 'Cancelled';
+
+  @override
+  String get adaptiveTaskBlocked => 'Needs attention';
+
+  @override
+  String get adaptiveTasksEmpty => 'No memory tasks yet.';
+
+  @override
+  String get adaptiveTaskExtract => 'Extract';
+
+  @override
+  String get adaptiveTaskMerge => 'Merge';
+
+  @override
+  String get adaptiveTaskProgress => 'Completed batches:';
+
+  @override
+  String get adaptiveClearTitle => 'Clear memory';
+
+  @override
+  String get adaptiveClearNotice =>
+      'Delete all saved memory entries (including manual entries), AI understanding, recent activity and pending tasks. Original chats and source-exclusion policies are kept. Manual profile fields are kept unless selected below. This cannot be undone.';
+
+  @override
+  String get adaptiveClearProfile => 'Also delete manual profile fields';
+
+  @override
+  String get adaptiveForgetIntentTitle =>
+      'Forget requests awaiting your decision';
+
+  @override
+  String get adaptiveForgetIntentNotice =>
+      'You asked to forget the following. Nothing is deleted until you confirm.';
+
+  @override
+  String get adaptiveForgetIntentDismiss => 'Dismiss';
 }

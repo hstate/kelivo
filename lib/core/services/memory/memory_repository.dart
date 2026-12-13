@@ -567,7 +567,7 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       final current = raw == null
           ? await adaptive.readPendingFacts()
           : [
-              for (final item in jsonDecode(raw) as List)
+              for (final item in jsonDecode(raw as String) as List)
                 MemoryPendingFact.fromJson(
                   (item as Map).cast<String, dynamic>(),
                 ),

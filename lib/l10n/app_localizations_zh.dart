@@ -8328,97 +8328,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adaptiveKnowledgeError => '记忆加载失败，请重试。';
 
   @override
-  String get adaptiveActivityTitle => '近期活动';
-
-  @override
-  String get adaptiveActivityNotice => '仅显示最近七天可访问的活动。移除活动不删除聊天或已保存的记忆。';
-
-  @override
-  String get adaptiveActivityRecall => '参考过去的聊天';
-
-  @override
-  String get adaptiveActivityRemove => '移除活动';
-
-  @override
-  String get adaptiveActivityRemoveNotice =>
-      '移除选中的活动引用？将清空其活动文本，这些会话之后不会重新出现在此处。原始聊天和已保存的记忆保留。';
-
-  @override
-  String get adaptiveActivityEmpty => '暂无可访问的近期活动。';
-
-  @override
-  String get adaptiveRefresh => '刷新';
-
-  @override
-  String get adaptiveKnowledgeNotice => '这些内容由 AI 根据可访问的聊天和记忆整理，可能存在不准确之处。';
-
-  @override
-  String get adaptiveTasksTitle => '记忆任务';
-
-  @override
-  String get adaptiveOrganize => '立即整理';
-
-  @override
-  String get adaptiveRebuild => '重建对我的了解';
-
-  @override
-  String get adaptiveRebuildNotice =>
-      '从有效的已保存记忆重建当前助手写入范围内的认知。大型记忆库可能需要多次模型调用并产生费用，进度会保存。这不会重新提取全部历史聊天，也不会覆盖手动个人资料。';
-
-  @override
-  String get adaptiveTaskUnavailable =>
-      '尚未完成。请检查记忆权限、所选模型和来源是否可用后重试。增量变化过大时可能需要完整重建。';
-
-  @override
-  String get adaptiveTaskPending => '等待处理';
-
-  @override
-  String get adaptiveTaskRunning => '处理中';
-
-  @override
-  String get adaptiveTaskRetryWait => '等待重试';
-
-  @override
-  String get adaptiveTaskCompleted => '已完成';
-
-  @override
-  String get adaptiveTaskCancelled => '已取消';
-
-  @override
-  String get adaptiveTaskBlocked => '需要处理';
-
-  @override
-  String get adaptiveTasksEmpty => '暂无记忆任务。';
-
-  @override
-  String get adaptiveTaskExtract => '提取';
-
-  @override
-  String get adaptiveTaskMerge => '合并';
-
-  @override
-  String get adaptiveTaskProgress => '已完成批次：';
-
-  @override
-  String get adaptiveClearTitle => '清除记忆';
-
-  @override
-  String get adaptiveClearNotice =>
-      '删除全部已保存记忆（含手动条目）、AI 认知、近期活动和待处理任务。保留原始聊天及历史来源排除策略。默认保留手动个人资料，除非勾选下方选项。此操作无法撤销。';
-
-  @override
-  String get adaptiveClearProfile => '同时删除手动个人资料';
-
-  @override
-  String get adaptiveForgetIntentTitle => '待确认的遗忘请求';
-
-  @override
-  String get adaptiveForgetIntentNotice => '你曾要求忘记以下内容。确认前不会删除任何内容。';
-
-  @override
-  String get adaptiveForgetIntentDismiss => '忽略';
-
-  @override
   String get userProfilePageTitle => '用户画像';
 
   @override
@@ -19757,6 +19666,97 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subagentSend => '发送要求';
+
+  @override
+  String get adaptiveActivityTitle => '近期活动';
+
+  @override
+  String get adaptiveActivityNotice => '仅显示最近七天可访问的活动。移除活动不删除聊天或已保存的记忆。';
+
+  @override
+  String get adaptiveActivityRecall => '参考过去的聊天';
+
+  @override
+  String get adaptiveActivityRemove => '移除活动';
+
+  @override
+  String get adaptiveActivityRemoveNotice =>
+      '移除选中的活动引用？将清空其活动文本，这些会话之后不会重新出现在此处。原始聊天和已保存的记忆保留。';
+
+  @override
+  String get adaptiveActivityEmpty => '暂无可访问的近期活动。';
+
+  @override
+  String get adaptiveRefresh => '刷新';
+
+  @override
+  String get adaptiveKnowledgeNotice => '这些内容由 AI 根据可访问的聊天和记忆整理，可能存在不准确之处。';
+
+  @override
+  String get adaptiveTasksTitle => '记忆任务';
+
+  @override
+  String get adaptiveOrganize => '立即整理';
+
+  @override
+  String get adaptiveRebuild => '重建对我的了解';
+
+  @override
+  String get adaptiveRebuildNotice =>
+      '从有效的已保存记忆重建当前助手写入范围内的认知。大型记忆库可能需要多次模型调用并产生费用，进度会保存。这不会重新提取全部历史聊天，也不会覆盖手动个人资料。';
+
+  @override
+  String get adaptiveTaskUnavailable =>
+      '尚未完成。请检查记忆权限、所选模型和来源是否可用后重试。增量变化过大时可能需要完整重建。';
+
+  @override
+  String get adaptiveTaskPending => '等待处理';
+
+  @override
+  String get adaptiveTaskRunning => '处理中';
+
+  @override
+  String get adaptiveTaskRetryWait => '等待重试';
+
+  @override
+  String get adaptiveTaskCompleted => '已完成';
+
+  @override
+  String get adaptiveTaskCancelled => '已取消';
+
+  @override
+  String get adaptiveTaskBlocked => '需要处理';
+
+  @override
+  String get adaptiveTasksEmpty => '暂无记忆任务。';
+
+  @override
+  String get adaptiveTaskExtract => '提取';
+
+  @override
+  String get adaptiveTaskMerge => '合并';
+
+  @override
+  String get adaptiveTaskProgress => '已完成批次：';
+
+  @override
+  String get adaptiveClearTitle => '清除记忆';
+
+  @override
+  String get adaptiveClearNotice =>
+      '删除全部已保存记忆（含手动条目）、AI 认知、近期活动和待处理任务。保留原始聊天及历史来源排除策略。默认保留手动个人资料，除非勾选下方选项。此操作无法撤销。';
+
+  @override
+  String get adaptiveClearProfile => '同时删除手动个人资料';
+
+  @override
+  String get adaptiveForgetIntentTitle => '待确认的遗忘请求';
+
+  @override
+  String get adaptiveForgetIntentNotice => '你曾要求忘记以下内容。确认前不会删除任何内容。';
+
+  @override
+  String get adaptiveForgetIntentDismiss => '忽略';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -28083,97 +28083,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get adaptiveKnowledgeError => '记忆加载失败，请重试。';
 
   @override
-  String get adaptiveActivityTitle => '近期活动';
-
-  @override
-  String get adaptiveActivityNotice => '仅显示最近七天可访问的活动。移除活动不删除聊天或已保存的记忆。';
-
-  @override
-  String get adaptiveActivityRecall => '参考过去的聊天';
-
-  @override
-  String get adaptiveActivityRemove => '移除活动';
-
-  @override
-  String get adaptiveActivityRemoveNotice =>
-      '移除选中的活动引用？将清空其活动文本，这些会话之后不会重新出现在此处。原始聊天和已保存的记忆保留。';
-
-  @override
-  String get adaptiveActivityEmpty => '暂无可访问的近期活动。';
-
-  @override
-  String get adaptiveRefresh => '刷新';
-
-  @override
-  String get adaptiveKnowledgeNotice => '这些内容由 AI 根据可访问的聊天和记忆整理，可能存在不准确之处。';
-
-  @override
-  String get adaptiveTasksTitle => '记忆任务';
-
-  @override
-  String get adaptiveOrganize => '立即整理';
-
-  @override
-  String get adaptiveRebuild => '重建对我的了解';
-
-  @override
-  String get adaptiveRebuildNotice =>
-      '从有效的已保存记忆重建当前助手写入范围内的认知。大型记忆库可能需要多次模型调用并产生费用，进度会保存。这不会重新提取全部历史聊天，也不会覆盖手动个人资料。';
-
-  @override
-  String get adaptiveTaskUnavailable =>
-      '尚未完成。请检查记忆权限、所选模型和来源是否可用后重试。增量变化过大时可能需要完整重建。';
-
-  @override
-  String get adaptiveTaskPending => '等待处理';
-
-  @override
-  String get adaptiveTaskRunning => '处理中';
-
-  @override
-  String get adaptiveTaskRetryWait => '等待重试';
-
-  @override
-  String get adaptiveTaskCompleted => '已完成';
-
-  @override
-  String get adaptiveTaskCancelled => '已取消';
-
-  @override
-  String get adaptiveTaskBlocked => '需要处理';
-
-  @override
-  String get adaptiveTasksEmpty => '暂无记忆任务。';
-
-  @override
-  String get adaptiveTaskExtract => '提取';
-
-  @override
-  String get adaptiveTaskMerge => '合并';
-
-  @override
-  String get adaptiveTaskProgress => '已完成批次：';
-
-  @override
-  String get adaptiveClearTitle => '清除记忆';
-
-  @override
-  String get adaptiveClearNotice =>
-      '删除全部已保存记忆（含手动条目）、AI 认知、近期活动和待处理任务。保留原始聊天及历史来源排除策略。默认保留手动个人资料，除非勾选下方选项。此操作无法撤销。';
-
-  @override
-  String get adaptiveClearProfile => '同时删除手动个人资料';
-
-  @override
-  String get adaptiveForgetIntentTitle => '待确认的遗忘请求';
-
-  @override
-  String get adaptiveForgetIntentNotice => '你曾要求忘记以下内容。确认前不会删除任何内容。';
-
-  @override
-  String get adaptiveForgetIntentDismiss => '忽略';
-
-  @override
   String get userProfilePageTitle => '用户画像';
 
   @override
@@ -39512,6 +39421,97 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get subagentSend => '发送要求';
+
+  @override
+  String get adaptiveActivityTitle => '近期活动';
+
+  @override
+  String get adaptiveActivityNotice => '仅显示最近七天可访问的活动。移除活动不删除聊天或已保存的记忆。';
+
+  @override
+  String get adaptiveActivityRecall => '参考过去的聊天';
+
+  @override
+  String get adaptiveActivityRemove => '移除活动';
+
+  @override
+  String get adaptiveActivityRemoveNotice =>
+      '移除选中的活动引用？将清空其活动文本，这些会话之后不会重新出现在此处。原始聊天和已保存的记忆保留。';
+
+  @override
+  String get adaptiveActivityEmpty => '暂无可访问的近期活动。';
+
+  @override
+  String get adaptiveRefresh => '刷新';
+
+  @override
+  String get adaptiveKnowledgeNotice => '这些内容由 AI 根据可访问的聊天和记忆整理，可能存在不准确之处。';
+
+  @override
+  String get adaptiveTasksTitle => '记忆任务';
+
+  @override
+  String get adaptiveOrganize => '立即整理';
+
+  @override
+  String get adaptiveRebuild => '重建对我的了解';
+
+  @override
+  String get adaptiveRebuildNotice =>
+      '从有效的已保存记忆重建当前助手写入范围内的认知。大型记忆库可能需要多次模型调用并产生费用，进度会保存。这不会重新提取全部历史聊天，也不会覆盖手动个人资料。';
+
+  @override
+  String get adaptiveTaskUnavailable =>
+      '尚未完成。请检查记忆权限、所选模型和来源是否可用后重试。增量变化过大时可能需要完整重建。';
+
+  @override
+  String get adaptiveTaskPending => '等待处理';
+
+  @override
+  String get adaptiveTaskRunning => '处理中';
+
+  @override
+  String get adaptiveTaskRetryWait => '等待重试';
+
+  @override
+  String get adaptiveTaskCompleted => '已完成';
+
+  @override
+  String get adaptiveTaskCancelled => '已取消';
+
+  @override
+  String get adaptiveTaskBlocked => '需要处理';
+
+  @override
+  String get adaptiveTasksEmpty => '暂无记忆任务。';
+
+  @override
+  String get adaptiveTaskExtract => '提取';
+
+  @override
+  String get adaptiveTaskMerge => '合并';
+
+  @override
+  String get adaptiveTaskProgress => '已完成批次：';
+
+  @override
+  String get adaptiveClearTitle => '清除记忆';
+
+  @override
+  String get adaptiveClearNotice =>
+      '删除全部已保存记忆（含手动条目）、AI 认知、近期活动和待处理任务。保留原始聊天及历史来源排除策略。默认保留手动个人资料，除非勾选下方选项。此操作无法撤销。';
+
+  @override
+  String get adaptiveClearProfile => '同时删除手动个人资料';
+
+  @override
+  String get adaptiveForgetIntentTitle => '待确认的遗忘请求';
+
+  @override
+  String get adaptiveForgetIntentNotice => '你曾要求忘记以下内容。确认前不会删除任何内容。';
+
+  @override
+  String get adaptiveForgetIntentDismiss => '忽略';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -47852,97 +47852,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get adaptiveKnowledgeError => '記憶載入失敗，請重試。';
-
-  @override
-  String get adaptiveActivityTitle => '近期活動';
-
-  @override
-  String get adaptiveActivityNotice => '僅顯示最近七天可存取的活動。移除活動不刪除聊天或已儲存的記憶。';
-
-  @override
-  String get adaptiveActivityRecall => '參考過去的聊天';
-
-  @override
-  String get adaptiveActivityRemove => '移除活動';
-
-  @override
-  String get adaptiveActivityRemoveNotice =>
-      '移除選取的活動參照？將清空其活動文字，這些對話之後不會重新出現在此處。原始聊天和已儲存的記憶保留。';
-
-  @override
-  String get adaptiveActivityEmpty => '暫無可存取的近期活動。';
-
-  @override
-  String get adaptiveRefresh => '重新整理';
-
-  @override
-  String get adaptiveKnowledgeNotice => '這些內容由 AI 根據可存取的聊天和記憶整理，可能存在不準確之處。';
-
-  @override
-  String get adaptiveTasksTitle => '記憶任務';
-
-  @override
-  String get adaptiveOrganize => '立即整理';
-
-  @override
-  String get adaptiveRebuild => '重建對我的了解';
-
-  @override
-  String get adaptiveRebuildNotice =>
-      '從有效的已儲存記憶重建目前助手寫入範圍內的認知。大型記憶庫可能需要多次模型呼叫並產生費用，進度會儲存。這不會重新擷取全部歷史聊天，也不會覆寫手動個人資料。';
-
-  @override
-  String get adaptiveTaskUnavailable =>
-      '尚未完成。請檢查記憶權限、所選模型和來源是否可用後重試。增量變化過大時可能需要完整重建。';
-
-  @override
-  String get adaptiveTaskPending => '等待處理';
-
-  @override
-  String get adaptiveTaskRunning => '處理中';
-
-  @override
-  String get adaptiveTaskRetryWait => '等待重試';
-
-  @override
-  String get adaptiveTaskCompleted => '已完成';
-
-  @override
-  String get adaptiveTaskCancelled => '已取消';
-
-  @override
-  String get adaptiveTaskBlocked => '需要處理';
-
-  @override
-  String get adaptiveTasksEmpty => '暫無記憶任務。';
-
-  @override
-  String get adaptiveTaskExtract => '擷取';
-
-  @override
-  String get adaptiveTaskMerge => '合併';
-
-  @override
-  String get adaptiveTaskProgress => '已完成批次：';
-
-  @override
-  String get adaptiveClearTitle => '清除記憶';
-
-  @override
-  String get adaptiveClearNotice =>
-      '刪除全部已儲存記憶（含手動項目）、AI 認知、近期活動和待處理任務。保留原始聊天及歷史來源排除策略。預設保留手動個人資料，除非勾選下方選項。此操作無法復原。';
-
-  @override
-  String get adaptiveClearProfile => '同時刪除手動個人資料';
-
-  @override
-  String get adaptiveForgetIntentTitle => '待確認的遺忘請求';
-
-  @override
-  String get adaptiveForgetIntentNotice => '你曾要求忘記以下內容。確認前不會刪除任何內容。';
-
-  @override
-  String get adaptiveForgetIntentDismiss => '忽略';
 
   @override
   String get userProfilePageTitle => '使用者畫像';
@@ -59397,4 +59306,95 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get subagentSend => '傳送指示';
+
+  @override
+  String get adaptiveActivityTitle => '近期活動';
+
+  @override
+  String get adaptiveActivityNotice => '僅顯示最近七天可存取的活動。移除活動不刪除聊天或已儲存的記憶。';
+
+  @override
+  String get adaptiveActivityRecall => '參考過去的聊天';
+
+  @override
+  String get adaptiveActivityRemove => '移除活動';
+
+  @override
+  String get adaptiveActivityRemoveNotice =>
+      '移除選取的活動參照？將清空其活動文字，這些對話之後不會重新出現在此處。原始聊天和已儲存的記憶保留。';
+
+  @override
+  String get adaptiveActivityEmpty => '暫無可存取的近期活動。';
+
+  @override
+  String get adaptiveRefresh => '重新整理';
+
+  @override
+  String get adaptiveKnowledgeNotice => '這些內容由 AI 根據可存取的聊天和記憶整理，可能存在不準確之處。';
+
+  @override
+  String get adaptiveTasksTitle => '記憶任務';
+
+  @override
+  String get adaptiveOrganize => '立即整理';
+
+  @override
+  String get adaptiveRebuild => '重建對我的了解';
+
+  @override
+  String get adaptiveRebuildNotice =>
+      '從有效的已儲存記憶重建目前助手寫入範圍內的認知。大型記憶庫可能需要多次模型呼叫並產生費用，進度會儲存。這不會重新擷取全部歷史聊天，也不會覆寫手動個人資料。';
+
+  @override
+  String get adaptiveTaskUnavailable =>
+      '尚未完成。請檢查記憶權限、所選模型和來源是否可用後重試。增量變化過大時可能需要完整重建。';
+
+  @override
+  String get adaptiveTaskPending => '等待處理';
+
+  @override
+  String get adaptiveTaskRunning => '處理中';
+
+  @override
+  String get adaptiveTaskRetryWait => '等待重試';
+
+  @override
+  String get adaptiveTaskCompleted => '已完成';
+
+  @override
+  String get adaptiveTaskCancelled => '已取消';
+
+  @override
+  String get adaptiveTaskBlocked => '需要處理';
+
+  @override
+  String get adaptiveTasksEmpty => '暫無記憶任務。';
+
+  @override
+  String get adaptiveTaskExtract => '擷取';
+
+  @override
+  String get adaptiveTaskMerge => '合併';
+
+  @override
+  String get adaptiveTaskProgress => '已完成批次：';
+
+  @override
+  String get adaptiveClearTitle => '清除記憶';
+
+  @override
+  String get adaptiveClearNotice =>
+      '刪除全部已儲存記憶（含手動項目）、AI 認知、近期活動和待處理任務。保留原始聊天及歷史來源排除策略。預設保留手動個人資料，除非勾選下方選項。此操作無法復原。';
+
+  @override
+  String get adaptiveClearProfile => '同時刪除手動個人資料';
+
+  @override
+  String get adaptiveForgetIntentTitle => '待確認的遺忘請求';
+
+  @override
+  String get adaptiveForgetIntentNotice => '你曾要求忘記以下內容。確認前不會刪除任何內容。';
+
+  @override
+  String get adaptiveForgetIntentDismiss => '忽略';
 }

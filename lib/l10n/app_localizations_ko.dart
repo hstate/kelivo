@@ -8467,100 +8467,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get adaptiveKnowledgeError => '메모리를 불러오지 못했습니다. 다시 시도하세요.';
 
   @override
-  String get adaptiveActivityTitle => '최근 활동';
-
-  @override
-  String get adaptiveActivityNotice =>
-      '최근 7일 동안 접근 가능한 활동만 표시합니다. 활동을 제거해도 채팅이나 저장된 기억은 삭제되지 않습니다.';
-
-  @override
-  String get adaptiveActivityRecall => '이전 채팅 참조';
-
-  @override
-  String get adaptiveActivityRemove => '활동 제거';
-
-  @override
-  String get adaptiveActivityRemoveNotice =>
-      '선택한 활동 참조를 제거할까요? 활동 텍스트가 지워지고 해당 대화는 여기에 다시 나타나지 않습니다. 원본 채팅과 저장된 기억은 유지됩니다.';
-
-  @override
-  String get adaptiveActivityEmpty => '접근 가능한 최근 활동이 없습니다.';
-
-  @override
-  String get adaptiveRefresh => '새로고침';
-
-  @override
-  String get adaptiveKnowledgeNotice =>
-      'AI가 접근 가능한 채팅과 기억을 바탕으로 정리했습니다. 부정확할 수 있습니다.';
-
-  @override
-  String get adaptiveTasksTitle => '기억 작업';
-
-  @override
-  String get adaptiveOrganize => '지금 정리';
-
-  @override
-  String get adaptiveRebuild => '이해 내용 재구성';
-
-  @override
-  String get adaptiveRebuildNotice =>
-      '유효한 저장 기억으로 현재 도우미의 쓰기 범위에 대한 이해를 재구성합니다. 큰 기억 모음은 여러 모델 호출과 비용이 발생할 수 있습니다. 진행 상황은 저장됩니다. 모든 과거 채팅을 다시 추출하거나 수동 프로필을 덮어쓰지 않습니다.';
-
-  @override
-  String get adaptiveTaskUnavailable =>
-      '완료되지 않았습니다. 기억 권한, 선택한 모델과 출처를 확인하고 다시 시도하세요. 변경량이 크면 전체 재구성이 필요할 수 있습니다.';
-
-  @override
-  String get adaptiveTaskPending => '대기 중';
-
-  @override
-  String get adaptiveTaskRunning => '실행 중';
-
-  @override
-  String get adaptiveTaskRetryWait => '재시도 대기';
-
-  @override
-  String get adaptiveTaskCompleted => '완료';
-
-  @override
-  String get adaptiveTaskCancelled => '취소됨';
-
-  @override
-  String get adaptiveTaskBlocked => '확인 필요';
-
-  @override
-  String get adaptiveTasksEmpty => '기억 작업이 없습니다.';
-
-  @override
-  String get adaptiveTaskExtract => '추출';
-
-  @override
-  String get adaptiveTaskMerge => '병합';
-
-  @override
-  String get adaptiveTaskProgress => '완료한 배치:';
-
-  @override
-  String get adaptiveClearTitle => '기억 지우기';
-
-  @override
-  String get adaptiveClearNotice =>
-      '수동 항목을 포함한 모든 저장 기억, AI 이해 내용, 최근 활동 및 대기 작업을 삭제합니다. 원본 채팅과 출처 제외 정책은 유지됩니다. 아래에서 선택하지 않으면 수동 프로필은 유지됩니다. 되돌릴 수 없습니다.';
-
-  @override
-  String get adaptiveClearProfile => '수동 프로필 항목도 삭제';
-
-  @override
-  String get adaptiveForgetIntentTitle => '확인 대기 중인 망각 요청';
-
-  @override
-  String get adaptiveForgetIntentNotice =>
-      '다음 내용을 잊어 달라고 요청했습니다. 확인하기 전에는 아무것도 삭제되지 않습니다.';
-
-  @override
-  String get adaptiveForgetIntentDismiss => '무시';
-
-  @override
   String get userProfilePageTitle => '사용자 프로필';
 
   @override
@@ -20404,4 +20310,98 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get subagentSend => '지시 보내기';
+
+  @override
+  String get adaptiveActivityTitle => '최근 활동';
+
+  @override
+  String get adaptiveActivityNotice =>
+      '최근 7일 동안 접근 가능한 활동만 표시합니다. 활동을 제거해도 채팅이나 저장된 기억은 삭제되지 않습니다.';
+
+  @override
+  String get adaptiveActivityRecall => '이전 채팅 참조';
+
+  @override
+  String get adaptiveActivityRemove => '활동 제거';
+
+  @override
+  String get adaptiveActivityRemoveNotice =>
+      '선택한 활동 참조를 제거할까요? 활동 텍스트가 지워지고 해당 대화는 여기에 다시 나타나지 않습니다. 원본 채팅과 저장된 기억은 유지됩니다.';
+
+  @override
+  String get adaptiveActivityEmpty => '접근 가능한 최근 활동이 없습니다.';
+
+  @override
+  String get adaptiveRefresh => '새로고침';
+
+  @override
+  String get adaptiveKnowledgeNotice =>
+      'AI가 접근 가능한 채팅과 기억을 바탕으로 정리했습니다. 부정확할 수 있습니다.';
+
+  @override
+  String get adaptiveTasksTitle => '기억 작업';
+
+  @override
+  String get adaptiveOrganize => '지금 정리';
+
+  @override
+  String get adaptiveRebuild => '이해 내용 재구성';
+
+  @override
+  String get adaptiveRebuildNotice =>
+      '유효한 저장 기억으로 현재 도우미의 쓰기 범위에 대한 이해를 재구성합니다. 큰 기억 모음은 여러 모델 호출과 비용이 발생할 수 있습니다. 진행 상황은 저장됩니다. 모든 과거 채팅을 다시 추출하거나 수동 프로필을 덮어쓰지 않습니다.';
+
+  @override
+  String get adaptiveTaskUnavailable =>
+      '완료되지 않았습니다. 기억 권한, 선택한 모델과 출처를 확인하고 다시 시도하세요. 변경량이 크면 전체 재구성이 필요할 수 있습니다.';
+
+  @override
+  String get adaptiveTaskPending => '대기 중';
+
+  @override
+  String get adaptiveTaskRunning => '실행 중';
+
+  @override
+  String get adaptiveTaskRetryWait => '재시도 대기';
+
+  @override
+  String get adaptiveTaskCompleted => '완료';
+
+  @override
+  String get adaptiveTaskCancelled => '취소됨';
+
+  @override
+  String get adaptiveTaskBlocked => '확인 필요';
+
+  @override
+  String get adaptiveTasksEmpty => '기억 작업이 없습니다.';
+
+  @override
+  String get adaptiveTaskExtract => '추출';
+
+  @override
+  String get adaptiveTaskMerge => '병합';
+
+  @override
+  String get adaptiveTaskProgress => '완료한 배치:';
+
+  @override
+  String get adaptiveClearTitle => '기억 지우기';
+
+  @override
+  String get adaptiveClearNotice =>
+      '수동 항목을 포함한 모든 저장 기억, AI 이해 내용, 최근 활동 및 대기 작업을 삭제합니다. 원본 채팅과 출처 제외 정책은 유지됩니다. 아래에서 선택하지 않으면 수동 프로필은 유지됩니다. 되돌릴 수 없습니다.';
+
+  @override
+  String get adaptiveClearProfile => '수동 프로필 항목도 삭제';
+
+  @override
+  String get adaptiveForgetIntentTitle => '확인 대기 중인 망각 요청';
+
+  @override
+  String get adaptiveForgetIntentNotice =>
+      '다음 내용을 잊어 달라고 요청했습니다. 확인하기 전에는 아무것도 삭제되지 않습니다.';
+
+  @override
+  String get adaptiveForgetIntentDismiss => '무시';
 }
