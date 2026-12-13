@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:Kelivo/core/database/chat_database_repository.dart';
@@ -253,7 +254,14 @@ void main() {
           [duplicate!.id],
         ).single;
         expect(row['sender_id'], 'assistant-b');
-        expect(row['extras_json'], '{"subagent":true}');
+        expect(jsonDecode(row['extras_json'] as String), {
+          'subagent': true,
+          // A copy is the same message as its source, not a new one.
+          'memoryOrigin': {
+            'messageId': 'identity-msg',
+            'conversationId': 'identity-source',
+          },
+        });
         // A copy is a fresh row: its effective updated_at falls back to its
         // (copied) timestamp, so the column stays null.
         expect(row['updated_at'], isNull);

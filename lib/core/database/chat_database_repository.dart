@@ -58,6 +58,9 @@ import '../utils/multimodal_input_utils.dart';
 import '../../utils/sandbox_path_resolver.dart';
 import '../../utils/kelivo_file_uri.dart';
 import '../models/memory_entry.dart';
+import '../models/adaptive_memory.dart';
+import '../services/memory/adaptive_memory_repository.dart';
+import '../services/memory/memory_writer.dart';
 import '../models/user_profile_field.dart';
 import 'app_database.dart';
 import 'media_repository.dart';
@@ -3233,16 +3236,17 @@ ORDER BY requested.key
   }
 
   /// Memory watermarks count raw revisions, including unselected versions.
-  /// Visit text parts newest first until the prompt is full. Bounds describe
-  /// the entire eligible window, including messages omitted from the prompt.
+  /// Read the oldest unprocessed selected revisions first. Only messages
+  /// actually visited by [addText] may be acknowledged by the caller.
   Future<({int startOrder, int endOrder, int length})?>
   readMemoryOrganizeWindow(
     String conversationId, {
     required int watermark,
     required int minAssistantTurns,
     required int firstWindowLimit,
-    required int textPrefixLength,
+    required int? textPrefixLength,
     required bool Function(String role, String text) addText,
+    void Function(String id, String role, String text, int order)? onMessage,
   }) async {
     await _timelineIndex.ensureConversation(conversationId);
     return _db.transaction(() async {
@@ -3266,7 +3270,7 @@ LEFT JOIN timeline_selection_rows s ON s.conversation_id = g.conversation_id AND
           '(g.version_count = 1 OR m.id = ${MessageTimelineIndex.selectedRevision('g')})';
       // The maintained raw count lets SQLite walk just the unprocessed suffix.
       // Number it before filtering versions and return only aggregate bounds.
-      final row = await _db
+      final rows = await _db
           .customSelect(
             '''
 WITH tail AS (
@@ -3276,61 +3280,44 @@ WITH tail AS (
 ), numbered AS (
   SELECT tail.*, ?3 - ROW_NUMBER() OVER (ORDER BY message_order DESC) AS position
   FROM tail
-), window AS (
-  SELECT m.position, m.message_order, COUNT(*) FILTER (WHERE m.role = 'assistant') OVER () AS turns
-  FROM numbered m $groups WHERE $selected ORDER BY m.message_order DESC LIMIT ?4
+), eligible AS (
+  SELECT m.id, m.position, m.message_order,
+         COUNT(*) FILTER (WHERE m.role = 'assistant') OVER () AS turns
+  FROM numbered m $groups WHERE $selected
 )
-SELECT COUNT(*) AS length, MIN(position) AS start, MAX(position) AS end,
-       MIN(message_order) AS first_order, MAX(message_order) AS last_order
-FROM window WHERE turns >= ?5
+SELECT id, position FROM eligible WHERE turns >= ?5
+ORDER BY message_order ASC LIMIT ?4
 ''',
             variables: [
               Variable<String>(conversationId),
               Variable<int>(pending),
               Variable<int>(total),
-              Variable<int>(watermark == -1 ? firstWindowLimit : -1),
+              Variable<int>(firstWindowLimit.clamp(1, 20)),
               Variable<int>(minAssistantTurns),
             ],
           )
-          .getSingle();
-      final length = row.read<int>('length');
-      if (length == 0) return empty;
-      final bounds = (
-        startOrder: row.read<int>('start'),
-        endOrder: row.read<int>('end'),
-        length: length,
+          .get();
+      if (rows.isEmpty) return empty;
+      final ids = [for (final row in rows) row.read<String>('id')];
+      final texts = await getMessageTexts(
+        ids,
+        trimmedPrefixLength: textPrefixLength,
       );
-      final firstOrder = row.read<int>('first_order');
-      var lastOrder = row.read<int>('last_order');
-      while (lastOrder >= firstOrder) {
-        final page = await _db
-            .customSelect(
-              '''
-SELECT m.id, m.message_order FROM message_rows m $groups
-WHERE m.conversation_id = ?1 AND m.message_order BETWEEN ?2 AND ?3
-  AND m.role IN ('user','assistant') AND $selected
-ORDER BY m.message_order DESC LIMIT 20
-''',
-              variables: [
-                Variable<String>(conversationId),
-                Variable<int>(firstOrder),
-                Variable<int>(lastOrder),
-              ],
-            )
-            .get();
-        if (page.isEmpty) break;
-        lastOrder = page.last.read<int>('message_order') - 1;
-        final ids = [for (final item in page) item.read<String>('id')];
-        for (final message in await getMessageTexts(
-          ids,
-          trimmedPrefixLength: textPrefixLength,
-        )) {
-          if (!addText(message.role, message.text)) {
-            return bounds;
-          }
-        }
+      var visited = 0;
+      var endOrder = -1;
+      for (final message in texts) {
+        endOrder = rows[visited].read<int>('position');
+        visited++;
+        onMessage?.call(message.id, message.role, message.text, endOrder);
+        if (!addText(message.role, message.text)) break;
       }
-      return bounds;
+      return visited == 0
+          ? empty
+          : (
+              startOrder: rows.first.read<int>('position'),
+              endOrder: endOrder,
+              length: visited,
+            );
     });
   }
 
@@ -5493,7 +5480,10 @@ ORDER BY message_order
               // row, so its effective updated_at is its (copied) timestamp.
               senderId: Value(message.senderId),
               extrasJson: Value(
-                _remapQuoteExtras(message.extrasJson, messageIdMap),
+                _stampMemoryOrigin(
+                  _remapQuoteExtras(message.extrasJson, messageIdMap),
+                  message,
+                ),
               ),
             ),
           );
@@ -9983,6 +9973,428 @@ FROM json_each(?2) s WHERE NOT EXISTS (
     return jsonEncode(extras);
   }
 
+  // —— Branch source identity ——
+  //
+  // A fork or duplicate copy is the same message as its source, not a new
+  // source. The copy records the root message it came from, so a forget
+  // request and the independent-session count follow the message across
+  // branches. Only ids are recorded here; no message text is duplicated.
+
+  static const _memoryOriginExtraKey = 'memoryOrigin';
+
+  static ({String messageId, String conversationId})? _memoryOriginOf(
+    String raw,
+  ) {
+    final origin = _decodeExtrasJson(raw)[_memoryOriginExtraKey];
+    if (origin is! Map) return null;
+    final messageId = origin['messageId'];
+    final conversationId = origin['conversationId'];
+    if (messageId is! String ||
+        messageId.isEmpty ||
+        conversationId is! String ||
+        conversationId.isEmpty) {
+      return null;
+    }
+    return (messageId: messageId, conversationId: conversationId);
+  }
+
+  /// Stamp a copy with its source identity. A copy of a copy keeps the first
+  /// root, so every branch of one message resolves to the same identity.
+  String _stampMemoryOrigin(String raw, MessageRow source) {
+    if (_memoryOriginOf(raw) != null) return raw;
+    final extras = _decodeExtrasJson(raw);
+    extras[_memoryOriginExtraKey] = {
+      'messageId': source.id,
+      'conversationId': source.conversationId,
+    };
+    return jsonEncode(extras);
+  }
+
+  /// Root identity of each requested message: its own id unless it is a copy.
+  Future<Map<String, ({String? messageId, String? conversationId})>>
+  _memoryOrigins(Iterable<String> ids) async {
+    final list = ids.toList();
+    if (list.isEmpty) return const {};
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT m.id AS id,
+  CASE WHEN json_valid(m.extras_json)
+        AND json_type(m.extras_json, '$.memoryOrigin.messageId') = 'text'
+    THEN json_extract(m.extras_json, '$.memoryOrigin.messageId') END AS origin_message,
+  CASE WHEN json_valid(m.extras_json)
+        AND json_type(m.extras_json, '$.memoryOrigin.conversationId') = 'text'
+    THEN json_extract(m.extras_json, '$.memoryOrigin.conversationId') END AS origin_conversation
+FROM message_rows m
+JOIN json_each(?1) requested ON requested.value = m.id
+''',
+          variables: [Variable<String>(jsonEncode(list))],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('id'): (
+          messageId: row.readNullable<String>('origin_message'),
+          conversationId: row.readNullable<String>('origin_conversation'),
+        ),
+    };
+  }
+
+  /// Root message ids of every forgotten source in [scopeKey]. A policy may
+  /// name the original or any copy of it; both resolve to the same root.
+  Future<Set<String>> _forgottenMemoryRoots(String scopeKey) async {
+    final excluded = <String>{};
+    for (final row in await ExtensionEntityStore(
+      _db,
+    ).listByKind('memoryForgetPolicy')) {
+      final policy = MemoryForgetPolicy.fromJson(row.payload);
+      if (policy.scopeKey == scopeKey) excluded.addAll(policy.messageIds);
+    }
+    if (excluded.isEmpty) return const {};
+    final origins = await _memoryOrigins(excluded);
+    return {for (final id in excluded) origins[id]?.messageId ?? id};
+  }
+
+  /// Mark already-persisted copies as branch copies of their source. Used by
+  /// callers that clone messages themselves instead of going through
+  /// [_copyMessageRowsInto]; an existing root identity is kept.
+  Future<void> stampMemoryOrigins({
+    required String targetConversationId,
+    required Map<String, String> messageIdMap,
+  }) => _writeTransaction(() async {
+    if (messageIdMap.isEmpty) return;
+    final sources = await (_db.select(
+      _db.messageRows,
+    )..where((row) => row.id.isIn(messageIdMap.keys.toList()))).get();
+    for (final source in sources) {
+      final copyId = messageIdMap[source.id];
+      if (copyId == null) continue;
+      final targets =
+          await (_db.select(_db.messageRows)..where(
+                (row) =>
+                    row.id.equals(copyId) &
+                    row.conversationId.equals(targetConversationId),
+              ))
+              .get();
+      if (targets.isEmpty) continue;
+      // The target owns its extras; only inherit the original message identity.
+      final extras = _decodeExtrasJson(targets.single.extrasJson);
+      final root = _memoryOriginOf(source.extrasJson);
+      extras[_memoryOriginExtraKey] = {
+        'messageId': root?.messageId ?? source.id,
+        'conversationId': root?.conversationId ?? source.conversationId,
+      };
+      await (_db.update(_db.messageRows)..where(
+            (row) =>
+                row.id.equals(copyId) &
+                row.conversationId.equals(targetConversationId),
+          ))
+          .write(
+            MessageRowsCompanion(
+              extrasJson: Value(jsonEncode(extras)),
+              updatedAt: Value(DateTime.now().toUtc()),
+            ),
+          );
+    }
+  });
+
+  /// Read current user-source tokens from authoritative text parts, never
+  /// frozen prompts, tool results or assistant-generated content. The content
+  /// token also catches in-place edits which do not change message version.
+  Future<List<MemoryEvidence>> readMemoryEvidence({
+    required String conversationId,
+    required String assistantId,
+    required String scopeKey,
+    required List<String> messageIds,
+    required DateTime observedAt,
+  }) async {
+    if (messageIds.isEmpty) return [];
+    if (scopeKey != 'global' && scopeKey != 'assistant:$assistantId') {
+      throw const FormatException('memory_source_scope');
+    }
+    await _timelineIndex.ensureConversation(conversationId);
+    return _db.transaction(() async {
+      final rows = await _db
+          .customSelect(
+            '''
+SELECT m.id FROM json_each(?1) requested
+JOIN message_rows m ON m.id = requested.value
+JOIN conversation_rows c ON c.id = m.conversation_id
+JOIN timeline_group_rows g ON g.conversation_id = m.conversation_id
+  AND g.group_id = COALESCE(m.group_id, m.id)
+LEFT JOIN timeline_selection_rows s ON s.conversation_id = g.conversation_id
+  AND s.group_id = g.group_id
+WHERE m.conversation_id = ?2 AND c.assistant_id = ?3
+  AND m.role = 'user' AND m.is_streaming = 0
+  AND (g.version_count = 1 OR m.id = ${MessageTimelineIndex.selectedRevision('g')})
+''',
+            variables: [
+              Variable<String>(jsonEncode(messageIds)),
+              Variable<String>(conversationId),
+              Variable<String>(assistantId),
+            ],
+          )
+          .get();
+      final allowed = {for (final row in rows) row.read<String>('id')};
+      if (allowed.length != messageIds.toSet().length) return [];
+      final origins = await _memoryOrigins(allowed);
+      // Forgetting any copy of a message forgets the message itself.
+      final forgotten = await _forgottenMemoryRoots(scopeKey);
+      if (forgotten.isNotEmpty &&
+          allowed.any(
+            (id) => forgotten.contains(origins[id]?.messageId ?? id),
+          )) {
+        return [];
+      }
+      final texts = await getMessageTexts(allowed.toList());
+      return [
+        for (final message in texts)
+          MemoryEvidence(
+            conversationId: conversationId,
+            messageId: message.id,
+            scopeKey: scopeKey,
+            sourceRevision: int.parse(
+              sha256
+                  .convert(utf8.encode(message.text))
+                  .toString()
+                  .substring(0, 13),
+              radix: 16,
+            ),
+            observedAt: observedAt,
+            originMessageId: origins[message.id]?.messageId,
+            originConversationId: origins[message.id]?.conversationId,
+          ),
+      ];
+    });
+  }
+
+  Future<bool> validateMemoryEvidence({
+    required List<MemoryEvidence> evidence,
+    required String assistantId,
+  }) async {
+    for (final source in evidence) {
+      final current = await readMemoryEvidence(
+        conversationId: source.conversationId,
+        assistantId: assistantId,
+        scopeKey: source.scopeKey,
+        messageIds: [source.messageId],
+        observedAt: source.observedAt,
+      );
+      if (current.length != 1 ||
+          current.single.sourceRevision != source.sourceRevision) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Consolidation may use shared global facts written by another assistant,
+  /// but assistant-local evidence must still belong to the requesting scope.
+  Future<bool> validateKnowledgeEvidence({
+    required List<MemoryEvidence> evidence,
+    required String assistantId,
+  }) async {
+    for (final source in evidence) {
+      final conversation = await getConversation(source.conversationId);
+      final owner = conversation?.assistantId;
+      if (owner == null ||
+          (source.scopeKey != 'global' &&
+              (source.scopeKey != 'assistant:$assistantId' ||
+                  owner != assistantId))) {
+        return false;
+      }
+      if (!await validateMemoryEvidence(
+        evidence: [source],
+        assistantId: owner,
+      )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Local-only continuity head. It uses selected revisions, stores only user
+  /// references, and never reads an injected/frozen request or assistant text.
+  Future<
+    ({String title, DateTime updatedAt, int revision, List<String> messageIds})?
+  >
+  readRecentActivityHead(String conversationId, String assistantId) async {
+    final conversation = await getConversation(conversationId);
+    if (conversation == null || conversation.assistantId != assistantId) {
+      return null;
+    }
+    final ids = <String>[];
+    await readSelectedMessageTextTail(
+      conversationId,
+      start: 0,
+      pageSize: 8,
+      visit: (messages) {
+        for (final message in messages) {
+          if (message.role == 'user' &&
+              !message.isStreaming &&
+              message.text.trim().isNotEmpty) {
+            ids.add(message.id);
+            if (ids.length == 2) return false;
+          }
+        }
+        return true;
+      },
+    );
+    final row = await _db
+        .customSelect(
+          'SELECT COALESCE(MAX(message_order), -1) AS revision FROM message_rows WHERE conversation_id = ?',
+          variables: [Variable<String>(conversationId)],
+        )
+        .getSingle();
+    return (
+      title: conversation.title,
+      updatedAt: conversation.updatedAt,
+      revision: row.read<int>('revision'),
+      messageIds: ids,
+    );
+  }
+
+  /// Metadata-only, bounded compensation discovery. Timeline counts use the
+  /// same raw-revision positions as the learning watermark, never MAX(order).
+  Future<List<({String conversationId, String assistantId})>>
+  readIdleMemoryConversations({
+    required DateTime inactiveBefore,
+    required Set<String> assistantIds,
+    required Set<String> excludedConversationIds,
+    int limit = 8,
+  }) async {
+    if (assistantIds.isEmpty || limit <= 0) return const [];
+    final rows = await _db
+        .customSelect(
+          '''
+SELECT c.id, c.assistant_id FROM conversation_rows c
+LEFT JOIN timeline_state t ON t.conversation_id = c.id
+WHERE c.updated_at <= ?1
+  AND c.assistant_id IN (SELECT value FROM json_each(?2))
+  AND c.id NOT IN (SELECT value FROM json_each(?3))
+  AND CASE WHEN t.ready = 1 THEN t.message_count ELSE
+    (SELECT COUNT(*) FROM message_rows old WHERE old.conversation_id = c.id)
+    END > c.last_memory_extracted_order + 1
+  AND NOT EXISTS (
+    SELECT 1 FROM message_rows m INDEXED BY idx_message_rows_streaming
+    WHERE m.conversation_id = c.id AND m.is_streaming = 1)
+ORDER BY c.updated_at ASC, c.id ASC LIMIT ?4
+''',
+          variables: [
+            Variable<int>(inactiveBefore.toUtc().microsecondsSinceEpoch),
+            Variable<String>(jsonEncode(assistantIds.toList())),
+            Variable<String>(jsonEncode(excludedConversationIds.toList())),
+            Variable<int>(limit.clamp(1, 8)),
+          ],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        (
+          conversationId: row.read<String>('id'),
+          assistantId: row.read<String>('assistant_id'),
+        ),
+    ];
+  }
+
+  Future<bool> hasUnprocessedMemoryMessages(String conversationId) async {
+    await _timelineIndex.ensureConversation(conversationId);
+    final conversation = await getConversation(conversationId);
+    return conversation != null &&
+        await _indexedMessageCount(conversationId) >
+            conversation.lastMemoryExtractedOrder + 1;
+  }
+
+  /// Capture original text and its source revision in one read transaction.
+  /// No message is truncated and then marked fully processed. A single large
+  /// message remains whole; a model/context failure leaves its watermark intact.
+  Future<({List<MemoryWriterMessage> messages, int startOrder, int endOrder})?>
+  readMemoryWriterWindow({
+    required String conversationId,
+    required String assistantId,
+    required String scopeKey,
+    required int watermark,
+    required int minAssistantTurns,
+    required DateTime now,
+  }) => _db.transaction(() async {
+    final captured = <({String id, String role, String text, int order})>[];
+    final bounds = await readMemoryOrganizeWindow(
+      conversationId,
+      watermark: watermark,
+      minAssistantTurns: minAssistantTurns,
+      firstWindowLimit: 20,
+      textPrefixLength: null,
+      addText: (_, _) => true,
+      onMessage: (id, role, text, order) {
+        captured.add((id: id, role: role, text: text, order: order));
+      },
+    );
+    if (bounds == null) return null;
+    final forgotten = await _forgottenMemoryRoots(scopeKey);
+    final origins = forgotten.isEmpty
+        ? const <String, ({String? messageId, String? conversationId})>{}
+        : await _memoryOrigins(captured.map((message) => message.id));
+    bool isForgotten(String id) =>
+        forgotten.contains(origins[id]?.messageId ?? id);
+    // Split at an exclusion boundary. Never send a forgotten user message or
+    // its following assistant paraphrase to the Writer. An excluded prefix
+    // can be acknowledged without a model call, then later sources proceed.
+    final accepted = <({String id, String role, String text, int order})>[];
+    var characters = 0;
+    var skipping = false;
+    var endOrder = watermark;
+    var startOrder = watermark;
+    for (final message in captured) {
+      if (message.role == 'user' && isForgotten(message.id)) {
+        if (accepted.isNotEmpty) break;
+        skipping = true;
+      } else if (skipping && message.role == 'user') {
+        break;
+      }
+      if (skipping) {
+        endOrder = message.order;
+        continue;
+      }
+      if (accepted.isNotEmpty && characters + message.text.length > 12000) {
+        break;
+      }
+      if (accepted.isEmpty) startOrder = message.order;
+      accepted.add(message);
+      endOrder = message.order;
+      characters += message.text.length;
+    }
+    final evidence = await readMemoryEvidence(
+      conversationId: conversationId,
+      assistantId: assistantId,
+      scopeKey: scopeKey,
+      observedAt: now,
+      messageIds: [
+        for (final message in accepted)
+          if (message.role == 'user') message.id,
+      ],
+    );
+    final byId = {for (final source in evidence) source.messageId: source};
+    if (accepted.any(
+      (message) => message.role == 'user' && !byId.containsKey(message.id),
+    )) {
+      return null;
+    }
+    return (
+      messages: [
+        for (final message in accepted)
+          if (message.role == 'user' || message.role == 'assistant')
+            MemoryWriterMessage(
+              id: message.id,
+              role: message.role,
+              text: message.text,
+              evidence: byId[message.id],
+            ),
+      ],
+      endOrder: endOrder,
+      startOrder: accepted.isEmpty ? endOrder : startOrder,
+    );
+  });
+
   // —— Memory system V1 read path (§13.3) ——
 
   /// Read one consistent set of inputs for prompt injection and usage caching.
@@ -9990,14 +10402,126 @@ FROM json_each(?2) s WHERE NOT EXISTS (
   readMemorySnapshotData({
     required String assistantId,
     required bool includeUserProfile,
-  }) => _db.transaction(
-    () async => (
+  }) => _db.transaction(() async {
+    final now = DateTime.now().toUtc();
+    final visible = <MemoryEntry>[];
+    for (final entry in await queryVisibleMemories(assistantId: assistantId)) {
+      if (!entry.metadata.usableAt(now) ||
+          !entry.metadata.hasStableObservation) {
+        continue;
+      }
+      if (!await validateKnowledgeEvidence(
+        evidence: entry.metadata.evidence,
+        assistantId: assistantId,
+      )) {
+        continue;
+      }
+      visible.add(entry);
+    }
+    return (
       profile: includeUserProfile
           ? await readProfileFields()
           : const <UserProfileField>[],
-      memories: await queryVisibleMemories(assistantId: assistantId),
-    ),
-  );
+      memories: visible,
+    );
+  });
+
+  /// Read-time validation is mandatory: restored or stale derived rows never
+  /// authorize themselves, and deleted/edited messages invalidate their claims.
+  Future<List<KnowledgeClaim>> readValidKnowledge(
+    String assistantId,
+    DateTime now,
+  ) async {
+    final memories = await queryVisibleMemories(assistantId: assistantId);
+    final store = ExtensionEntityStore(_db);
+    final claims = <KnowledgeClaim>[];
+    for (final scopeKey in ['global', 'assistant:$assistantId']) {
+      final row = await store.get('memoryKnowledge', scopeKey);
+      if (row == null) continue;
+      UserKnowledgeSnapshot snapshot;
+      try {
+        snapshot = UserKnowledgeSnapshot.fromJson(row.payload);
+      } on Object {
+        continue;
+      }
+      if (snapshot.scopeKey != scopeKey) continue;
+      for (final claim in AdaptiveMemoryRepository.validClaims(
+        snapshot,
+        memories,
+        now,
+      )) {
+        final sources = memories.where(
+          (memory) => claim.sourceRevisions.containsKey(memory.id),
+        );
+        if (await validateKnowledgeEvidence(
+          evidence: [for (final memory in sources) ...memory.metadata.evidence],
+          assistantId: assistantId,
+        )) {
+          claims.add(claim);
+        }
+      }
+    }
+    return claims;
+  }
+
+  Future<List<RecentActivity>> readAccessibleActivities({
+    required String assistantId,
+    required String conversationId,
+    required bool allowSummaries,
+    required DateTime now,
+    int? limit = 5,
+  }) async {
+    final rows = await ExtensionEntityStore(_db).listByKind('memoryActivity');
+    final activities = <RecentActivity>[];
+    for (final row in rows) {
+      RecentActivity activity;
+      try {
+        activity = RecentActivity.fromJson(row.payload);
+      } on Object {
+        continue;
+      }
+      if (activity.excluded ||
+          activity.conversationId == conversationId ||
+          activity.updatedAt.isBefore(now.subtract(const Duration(days: 7))) ||
+          activity.updatedAt.isAfter(now) ||
+          (activity.scopeKey != 'global' &&
+              activity.scopeKey != 'assistant:$assistantId')) {
+        continue;
+      }
+      final head = await readRecentActivityHead(
+        activity.conversationId,
+        activity.assistantId,
+      );
+      if (head == null || head.messageIds.isEmpty) continue;
+      final validSummary =
+          allowSummaries &&
+          activity.sourceRevision == head.revision &&
+          activity.summarizedRevision == head.revision &&
+          activity.latestUserMessageIds.every(head.messageIds.contains) &&
+          activity.sourceEvidence.isNotEmpty &&
+          await validateKnowledgeEvidence(
+            evidence: activity.sourceEvidence,
+            assistantId: assistantId,
+          );
+      activities.add(
+        RecentActivity(
+          conversationId: activity.conversationId,
+          assistantId: activity.assistantId,
+          scopeKey: activity.scopeKey,
+          topic: validSummary ? activity.topic : head.title,
+          currentTask: validSummary ? activity.currentTask : null,
+          decisions: validSummary ? activity.decisions : const [],
+          openQuestions: validSummary ? activity.openQuestions : const [],
+          latestUserMessageIds: head.messageIds,
+          updatedAt: head.updatedAt.toUtc(),
+          sourceRevision: head.revision,
+          summarizedRevision: validSummary ? head.revision : null,
+        ),
+      );
+    }
+    activities.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return limit == null ? activities : activities.take(limit).toList();
+  }
 
   /// Visible memories for [assistantId]: `status='active'` (unless
   /// [includeArchived]) and `(scope='global' OR (scope='assistant' AND
@@ -10511,6 +11035,56 @@ WHERE m.role = 'user' AND (
     )..where((t) => t.id.equals(conversationId))).write(
       ConversationRowsCompanion(lastMemoryExtractedOrder: Value(order)),
     );
+  }
+
+  /// Acknowledge a window only while every source message is still unchanged.
+  /// Validation and the watermark write share one transaction, so a message
+  /// edited after the last model check cannot be marked as processed.
+  Future<bool> advanceMemoryWatermarkIfSourcesValid({
+    required String conversationId,
+    required String assistantId,
+    required List<MemoryEvidence> evidence,
+    required int order,
+  }) => _db.transaction(() async {
+    if (evidence.isNotEmpty &&
+        !await validateMemoryEvidence(
+          evidence: evidence,
+          assistantId: assistantId,
+        )) {
+      return false;
+    }
+    await setConversationLastMemoryExtractedOrder(conversationId, order);
+    return true;
+  });
+
+  /// Unified new-learning start after a memory clear: every conversation's
+  /// extraction watermark moves to its current end, never backwards, so
+  /// content that existed before the clear cannot be learned again.
+  ///
+  /// Returns the conversations whose watermark advanced with its new value, so
+  /// in-memory conversation copies can be updated in the same step.
+  Future<Map<String, int>> advanceAllMemoryWatermarksToEnd() async {
+    final ids =
+        (await (_db.selectOnly(
+              _db.conversationRows,
+            )..addColumns([_db.conversationRows.id])).get())
+            .map((row) => row.read(_db.conversationRows.id)!)
+            .toList(growable: false);
+    for (final id in ids) {
+      await _timelineIndex.ensureConversation(id);
+    }
+    return _db.transaction(() async {
+      final advanced = <String, int>{};
+      for (final row in await _db.select(_db.conversationRows).get()) {
+        // The window numbers messages by raw position, so the current end is
+        // the maintained raw count minus one — not the largest order value.
+        final end = await _indexedMessageCount(row.id) - 1;
+        if (end < 0 || row.lastMemoryExtractedOrder >= end) continue;
+        await setConversationLastMemoryExtractedOrder(row.id, end);
+        advanced[row.id] = end;
+      }
+      return advanced;
+    });
   }
 
   Future<Set<String>> conversationIdsUsingModel({

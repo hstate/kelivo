@@ -1168,6 +1168,8 @@ class MyApp extends StatelessWidget {
           },
         ),
         Provider<MemoryPipelineService>(
+          lazy: false,
+          dispose: (_, service) => service.dispose(),
           create: (ctx) {
             final memoryV2 = ctx.read<MemoryProviderV2>();
             return MemoryPipelineService(
@@ -1177,7 +1179,7 @@ class MyApp extends StatelessWidget {
               settings: () => ctx.read<SettingsProvider>(),
               assistants: () => ctx.read<AssistantProvider>(),
               memoryV2: () => ctx.read<MemoryProviderV2>(),
-            );
+            )..start();
           },
         ),
         ChangeNotifierProvider(

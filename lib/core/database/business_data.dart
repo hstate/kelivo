@@ -42,6 +42,36 @@ enum BusinessEntityKind {
   ),
   assistantTag(sourceKey: 'assistant_tags_v1', tableName: 'assistant_tag_rows'),
   memoryEntry(sourceKey: 'memory_entries_v1', tableName: 'memory_entry_rows'),
+  memoryKnowledge(
+    sourceKey: 'memory_knowledge_v1',
+    tableName: 'extension_entity_rows',
+    extensionKind: 'memoryKnowledge',
+  ),
+  memoryActivity(
+    sourceKey: 'memory_activity_v1',
+    tableName: 'extension_entity_rows',
+    extensionKind: 'memoryActivity',
+  ),
+  memoryForgetPolicy(
+    sourceKey: 'memory_forget_policy_v1',
+    tableName: 'extension_entity_rows',
+    extensionKind: 'memoryForgetPolicy',
+  ),
+  memoryForgetIntent(
+    sourceKey: 'memory_forget_intent_v1',
+    tableName: 'extension_entity_rows',
+    extensionKind: 'memoryForgetIntent',
+  ),
+  memoryPendingFact(
+    sourceKey: 'memory_pending_fact_v1',
+    tableName: 'extension_entity_rows',
+    extensionKind: 'memoryPendingFact',
+  ),
+  memoryJob(
+    sourceKey: 'memory_jobs_v1',
+    tableName: 'extension_entity_rows',
+    extensionKind: 'memoryJob',
+  ),
   workspace(
     sourceKey: 'workspaces_v1',
     tableName: 'extension_entity_rows',

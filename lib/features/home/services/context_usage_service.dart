@@ -22,7 +22,7 @@ import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/world_book_provider.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/logging/flutter_logger.dart';
-import '../../../core/services/memory/memory_snapshot.dart';
+import '../../../core/models/adaptive_memory.dart';
 import '../../../core/services/model_catalog/model_catalog_service.dart';
 import '../../../core/services/model_spec/model_list_metadata_cache.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
@@ -56,13 +56,61 @@ Future<String?> readContextMemorySnapshotHash({
       assistant?.enableMemory != true) {
     return null;
   }
-  final snapshot = await readMemorySnapshot(
-    repository: repository,
-    assistant: assistant!,
-    lang: settings.resolvedMemoryPromptLang,
-    maxItems: settings.memoryInjectionMaxItems,
+  // This is a request-input fingerprint, not the frozen prefix hash. Include
+  // all authorized candidates (even those outside the default stable budget)
+  // and dynamic context, otherwise a cache hit could retain stale activities
+  // or miss a newly relevant fact. Only the digest leaves this function.
+  final now = DateTime.now().toUtc();
+  final owner = assistant!;
+  final data = await repository.readMemorySnapshotData(
+    assistantId: owner.id,
+    includeUserProfile: owner.canUseUserProfile,
   );
-  return snapshot.isEmpty ? null : snapshot.hash;
+  final knowledge = await repository.readValidKnowledge(owner.id, now);
+  final activities = owner.allowPastConversationRecall
+      ? await repository.readAccessibleActivities(
+          assistantId: owner.id,
+          conversationId: '',
+          allowSummaries: owner.generateConversationSummary,
+          now: now,
+        )
+      : const <RecentActivity>[];
+  final activityInputs = <Object>[];
+  for (final activity in activities) {
+    final evidence = await repository.readMemoryEvidence(
+      conversationId: activity.conversationId,
+      assistantId: activity.assistantId,
+      scopeKey: activity.scopeKey,
+      messageIds: activity.latestUserMessageIds.take(2).toList(),
+      observedAt: now,
+    );
+    final texts = await repository.getMessageTexts(
+      evidence.map((source) => source.messageId).toList(),
+    );
+    activityInputs.add([
+      activity.toJson(),
+      for (final source in evidence) source.toJson(),
+      for (final text in texts.where((text) => text.role == 'user')) text.text,
+    ]);
+  }
+  if (data.profile.every((field) => field.value.trim().isEmpty) &&
+      data.memories.isEmpty &&
+      knowledge.isEmpty &&
+      activityInputs.isEmpty) {
+    return null;
+  }
+  return sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            for (final field in data.profile) field.toPayload(),
+            for (final memory in data.memories) memory.toPayload(),
+            for (final claim in knowledge) claim.toJson(),
+            activityInputs,
+          ]),
+        ),
+      )
+      .toString();
 }
 
 /// Capture before assembling a request. Only matching request-time settings

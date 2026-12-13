@@ -4235,6 +4235,30 @@
   "memoryModelMissingNotice": "Select a memory processing model in Settings → Memory first.",
   "memoryModelMissingGoSelect": "Choose model",
   "memoryEntriesPageTitle": "All memories",
+  "adaptiveKnowledgeTitle": "What I know about you",
+  "@adaptiveKnowledgeTitle": {
+    "description": "Heading of the AI-organized understanding section on the user profile and memory settings pages."
+  },
+  "adaptiveKnowledgeEmpty": "No reliable understanding yet. Continue chatting; no history rebuild is started automatically.",
+  "@adaptiveKnowledgeEmpty": {
+    "description": "Empty state of the AI understanding section; states that no automatic history rebuild is started."
+  },
+  "adaptiveKnowledgeSources": "View supporting facts",
+  "@adaptiveKnowledgeSources": {
+    "description": "Button that opens the saved supporting facts behind one AI understanding claim."
+  },
+  "adaptiveKnowledgeForget": "Delete and exclude historical sources",
+  "@adaptiveKnowledgeForget": {
+    "description": "Destructive action label: delete a fact and exclude the historical chat messages supporting it."
+  },
+  "adaptiveKnowledgeForgetNotice": "Deletes the selected fact and facts sharing its sources, invalidates dependent understanding, and excludes these historical messages. Other accessible chats may still express the same information. This cannot be undone.",
+  "@adaptiveKnowledgeForgetNotice": {
+    "description": "Confirmation text for deleting a fact and excluding its historical sources; warns that other chats may restate it and that it cannot be undone."
+  },
+  "adaptiveKnowledgeError": "Could not load memory. Try again.",
+  "@adaptiveKnowledgeError": {
+    "description": "Error state shown when AI understanding or saved memory data cannot be loaded."
+  },
   "userProfilePageTitle": "User profile",
   "userProfilePreferredName": "Preferred name",
   "userProfilePreferredNameHint": "How the model should address you — unrelated to the sidebar display name",
@@ -27061,5 +27085,121 @@
   "subagentSend": "Send instructions",
   "@subagentSend": {
     "description": "Send button in the subtask transcript for steering or following up."
+  },
+  "adaptiveActivityTitle": "Recent activity",
+  "@adaptiveActivityTitle": {
+    "description": "Heading of the recent activity section and its management page."
+  },
+  "adaptiveActivityNotice": "Only accessible activity from the past seven days is shown. Removing activity does not delete chats or saved memories.",
+  "@adaptiveActivityNotice": {
+    "description": "Notice above recent activity: seven-day window, and removing activity keeps chats and saved memories."
+  },
+  "adaptiveActivityRecall": "Reference past chats",
+  "@adaptiveActivityRecall": {
+    "description": "Switch label controlling whether recent activity may be referenced in new replies."
+  },
+  "adaptiveActivityRemove": "Remove activity",
+  "@adaptiveActivityRemove": {
+    "description": "Action label for removing the selected recent activity references."
+  },
+  "adaptiveActivityRemoveNotice": "Remove the selected activity references? Their text will be cleared and these conversations will no longer reappear here. Original chats and saved memories are kept.",
+  "@adaptiveActivityRemoveNotice": {
+    "description": "Confirmation text for removing recent activity references; original chats and saved memories are kept."
+  },
+  "adaptiveActivityEmpty": "No accessible recent activity.",
+  "@adaptiveActivityEmpty": {
+    "description": "Empty state when no accessible recent activity exists."
+  },
+  "adaptiveRefresh": "Refresh",
+  "@adaptiveRefresh": {
+    "description": "Button that reloads adaptive memory data such as understanding, activity, or tasks."
+  },
+  "adaptiveKnowledgeNotice": "AI organized this understanding from accessible chats and memories. It may be inaccurate.",
+  "@adaptiveKnowledgeNotice": {
+    "description": "Disclaimer under the AI understanding heading: it is organized from accessible chats and memories and may be inaccurate."
+  },
+  "adaptiveTasksTitle": "Memory tasks",
+  "@adaptiveTasksTitle": {
+    "description": "Heading of the background memory task section."
+  },
+  "adaptiveOrganize": "Organize now",
+  "@adaptiveOrganize": {
+    "description": "Button that starts an incremental memory organization run for the selected assistant's current write scope."
+  },
+  "adaptiveRebuild": "Rebuild understanding",
+  "@adaptiveRebuild": {
+    "description": "Button that opens the full understanding rebuild flow."
+  },
+  "adaptiveRebuildNotice": "Rebuild understanding for the selected assistant's current write scope from valid saved memories. Large collections require multiple model calls and may incur costs. Progress is saved. This does not re-extract every historical chat or replace manual profile fields.",
+  "@adaptiveRebuildNotice": {
+    "description": "Cost confirmation for a full understanding rebuild: scope, multiple model calls, saved progress, and what it does not re-extract or replace."
+  },
+  "adaptiveTaskUnavailable": "Not completed. Check memory permissions, the selected model and source availability, then retry. A large incremental change may require a full rebuild.",
+  "@adaptiveTaskUnavailable": {
+    "description": "Error text for a memory task that did not complete; lists permission, model, source, and rebuild checks before retrying."
+  },
+  "adaptiveTaskPending": "Pending",
+  "@adaptiveTaskPending": {
+    "description": "Memory task status: queued and not started."
+  },
+  "adaptiveTaskRunning": "Running",
+  "@adaptiveTaskRunning": {
+    "description": "Memory task status: currently running."
+  },
+  "adaptiveTaskRetryWait": "Waiting to retry",
+  "@adaptiveTaskRetryWait": {
+    "description": "Memory task status: waiting for the next automatic retry."
+  },
+  "adaptiveTaskCompleted": "Completed",
+  "@adaptiveTaskCompleted": {
+    "description": "Memory task status: finished successfully."
+  },
+  "adaptiveTaskCancelled": "Cancelled",
+  "@adaptiveTaskCancelled": {
+    "description": "Memory task status: cancelled by the user."
+  },
+  "adaptiveTaskBlocked": "Needs attention",
+  "@adaptiveTaskBlocked": {
+    "description": "Memory task status: stopped after repeated failures and needs attention."
+  },
+  "adaptiveTasksEmpty": "No memory tasks yet.",
+  "@adaptiveTasksEmpty": {
+    "description": "Empty state when no memory tasks exist."
+  },
+  "adaptiveTaskExtract": "Extract",
+  "@adaptiveTaskExtract": {
+    "description": "Memory task type label for extracting facts from recent chats."
+  },
+  "adaptiveTaskMerge": "Merge",
+  "@adaptiveTaskMerge": {
+    "description": "Memory task type label for merging or rebuilding AI understanding."
+  },
+  "adaptiveTaskProgress": "Completed batches:",
+  "@adaptiveTaskProgress": {
+    "description": "Label before the completed batch count of a running rebuild task."
+  },
+  "adaptiveClearTitle": "Clear memory",
+  "@adaptiveClearTitle": {
+    "description": "Title of the clear memory confirmation dialog."
+  },
+  "adaptiveClearNotice": "Delete all saved memory entries (including manual entries), AI understanding, recent activity and pending tasks. Original chats and source-exclusion policies are kept. Manual profile fields are kept unless selected below. This cannot be undone.",
+  "@adaptiveClearNotice": {
+    "description": "Confirmation text for clearing memory: what is deleted, what is kept, and that it cannot be undone."
+  },
+  "adaptiveClearProfile": "Also delete manual profile fields",
+  "@adaptiveClearProfile": {
+    "description": "Checkbox label in the clear memory dialog to also delete manual profile fields."
+  },
+  "adaptiveForgetIntentTitle": "Forget requests awaiting your decision",
+  "@adaptiveForgetIntentTitle": {
+    "description": "Heading above model-proposed forget requests that are waiting for the user's decision."
+  },
+  "adaptiveForgetIntentNotice": "You asked to forget the following. Nothing is deleted until you confirm.",
+  "@adaptiveForgetIntentNotice": {
+    "description": "Notice above pending forget requests; states that nothing is deleted until the user confirms."
+  },
+  "adaptiveForgetIntentDismiss": "Dismiss",
+  "@adaptiveForgetIntentDismiss": {
+    "description": "Action label for dismissing a pending forget request without deleting anything."
   }
 }

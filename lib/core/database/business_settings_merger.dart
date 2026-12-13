@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../models/adaptive_memory.dart';
+import '../models/memory_entry.dart';
 import '../models/mcp_presentation.dart';
 import '../models/world_book_grouping.dart';
 import 'business_data.dart';
@@ -91,6 +93,21 @@ final class BusinessSettingsMerger {
           localRows,
           importedRows,
         ),
+        // Incoming memory ids may be remapped by _mergeMemoryEntries. Never
+        // attach imported conclusions/checkpoints to coincidentally equal ids
+        // or resume a paid task solely because a settings backup was merged.
+        BusinessEntityKind.memoryKnowledge ||
+        BusinessEntityKind.memoryForgetIntent ||
+        BusinessEntityKind.memoryPendingFact ||
+        BusinessEntityKind.memoryJob => localRows,
+        BusinessEntityKind.memoryActivity => _mergeActivityExclusions(
+          localRows,
+          importedRows,
+        ),
+        BusinessEntityKind.memoryForgetPolicy => _mergeForgetPolicies(
+          localRows,
+          importedRows,
+        ),
         BusinessEntityKind.userProfileField => _mergeProfileFields(
           localRows,
           importedRows,
@@ -98,6 +115,7 @@ final class BusinessSettingsMerger {
         _ => _mergeEntityRowsById(localRows, importedRows),
       };
     }
+    _enforceMemoryExclusions(entities);
     if (effectiveIncomingKeys.contains(_providerOrderKey) &&
         !effectiveIncomingKeys.contains(
           BusinessEntityKind.provider.sourceKey,
@@ -364,6 +382,183 @@ final class BusinessSettingsMerger {
       ])
         if (seen.add(value)) value,
     ];
+  }
+
+  /// Local/imported exclusions remain authoritative when a backup contains old
+  /// facts. Removing them here also prevents an invalid fact blocking every
+  /// subsequent consolidation merely because its evidence was excluded.
+  static void _enforceMemoryExclusions(
+    Map<BusinessEntityKind, List<BusinessEntityValue>> entities,
+  ) {
+    final policies = [
+      for (final row in entities[BusinessEntityKind.memoryForgetPolicy]!)
+        MemoryForgetPolicy.fromJson(
+          _jsonMap(row.payload, 'memory_forget_policy_v1'),
+        ),
+    ];
+    if (policies.isEmpty) return;
+    final removed = <String>{};
+    final retained = <BusinessEntityValue>[];
+    for (final row in entities[BusinessEntityKind.memoryEntry]!) {
+      final entry = MemoryEntry.fromPayload(
+        _jsonMap(row.payload, 'memory_entries_v1'),
+      );
+      if (entry.metadata.evidence.any(
+        (source) => policies.any((policy) => policy.excludes(source)),
+      )) {
+        removed.add(entry.id);
+      } else {
+        retained.add(row);
+      }
+    }
+    final known = retained.map((row) => row.id).toSet();
+    entities[BusinessEntityKind.memoryEntry] = _assignSortOrders([
+      for (final row in retained)
+        row.copyWith(
+          payload: jsonEncode({
+            ..._jsonMap(row.payload, 'memory_entries_v1'),
+            'relatedIds': [
+              for (final id in MemoryEntry.fromPayload(
+                _jsonMap(row.payload, 'memory_entries_v1'),
+              ).relatedIds)
+                if (known.contains(id)) id,
+            ],
+          }),
+        ),
+    ]);
+    entities[BusinessEntityKind.memoryKnowledge] = [
+      for (final row in entities[BusinessEntityKind.memoryKnowledge]!)
+        row.copyWith(
+          payload: jsonEncode({
+            ..._jsonMap(row.payload, 'memory_knowledge_v1'),
+            'isStale':
+                removed.isNotEmpty ||
+                _jsonMap(row.payload, 'memory_knowledge_v1')['isStale'] == true,
+            'claims': [
+              for (final claim in UserKnowledgeSnapshot.fromJson(
+                _jsonMap(row.payload, 'memory_knowledge_v1'),
+              ).claims)
+                if (claim.sourceRevisions.keys.every(known.contains))
+                  claim.toJson(),
+            ],
+          }),
+        ),
+    ];
+    entities[BusinessEntityKind.memoryJob] = [
+      for (final row in entities[BusinessEntityKind.memoryJob]!)
+        _invalidateExcludedCheckpoint(row, removedFacts: removed.isNotEmpty),
+    ];
+    entities[BusinessEntityKind.memoryActivity] = [
+      for (final row in entities[BusinessEntityKind.memoryActivity]!)
+        _excludeMergedActivity(row, policies),
+    ];
+  }
+
+  /// A checkpoint can retain derived text after its original fact was already
+  /// deleted. When exclusions are present, the retained fact list alone cannot
+  /// prove that progress safe. Discard it conservatively before any resume.
+  static BusinessEntityValue _invalidateExcludedCheckpoint(
+    BusinessEntityValue row, {
+    required bool removedFacts,
+  }) {
+    final job = MemoryJob.fromJson(_jsonMap(row.payload, 'memory_jobs_v1'));
+    if (!removedFacts && job.checkpoint == null) return row;
+    return row.copyWith(
+      payload: jsonEncode(
+        job
+            .transition(
+              MemoryJobState.blocked,
+              DateTime.now().toUtc(),
+              errorCode: 'source_excluded',
+              discardProgress: true,
+            )
+            .toJson(),
+      ),
+    );
+  }
+
+  static BusinessEntityValue _excludeMergedActivity(
+    BusinessEntityValue row,
+    List<MemoryForgetPolicy> policies,
+  ) {
+    final activity = RecentActivity.fromJson(
+      _jsonMap(row.payload, 'memory_activity_v1'),
+    );
+    final excluded =
+        policies.any(
+          (policy) =>
+              policy.scopeKey == activity.scopeKey &&
+              activity.latestUserMessageIds.any(policy.messageIds.contains),
+        ) ||
+        activity.sourceEvidence.any(
+          (source) => policies.any((policy) => policy.excludes(source)),
+        );
+    if (!excluded) return row;
+    return row.copyWith(
+      payload: jsonEncode(
+        RecentActivity(
+          conversationId: activity.conversationId,
+          assistantId: activity.assistantId,
+          scopeKey: activity.scopeKey,
+          topic: '',
+          updatedAt: activity.updatedAt,
+          sourceRevision: activity.sourceRevision,
+          excluded: true,
+        ).toJson(),
+      ),
+    );
+  }
+
+  /// Activity summaries are derived from the restored chat revisions. Import
+  /// only reference-only exclusions; they must win over a local activity row.
+  static List<BusinessEntityValue> _mergeActivityExclusions(
+    List<BusinessEntityValue> existing,
+    List<BusinessEntityValue> incoming,
+  ) {
+    final byId = {for (final row in _orderedRows(existing)) row.id: row};
+    for (final row in _orderedRows(incoming)) {
+      final activity = RecentActivity.fromJson(
+        _jsonMap(row.payload, 'memory_activity_v1'),
+      );
+      if (activity.excluded) {
+        byId[row.id] = row.copyWith(payload: jsonEncode(activity.toJson()));
+      }
+    }
+    return _assignSortOrders(byId.values.toList());
+  }
+
+  /// Merge policies by scope, unioning source ids even if two copies of one
+  /// policy have diverged. A backup merge must never weaken either exclusion.
+  static List<BusinessEntityValue> _mergeForgetPolicies(
+    List<BusinessEntityValue> existing,
+    List<BusinessEntityValue> incoming,
+  ) {
+    final rows = <String, BusinessEntityValue>{};
+    final policies = <String, MemoryForgetPolicy>{};
+    for (final row in [..._orderedRows(existing), ..._orderedRows(incoming)]) {
+      final policy = MemoryForgetPolicy.fromJson(
+        _jsonMap(row.payload, 'memory_forget_policy_v1'),
+      );
+      final before = policies[policy.scopeKey];
+      rows.putIfAbsent(policy.scopeKey, () => row);
+      policies[policy.scopeKey] = MemoryForgetPolicy(
+        id: 'excluded:${policy.scopeKey}',
+        scopeKey: policy.scopeKey,
+        messageIds: {...?before?.messageIds, ...policy.messageIds}.toList()
+          ..sort(),
+        effectiveAt:
+            before == null || policy.effectiveAt.isBefore(before.effectiveAt)
+            ? policy.effectiveAt
+            : before.effectiveAt,
+      );
+    }
+    return _assignSortOrders([
+      for (final scope in policies.keys)
+        rows[scope]!.copyWith(
+          id: policies[scope]!.id,
+          payload: jsonEncode(policies[scope]!.toJson()),
+        ),
+    ]);
   }
 
   static List<BusinessEntityValue> _mergeEntityRowsById(

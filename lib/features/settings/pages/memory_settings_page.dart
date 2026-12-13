@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
+import '../../../core/models/assistant.dart';
+import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../desktop/setting/memory_dialogs.dart';
@@ -20,6 +22,8 @@ import 'legacy_memory_page.dart';
 import 'memory_about_page.dart';
 import 'memory_entries_page.dart';
 import 'memory_trace_page.dart';
+import '../widgets/adaptive_memory_tasks_section.dart';
+import 'recent_memory_activity_page.dart';
 import 'user_profile_page.dart';
 
 /// Global memory settings: mode, model, prompt templates, data.
@@ -130,69 +134,79 @@ class MemorySettingsContent extends StatelessWidget {
     ];
 
     final newChildren = <Widget>[
+      const _AdaptivePermissionsSection(),
+      const SizedBox(height: 18),
       if (!modelSet) ...[
         MemoryInfoBanner(body: l10n.memorySettingsModelTip),
         const SizedBox(height: 12),
       ],
-      _SettingsSection(
-        title: l10n.memorySettingsModelSection,
-        titleTrailing: modelSet
-            ? _ModelTipInfoIcon(tip: l10n.memorySettingsModelTip)
-            : null,
+      ExpansionTile(
+        title: Text(l10n.modelDetailSheetAdvancedTab),
         children: [
-          _NavRow(
-            title: l10n.memorySettingsModelTitle,
-            subtitle: modelLabel,
-            onTap: () async {
-              final navigator = Navigator.of(context);
-              final settingsApi = context.read<SettingsProvider>();
-              final sel = await showModelSelector(
-                context,
-                initialProviderKey: settings.memoryModelProvider,
-                initialModelId: settings.memoryModelId,
-              );
-              if (sel == null) return;
-              if (!navigator.mounted) return;
-              await settingsApi.setMemoryModel(sel.providerKey, sel.modelId);
-            },
+          _SettingsSection(
+            title: l10n.memorySettingsModelSection,
+            titleTrailing: modelSet
+                ? _ModelTipInfoIcon(tip: l10n.memorySettingsModelTip)
+                : null,
+            children: [
+              _NavRow(
+                title: l10n.memorySettingsModelTitle,
+                subtitle: modelLabel,
+                onTap: () async {
+                  final navigator = Navigator.of(context);
+                  final settingsApi = context.read<SettingsProvider>();
+                  final sel = await showModelSelector(
+                    context,
+                    initialProviderKey: settings.memoryModelProvider,
+                    initialModelId: settings.memoryModelId,
+                  );
+                  if (sel == null) return;
+                  if (!navigator.mounted) return;
+                  await settingsApi.setMemoryModel(
+                    sel.providerKey,
+                    sel.modelId,
+                  );
+                },
+              ),
+              _SettingsRow(
+                title: l10n.memorySettingsThinkingTitle,
+                subtitle: l10n.memorySettingsThinkingSubtitle,
+                trailing: IosSwitch(
+                  value: settings.memoryModelThinkingEnabled,
+                  semanticLabel: l10n.memorySettingsThinkingTitle,
+                  onChanged: (v) => context
+                      .read<SettingsProvider>()
+                      .setMemoryModelThinkingEnabled(v),
+                ),
+              ),
+            ],
           ),
-          _SettingsRow(
-            title: l10n.memorySettingsThinkingTitle,
-            subtitle: l10n.memorySettingsThinkingSubtitle,
-            trailing: IosSwitch(
-              value: settings.memoryModelThinkingEnabled,
-              semanticLabel: l10n.memorySettingsThinkingTitle,
-              onChanged: (v) => context
-                  .read<SettingsProvider>()
-                  .setMemoryModelThinkingEnabled(v),
-            ),
+          const SizedBox(height: 18),
+          _SettingsSection(
+            title: l10n.memorySettingsInjectionSection,
+            children: [
+              _NavRow(
+                title: l10n.memorySettingsInjectionMaxItemsTitle,
+                tip: l10n.memorySettingsInjectionMaxItemsSubtitle,
+                detailText: '${settings.memoryInjectionMaxItems}',
+                onTap: () => _pickMemoryInjectionMaxItems(context),
+              ),
+            ],
           ),
-        ],
-      ),
-      const SizedBox(height: 18),
-      _SettingsSection(
-        title: l10n.memorySettingsInjectionSection,
-        children: [
-          _NavRow(
-            title: l10n.memorySettingsInjectionMaxItemsTitle,
-            tip: l10n.memorySettingsInjectionMaxItemsSubtitle,
-            detailText: '${settings.memoryInjectionMaxItems}',
-            onTap: () => _pickMemoryInjectionMaxItems(context),
+          const SizedBox(height: 18),
+          langSection,
+          const SizedBox(height: 18),
+          _SettingsSection(
+            title: l10n.memorySettingsPromptsSection,
+            children: [
+              for (final entry in _promptEntries(l10n))
+                _NavRow(
+                  title: entry.title,
+                  subtitle: entry.subtitle,
+                  onTap: () => _openPromptEditor(context, entry),
+                ),
+            ],
           ),
-        ],
-      ),
-      const SizedBox(height: 18),
-      langSection,
-      const SizedBox(height: 18),
-      _SettingsSection(
-        title: l10n.memorySettingsPromptsSection,
-        children: [
-          for (final entry in _promptEntries(l10n))
-            _NavRow(
-              title: entry.title,
-              subtitle: entry.subtitle,
-              onTap: () => _openPromptEditor(context, entry),
-            ),
         ],
       ),
       const SizedBox(height: 18),
@@ -215,12 +229,19 @@ class MemorySettingsContent extends StatelessWidget {
             onTap: () => _openLegacyMemory(context),
           ),
           _NavRow(
+            title: l10n.adaptiveActivityTitle,
+            subtitle: l10n.adaptiveActivityNotice,
+            onTap: () => _openRecentActivity(context),
+          ),
+          _NavRow(
             title: l10n.memoryTraceSettingsTitle,
             subtitle: l10n.memoryTraceSettingsSubtitle,
             onTap: () => _openMemoryTrace(context),
           ),
         ],
       ),
+      const SizedBox(height: 18),
+      const AdaptiveMemoryTasksSection(),
       const SizedBox(height: 18),
       MemorySectionCard(
         padding: EdgeInsets.zero,
@@ -240,6 +261,87 @@ class MemorySettingsContent extends StatelessWidget {
         modeSection,
         const SizedBox(height: 18),
         if (settings.legacyMemoryMode) ...legacyChildren else ...newChildren,
+      ],
+    );
+  }
+}
+
+class _AdaptivePermissionsSection extends StatelessWidget {
+  const _AdaptivePermissionsSection();
+
+  Future<void> _change(
+    BuildContext context,
+    Assistant expected,
+    Assistant Function(Assistant) update,
+  ) async {
+    final provider = context.read<AssistantProvider>();
+    final current = provider.getById(expected.id);
+    if (current == null) return;
+    try {
+      await provider.updateAssistant(update(current));
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.adaptiveKnowledgeError),
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final assistant = context.watch<AssistantProvider>().currentAssistant;
+    if (assistant == null) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context)!;
+    Widget toggle(
+      String title,
+      String subtitle,
+      bool value,
+      Assistant Function(Assistant, bool) update,
+    ) => _SettingsRow(
+      title: title,
+      subtitle: subtitle,
+      trailing: IosSwitch(
+        value: value,
+        semanticLabel: title,
+        onChanged: (enabled) =>
+            _change(context, assistant, (current) => update(current, enabled)),
+      ),
+    );
+    return _SettingsSection(
+      title: assistant.name,
+      children: [
+        toggle(
+          l10n.assistantEditMemorySwitchTitle,
+          l10n.assistantEditMemorySwitchSubtitle,
+          assistant.enableMemory,
+          (current, value) => current.copyWith(enableMemory: value),
+        ),
+        toggle(
+          l10n.assistantEditUseUserProfileTitle,
+          l10n.assistantEditUseUserProfileSubtitle,
+          assistant.useUserProfile,
+          (current, value) => current.copyWith(useUserProfile: value),
+        ),
+        toggle(
+          l10n.assistantEditAllowPastRecallTitle,
+          l10n.assistantEditAllowPastRecallSubtitle,
+          assistant.allowPastConversationRecall,
+          (current, value) => current.copyWith(
+            allowPastConversationRecall: value,
+            generateConversationSummary: value
+                ? current.generateConversationSummary
+                : false,
+          ),
+        ),
+        toggle(
+          l10n.assistantEditAutoOrganizeTitle,
+          l10n.assistantEditAutoOrganizeSubtitle,
+          assistant.autoOrganizeMemory,
+          (current, value) => current.copyWith(autoOrganizeMemory: value),
+        ),
       ],
     );
   }
@@ -395,6 +497,20 @@ Future<void> _openLegacyMemory(BuildContext context) async {
   await Navigator.of(
     context,
   ).push(MaterialPageRoute(builder: (_) => const LegacyMemoryPage()));
+}
+
+Future<void> _openRecentActivity(BuildContext context) async {
+  if (PlatformUtils.isDesktopTarget) {
+    await showDesktopMemoryDialog<void>(
+      context,
+      title: AppLocalizations.of(context)!.adaptiveActivityTitle,
+      body: const RecentMemoryActivityContent(),
+    );
+    return;
+  }
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const RecentMemoryActivityPage()),
+  );
 }
 
 Future<void> _openMemoryTrace(BuildContext context) async {

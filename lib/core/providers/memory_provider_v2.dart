@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../database/chat_database_repository.dart';
+import '../models/adaptive_memory.dart';
 import '../models/memory_entry.dart';
 import '../models/user_profile_field.dart';
 import '../services/memory/memory_repository.dart';
@@ -163,10 +164,37 @@ class MemoryProviderV2 extends ChangeNotifier {
     return entry;
   }
 
-  Future<MemoryEntry?> updateContent(String id, String content) async {
-    final entry = await repository.updateContent(id, content);
+  Future<MemoryEntry?> updateContent(
+    String id,
+    String content, {
+    int? expectedRevision,
+  }) async {
+    final entry = await repository.updateContent(
+      id,
+      content,
+      expectedRevision: expectedRevision,
+    );
     await _refreshAfterWrite();
     return entry;
+  }
+
+  Future<bool> correctKnowledgeClaim({
+    required String scopeKey,
+    required KnowledgeClaim expected,
+    required String content,
+  }) async {
+    final saved = await repository.correctKnowledgeClaim(
+      scopeKey: scopeKey,
+      expected: expected,
+      content: content,
+    );
+    await _refreshAfterWrite();
+    return saved;
+  }
+
+  Future<void> excludeRecentActivities(Iterable<String> conversationIds) async {
+    await repository.excludeRecentActivities(conversationIds);
+    await _refreshAfterWrite();
   }
 
   Future<MemoryEntry?> updateType(String id, MemoryType type) async {
@@ -205,6 +233,12 @@ class MemoryProviderV2 extends ChangeNotifier {
     final ok = await repository.hardDelete(id);
     await _refreshAfterWrite();
     return ok;
+  }
+
+  Future<int> deleteAndExcludeSources(List<String> ids) async {
+    final count = await repository.deleteAndExcludeSources(ids);
+    await _refreshAfterWrite();
+    return count;
   }
 
   Future<int> hardDeleteMany(List<String> ids) async {

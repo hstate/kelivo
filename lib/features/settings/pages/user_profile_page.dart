@@ -14,6 +14,7 @@ import '../../../shared/widgets/ios_tile_button.dart';
 import '../../../shared/widgets/snackbar.dart';
 import '../../../utils/platform_utils.dart';
 import '../widgets/memory_ui.dart';
+import '../widgets/adaptive_knowledge_section.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 /// Structured user profile fields (§14.4 / §5.7).
@@ -195,6 +196,8 @@ class _UserProfileContentState extends State<UserProfileContent> {
     return ListView(
       padding: widget.padding ?? const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        const AdaptiveKnowledgeSection(),
+        const SizedBox(height: 18),
         sectionCard([
           for (final key in UserProfileField.knownKeys)
             _ProfileRow(

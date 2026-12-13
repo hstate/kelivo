@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import '../models/adaptive_memory.dart';
+import '../models/memory_metadata.dart';
 import '../models/assistant.dart';
 import '../models/backup_encryption_algorithm.dart';
 import '../models/provider_balance_refresh_interval.dart';
@@ -777,7 +779,30 @@ final class BusinessSettingsRouter {
         return;
       case BusinessEntityKind.assistantTag:
         return;
+      case BusinessEntityKind.memoryKnowledge:
+        UserKnowledgeSnapshot.fromJson(payload);
+        return;
+      case BusinessEntityKind.memoryActivity:
+        RecentActivity.fromJson(payload);
+        return;
+      case BusinessEntityKind.memoryForgetPolicy:
+        MemoryForgetPolicy.fromJson(payload);
+        return;
+      case BusinessEntityKind.memoryForgetIntent:
+        MemoryForgetIntent.fromJson(payload);
+        return;
+      case BusinessEntityKind.memoryPendingFact:
+        MemoryPendingFact.fromJson(payload);
+        return;
+      case BusinessEntityKind.memoryJob:
+        MemoryJob.fromJson(payload);
+        return;
       case BusinessEntityKind.memoryEntry:
+        if (payload['metadata'] != null) {
+          MemoryMetadata.fromJson(
+            (payload['metadata'] as Map).cast<String, dynamic>(),
+          );
+        }
         _validateKnownFields(
           kind,
           payload,

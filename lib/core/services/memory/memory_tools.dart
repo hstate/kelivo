@@ -196,6 +196,10 @@ abstract final class MemoryTools {
     String? conversationId,
     Future<void> Function()? onMutated,
 
+    /// Re-checked at the moment every long-term memory write commits. A tool
+    /// model call can outlive the settings it started under.
+    bool Function()? canCommitMemory,
+
     /// When provided, `memory_update` goes through real Smart Add (§12.6).
     MemorySmartAdd? smartAdd,
     MemoryPromptLang? promptLang,
@@ -298,6 +302,7 @@ abstract final class MemoryTools {
             smartAddPromptZh: smartAddPromptZh,
             smartAddPromptEn: smartAddPromptEn,
             traceStep: step,
+            canCommit: canCommitMemory,
           );
           await onMutated?.call();
         case memorySearchProfile:
@@ -313,6 +318,7 @@ abstract final class MemoryTools {
             repository: repository,
             chatRepository: chatRepository,
             traceStep: step,
+            canCommit: canCommitMemory,
           );
           await onMutated?.call();
         case memoryDelete:
@@ -322,6 +328,7 @@ abstract final class MemoryTools {
             repository: repository,
             chatRepository: chatRepository,
             traceStep: step,
+            canCommit: canCommitMemory,
           );
           await onMutated?.call();
         case updateUserProfile:
@@ -345,6 +352,17 @@ abstract final class MemoryTools {
     } on UserProfileAccessRevoked {
       final result = _profileDisabledError();
       _finishToolTrace(handle, step, result: result, error: 'tool_disabled');
+      return result;
+    } on MemoryCommitRevoked {
+      final result = toolError(
+        error: 'memory_write_revoked',
+        message:
+            'The memory write was cancelled because memory settings or access changed.',
+        tool: name,
+        instruction:
+            'Do not retry. Tell the user that the memory settings changed and nothing was saved.',
+      );
+      _finishToolTrace(handle, step, result: result, error: 'write_revoked');
       return result;
     } catch (e) {
       final result = toolError(
@@ -515,6 +533,7 @@ abstract final class MemoryTools {
     String? smartAddPromptZh,
     String? smartAddPromptEn,
     MemoryTraceStep? traceStep,
+    bool Function()? canCommit,
   }) async {
     final type = _parseMemoryType(args['type']);
     if (type == null) {
@@ -556,6 +575,7 @@ abstract final class MemoryTools {
       overrideZh: smartAddPromptZh,
       overrideEn: smartAddPromptEn,
       traceStep: traceStep,
+      canCommit: canCommit,
     );
     traceStep?.setParsedJson(result.toToolJson());
     return jsonEncode(result.toToolJson());
@@ -654,6 +674,7 @@ abstract final class MemoryTools {
     required MemoryRepository repository,
     required ChatDatabaseRepository chatRepository,
     MemoryTraceStep? traceStep,
+    bool Function()? canCommit,
   }) async {
     final id = (args['id'] ?? '').toString().trim();
     final content = (args['content'] ?? '').toString();
@@ -686,7 +707,11 @@ abstract final class MemoryTools {
       );
     }
 
-    final updated = await repository.updateContent(id, content);
+    final updated = await repository.updateContent(
+      id,
+      content,
+      canCommit: canCommit,
+    );
     if (updated == null) {
       return toolError(
         error: 'memory_not_found',
@@ -718,6 +743,7 @@ abstract final class MemoryTools {
     required MemoryRepository repository,
     required ChatDatabaseRepository chatRepository,
     MemoryTraceStep? traceStep,
+    bool Function()? canCommit,
   }) async {
     final id = (args['id'] ?? '').toString().trim();
     if (id.isEmpty) {
@@ -740,7 +766,7 @@ abstract final class MemoryTools {
       );
     }
 
-    final ok = await repository.archive(id);
+    final ok = await repository.archive(id, canCommit: canCommit);
     if (!ok) {
       return toolError(
         error: 'memory_not_found',
@@ -787,15 +813,15 @@ abstract final class MemoryTools {
     final cleared = <String>[];
     final rejected = <Map<String, String>>[];
 
-    // Only read prior values when a trace needs before/after.
+    // One read serves the before/after trace and the manual-authority check.
     final priorValues = <String, String>{};
-    if (traceStep != null) {
-      try {
-        for (final field in await chatRepository.readProfileFields()) {
-          priorValues[field.key] = field.value;
-        }
-      } catch (_) {}
-    }
+    final existingSources = <String, MemorySource>{};
+    try {
+      for (final field in await chatRepository.readProfileFields()) {
+        priorValues[field.key] = field.value;
+        existingSources[field.key] = field.source;
+      }
+    } catch (_) {}
 
     for (final item in rawFields) {
       if (item is! Map) {
@@ -810,7 +836,24 @@ abstract final class MemoryTools {
         continue;
       }
       if (value.trim().isEmpty) {
-        await repository.removeProfileField(key, canWrite: canWrite);
+        if (existingSources[key] == MemorySource.manual) {
+          rejected.add({'key': key, 'reason': 'manual_field_protected'});
+          continue;
+        }
+        final removed = await repository.removeProfileField(
+          key,
+          canWrite: canWrite,
+          protectManual: true,
+        );
+        if (!removed) {
+          rejected.add({
+            'key': key,
+            'reason': existingSources.containsKey(key)
+                ? 'manual_field_protected'
+                : 'not_found',
+          });
+          continue;
+        }
         cleared.add(key);
         traceStep?.addMutation(
           MemoryTraceMutation(
@@ -820,12 +863,20 @@ abstract final class MemoryTools {
           ),
         );
       } else {
-        await repository.putProfileField(
+        if (existingSources[key] == MemorySource.manual) {
+          rejected.add({'key': key, 'reason': 'manual_field_protected'});
+          continue;
+        }
+        final written = await repository.putProfileField(
           key,
           value,
           MemorySource.tool,
           canWrite: canWrite,
         );
+        if (!written) {
+          rejected.add({'key': key, 'reason': 'manual_field_protected'});
+          continue;
+        }
         updated.add(key);
         traceStep?.addMutation(
           MemoryTraceMutation(

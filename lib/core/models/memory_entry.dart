@@ -1,5 +1,8 @@
 import 'dart:math';
 
+import 'memory_metadata.dart';
+export 'memory_metadata.dart';
+
 enum MemoryScope { global, assistant }
 
 enum MemoryType { identity, workflow, voice, instruction }
@@ -20,6 +23,9 @@ class MemoryEntry {
   final List<String> migrationIds;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final MemoryMetadata metadata;
+
+  int get revision => metadata.revision;
 
   const MemoryEntry({
     required this.id,
@@ -33,6 +39,7 @@ class MemoryEntry {
     this.migrationIds = const <String>[],
     required this.createdAt,
     required this.updatedAt,
+    this.metadata = const MemoryMetadata(),
   });
 
   MemoryEntry copyWith({
@@ -47,6 +54,7 @@ class MemoryEntry {
     List<String>? migrationIds,
     DateTime? createdAt,
     DateTime? updatedAt,
+    MemoryMetadata? metadata,
     bool clearAssistantId = false,
   }) => MemoryEntry(
     id: id ?? this.id,
@@ -60,6 +68,7 @@ class MemoryEntry {
     migrationIds: migrationIds ?? this.migrationIds,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    metadata: metadata ?? this.metadata,
   );
 
   Map<String, dynamic> toPayload() => {
@@ -74,6 +83,7 @@ class MemoryEntry {
     if (migrationIds.isNotEmpty) 'migrationIds': migrationIds,
     'createdAt': createdAt.microsecondsSinceEpoch,
     'updatedAt': updatedAt.microsecondsSinceEpoch,
+    'metadata': metadata.toJson(),
   };
 
   static MemoryEntry fromPayload(Map<String, dynamic> json) {
@@ -93,6 +103,15 @@ class MemoryEntry {
       createdAt: DateTime.fromMicrosecondsSinceEpoch(
         (json['createdAt'] as num).toInt(),
       ),
+      metadata: json['metadata'] == null
+          ? MemoryMetadata(
+              evidenceKind: json['source'] == 'manual' || json['source'] == null
+                  ? MemoryEvidenceKind.manual
+                  : MemoryEvidenceKind.imported,
+            )
+          : MemoryMetadata.fromJson(
+              (json['metadata'] as Map).cast<String, dynamic>(),
+            ),
       updatedAt: DateTime.fromMicrosecondsSinceEpoch(
         (json['updatedAt'] as num).toInt(),
       ),

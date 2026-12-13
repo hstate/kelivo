@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:Kelivo/core/database/chat_database_repository.dart';
+import 'package:Kelivo/core/providers/assistant_provider.dart';
+import 'package:Kelivo/core/providers/memory_provider_v2.dart';
+import 'package:Kelivo/core/services/memory/memory_repository.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/desktop/setting/memory_settings_pane.dart';
 import 'package:Kelivo/features/settings/pages/memory_settings_page.dart';
@@ -31,6 +35,16 @@ void main() {
           final settings = SettingsProvider(storage.preferences);
           addTearDown(settings.dispose);
           await settings.loaded;
+          final assistants = AssistantProvider(
+            preferences: storage.preferences,
+          );
+          await assistants.loaded;
+          addTearDown(assistants.dispose);
+          final memories = MemoryProviderV2(
+            repository: MemoryRepository(storage.preferences),
+            chatRepository: ChatDatabaseRepository(storage.database),
+          );
+          addTearDown(memories.dispose);
           final locale = desktop
               ? const Locale('en')
               : const Locale.fromSubtags(
@@ -39,8 +53,12 @@ void main() {
                 );
           final l10n = await AppLocalizations.delegate.load(locale);
           await tester.pumpWidget(
-            ChangeNotifierProvider.value(
-              value: settings,
+            MultiProvider(
+              providers: [
+                ChangeNotifierProvider.value(value: settings),
+                ChangeNotifierProvider.value(value: assistants),
+                ChangeNotifierProvider.value(value: memories),
+              ],
               child: MaterialApp(
                 locale: locale,
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -53,6 +71,8 @@ void main() {
               ),
             ),
           );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(l10n.modelDetailSheetAdvancedTab));
           await tester.pumpAndSettle();
           final limit = find.text(l10n.memorySettingsInjectionMaxItemsTitle);
           await tester.ensureVisible(limit);
@@ -79,6 +99,7 @@ void main() {
           expect(find.byType(MemorySelectChip), findsNothing);
           expect(tester.takeException(), isNull);
           await storage.preferences.flushPendingWrites();
+          await tester.pumpWidget(const SizedBox.shrink());
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }

@@ -217,7 +217,10 @@ class MemoryTrace {
 /// Every method swallows its own failures: observability must never break the
 /// pipeline.
 class MemoryTraceHandle {
-  MemoryTraceHandle(this._recorder, this.trace);
+  MemoryTraceHandle(this._recorder, this.trace)
+    : _privacyGeneration = _recorder._privacyGeneration;
+
+  final int _privacyGeneration;
 
   final MemoryTraceRecorder _recorder;
   final MemoryTrace trace;
@@ -264,7 +267,9 @@ class MemoryTraceHandle {
           step.finish(MemoryTraceStepStatus.failed, error: error);
         }
       }
-      _recorder.publish(trace);
+      if (_privacyGeneration == _recorder._privacyGeneration) {
+        _recorder.publish(trace);
+      }
     } catch (_) {}
   }
 }
@@ -281,13 +286,14 @@ class MemoryTraceRecorder extends ChangeNotifier {
   MemoryTraceRecorder([this._enabled = true]);
 
   /// Process-wide recorder used by the pipeline and the viewer page.
-  static final MemoryTraceRecorder instance = MemoryTraceRecorder();
+  static final MemoryTraceRecorder instance = MemoryTraceRecorder(false);
 
   static const int maxTraces = 24;
 
   final Queue<MemoryTrace> _traces = Queue<MemoryTrace>();
   bool _enabled;
   int _seq = 0;
+  int _privacyGeneration = 0;
 
   bool get enabled => _enabled;
 
@@ -301,12 +307,14 @@ class MemoryTraceRecorder extends ChangeNotifier {
     if (_enabled == value) return;
     _enabled = value;
     if (!value) {
+      _privacyGeneration++;
       _traces.clear();
     }
     notifyListeners();
   }
 
   void clear() {
+    _privacyGeneration++;
     if (_traces.isEmpty) return;
     _traces.clear();
     notifyListeners();

@@ -8763,6 +8763,26 @@ class AppLocalizationsTr extends AppLocalizations {
   String get memoryEntriesPageTitle => 'Tüm anılar';
 
   @override
+  String get adaptiveKnowledgeTitle => 'Hakkınızda bildiklerim';
+
+  @override
+  String get adaptiveKnowledgeEmpty =>
+      'Henüz güvenilir bilgi yok. Sohbete devam edin; tüm geçmiş otomatik olarak yeniden oluşturulmaz.';
+
+  @override
+  String get adaptiveKnowledgeSources => 'Dayanak olan bilgileri gör';
+
+  @override
+  String get adaptiveKnowledgeForget => 'Sil ve geçmiş kaynakları hariç tut';
+
+  @override
+  String get adaptiveKnowledgeForgetNotice =>
+      'Bu bilgiyi ve aynı kaynakları paylaşan bilgileri siler, bunlara dayalı çıkarımları geçersiz kılar ve bu geçmiş mesajları hariç tutar. Erişilebilir diğer sohbetlerde aynı bilgi bulunabilir. Geri alınamaz.';
+
+  @override
+  String get adaptiveKnowledgeError => 'Bellek yüklenemedi. Tekrar deneyin.';
+
+  @override
   String get userProfilePageTitle => 'Kullanıcı profili';
 
   @override
@@ -21051,4 +21071,98 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get subagentSend => 'Talimat gönder';
+
+  @override
+  String get adaptiveActivityTitle => 'Son etkinlikler';
+
+  @override
+  String get adaptiveActivityNotice =>
+      'Yalnızca son yedi gündeki erişilebilir etkinlikler gösterilir. Etkinlikleri kaldırmak sohbetleri veya kayıtlı anıları silmez.';
+
+  @override
+  String get adaptiveActivityRecall => 'Geçmiş sohbetlere başvur';
+
+  @override
+  String get adaptiveActivityRemove => 'Etkinliği kaldır';
+
+  @override
+  String get adaptiveActivityRemoveNotice =>
+      'Seçili etkinlik başvuruları kaldırılsın mı? Etkinlik metni temizlenir ve bu konuşmalar burada yeniden görünmez. Asıl sohbetler ve kayıtlı anılar korunur.';
+
+  @override
+  String get adaptiveActivityEmpty => 'Erişilebilir son etkinlik yok.';
+
+  @override
+  String get adaptiveRefresh => 'Yenile';
+
+  @override
+  String get adaptiveKnowledgeNotice =>
+      'Bu bilgiler yapay zekâ tarafından erişilebilir sohbet ve anılardan derlendi. Hatalı olabilir.';
+
+  @override
+  String get adaptiveTasksTitle => 'Bellek görevleri';
+
+  @override
+  String get adaptiveOrganize => 'Şimdi düzenle';
+
+  @override
+  String get adaptiveRebuild => 'Bilgileri yeniden oluştur';
+
+  @override
+  String get adaptiveRebuildNotice =>
+      'Seçili asistanın geçerli yazma kapsamında kayıtlı ve geçerli anılardan bilgileri yeniden oluşturur. Büyük koleksiyonlar birden çok model çağrısı ve ücret gerektirebilir. İlerleme kaydedilir. Tüm eski sohbetler yeniden çıkarılmaz ve elle girilen profil değiştirilmez.';
+
+  @override
+  String get adaptiveTaskUnavailable =>
+      'Tamamlanmadı. Bellek izinlerini, seçili modeli ve kaynakları denetleyip yeniden deneyin. Büyük değişiklikler tam yeniden oluşturma gerektirebilir.';
+
+  @override
+  String get adaptiveTaskPending => 'Bekliyor';
+
+  @override
+  String get adaptiveTaskRunning => 'Çalışıyor';
+
+  @override
+  String get adaptiveTaskRetryWait => 'Yeniden deneme bekleniyor';
+
+  @override
+  String get adaptiveTaskCompleted => 'Tamamlandı';
+
+  @override
+  String get adaptiveTaskCancelled => 'İptal edildi';
+
+  @override
+  String get adaptiveTaskBlocked => 'İşlem gerekiyor';
+
+  @override
+  String get adaptiveTasksEmpty => 'Henüz bellek görevi yok.';
+
+  @override
+  String get adaptiveTaskExtract => 'Çıkarma';
+
+  @override
+  String get adaptiveTaskMerge => 'Birleştirme';
+
+  @override
+  String get adaptiveTaskProgress => 'Tamamlanan gruplar:';
+
+  @override
+  String get adaptiveClearTitle => 'Belleği temizle';
+
+  @override
+  String get adaptiveClearNotice =>
+      'Elle girilenler dahil tüm kayıtlı anıları, yapay zekâ bilgilerini, son etkinlikleri ve bekleyen görevleri siler. Asıl sohbetler ve kaynak hariç tutma kuralları korunur. Aşağıda seçilmedikçe elle girilen profil korunur. Geri alınamaz.';
+
+  @override
+  String get adaptiveClearProfile => 'Elle girilen profil alanlarını da sil';
+
+  @override
+  String get adaptiveForgetIntentTitle => 'Onay bekleyen unutma istekleri';
+
+  @override
+  String get adaptiveForgetIntentNotice =>
+      'Aşağıdakileri unutmamı istediniz. Onaylayana kadar hiçbir şey silinmez.';
+
+  @override
+  String get adaptiveForgetIntentDismiss => 'Yoksay';
 }

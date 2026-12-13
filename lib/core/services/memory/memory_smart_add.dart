@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../../database/chat_database_repository.dart';
@@ -73,12 +74,17 @@ class SmartAddItem {
     required this.content,
     required this.scope,
     this.assistantId,
+    this.metadata,
   });
 
   final MemoryType type;
   final String content;
   final MemoryScope scope;
   final String? assistantId;
+
+  /// Source provenance for automatic candidates. Manual/tool callers may omit
+  /// it and retain the repository's legacy default.
+  final MemoryMetadata? metadata;
 }
 
 /// Smart Add: candidate retrieval, LLM judge, NEW/MERGE/CONFLICT/SKIP (§12.6).
@@ -423,11 +429,29 @@ class MemorySmartAdd {
     required MemorySource source,
     MemoryTraceStep? traceStep,
     Set<String>? mergeableIds,
+    FutureOr<bool> Function()? canCommit,
   }) async {
+    if (await canCommit?.call() == false) throw const MemoryCommitRevoked();
+    // Re-read authority after the model call. Repository mutations additionally
+    // compare this revision under their own (non-reentrant) write lock.
+    final current = await repository.readAll();
+    final writableIds = {
+      for (final entry in current)
+        if ((mergeableIds ?? candidateIds).contains(entry.id) &&
+            entry.scope == item.scope &&
+            entry.assistantId == item.assistantId &&
+            entry.type == item.type &&
+            entry.status == MemoryStatus.active &&
+            (source == MemorySource.manual ||
+                (entry.source != MemorySource.manual &&
+                    !entry.metadata.userConfirmed &&
+                    !entry.metadata.userPinned)))
+          entry.id,
+    };
     final normalized = normalizeDecision(
       decision,
       candidateIds,
-      mergeableIds: mergeableIds,
+      mergeableIds: writableIds,
     );
     final typeLabel = MemoryEntry.typeToString(item.type);
     switch (normalized.action) {
@@ -446,9 +470,15 @@ class MemorySmartAdd {
           type: item.type,
           content: item.content,
           source: source,
+          metadata: item.metadata,
+          canCommit: canCommit,
         );
         for (final rid in normalized.relatedIds) {
-          await repository.linkBidirectional(created.id, rid);
+          await repository.linkBidirectional(
+            created.id,
+            rid,
+            canCommit: canCommit,
+          );
         }
         traceStep?.addMutation(
           MemoryTraceMutation(
@@ -479,25 +509,52 @@ class MemorySmartAdd {
         final updated = await repository.updateContent(
           normalized.targetId!,
           normalized.mergedContent!.trim(),
+          manualEdit: source == MemorySource.manual,
+          expectedRevision: current
+              .singleWhere((entry) => entry.id == normalized.targetId)
+              .revision,
+          additionalEvidence: item.metadata?.evidence ?? const [],
+          canCommit: canCommit,
         );
+        if (updated == null) {
+          return SmartAddResult(
+            action: SmartAddAction.skip,
+            id: normalized.targetId,
+            reason: 'target_changed',
+          );
+        }
         traceStep?.addMutation(
           MemoryTraceMutation(
             kind: MemoryTraceMutationKind.memoryMerged,
-            targetId: updated?.id ?? normalized.targetId,
+            targetId: updated.id,
             label: typeLabel,
             before: before,
-            after: updated?.content ?? normalized.mergedContent,
+            after: updated.content,
           ),
         );
         return SmartAddResult(
           action: SmartAddAction.merge,
-          id: updated?.id ?? normalized.targetId,
-          content: updated?.content ?? normalized.mergedContent,
+          id: updated.id,
+          content: updated.content,
         );
       case SmartAddAction.conflict:
         final oldId = normalized.targetId!;
         final before = traceStep == null ? null : await _contentBefore(oldId);
-        await repository.archive(oldId);
+        final archived = await repository.archive(
+          oldId,
+          expectedRevision: current
+              .singleWhere((entry) => entry.id == oldId)
+              .revision,
+          manualEdit: source == MemorySource.manual,
+          canCommit: canCommit,
+        );
+        if (!archived) {
+          return SmartAddResult(
+            action: SmartAddAction.skip,
+            id: oldId,
+            reason: 'target_changed',
+          );
+        }
         final created = await repository.create(
           scope: item.scope,
           assistantId: item.scope == MemoryScope.assistant
@@ -506,11 +563,21 @@ class MemorySmartAdd {
           type: item.type,
           content: item.content,
           source: source,
+          metadata: item.metadata,
+          canCommit: canCommit,
         );
-        await repository.linkBidirectional(created.id, oldId);
+        await repository.linkBidirectional(
+          created.id,
+          oldId,
+          canCommit: canCommit,
+        );
         for (final rid in normalized.relatedIds) {
           if (rid == oldId) continue;
-          await repository.linkBidirectional(created.id, rid);
+          await repository.linkBidirectional(
+            created.id,
+            rid,
+            canCommit: canCommit,
+          );
         }
         traceStep?.addMutation(
           MemoryTraceMutation(
@@ -547,7 +614,9 @@ class MemorySmartAdd {
     String? overrideZh,
     String? overrideEn,
     MemoryTraceStep? traceStep,
+    FutureOr<bool> Function()? canCommit,
   }) async {
+    if (await canCommit?.call() == false) throw const MemoryCommitRevoked();
     // Fast path: exact duplicate (§12.6).
     final exact = await chatRepository.findExactMemory(
       assistantId: visibilityAssistantId,
@@ -602,6 +671,7 @@ class MemorySmartAdd {
               content: item.content,
             );
       } catch (e) {
+        if (e is MemoryCommitRevoked) rethrow;
         traceStep?.appendResponse('<request failed> $e');
         decision = await degradeDecision(
           visibilityAssistantId: visibilityAssistantId,
@@ -618,6 +688,7 @@ class MemorySmartAdd {
       mergeableIds: mergeableIds,
       source: source,
       traceStep: traceStep,
+      canCommit: canCommit,
     );
   }
 
@@ -637,7 +708,9 @@ class MemorySmartAdd {
     String? batchOverrideZh,
     String? batchOverrideEn,
     MemoryTraceStep? traceStep,
+    FutureOr<bool> Function()? canCommit,
   }) async {
+    if (await canCommit?.call() == false) throw const MemoryCommitRevoked();
     if (items.isEmpty) {
       return (results: <SmartAddResult>[], identityChanged: false);
     }
@@ -655,6 +728,7 @@ class MemorySmartAdd {
           overrideZh: perItemOverrideZh,
           overrideEn: perItemOverrideEn,
           traceStep: traceStep,
+          canCommit: canCommit,
         );
         results.add(r);
         if (item.type == MemoryType.identity &&
@@ -747,6 +821,7 @@ class MemorySmartAdd {
           }
         }
       } catch (e) {
+        if (e is MemoryCommitRevoked) rethrow;
         traceStep?.appendResponse('<request failed> $e');
         for (final idx in pendingIndexes) {
           decisions[idx] = await degradeDecision(
@@ -784,6 +859,7 @@ class MemorySmartAdd {
         mergeableIds: mergeableIds,
         source: source,
         traceStep: traceStep,
+        canCommit: canCommit,
       );
       results.add(result);
       if (item.type == MemoryType.identity &&

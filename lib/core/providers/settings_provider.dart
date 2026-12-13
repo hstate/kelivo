@@ -1126,7 +1126,7 @@ class SettingsProvider extends ChangeNotifier {
     _memoryPromptLang = (memoryLang == 'zh' || memoryLang == 'en')
         ? memoryLang!
         : 'auto';
-    _memoryTraceEnabled = prefs.getBool(_memoryTraceEnabledKey) ?? true;
+    _memoryTraceEnabled = prefs.getBool(_memoryTraceEnabledKey) ?? false;
     MemoryTraceRecorder.instance.setEnabled(_memoryTraceEnabled);
     _legacyMemoryMode = prefs.getBool(_legacyMemoryModeKey) ?? false;
     _legacyMemoryPromptZh = _nonEmptyOr(
@@ -5361,8 +5361,8 @@ Requirements:
   String _memoryPromptLang = 'auto';
   String get memoryPromptLang => _memoryPromptLang;
 
-  /// Records step-by-step traces of every background memory run. Default on.
-  bool _memoryTraceEnabled = true;
+  /// Full prompt/response traces require explicit user opt-in.
+  bool _memoryTraceEnabled = false;
   bool get memoryTraceEnabled => _memoryTraceEnabled;
 
   bool _legacyMemoryMode = false;
