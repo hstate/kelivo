@@ -53,12 +53,10 @@ void main() {
     expect(result.memories.single.evidenceKind, MemoryEvidenceKind.explicit);
   });
 
-  test('assistant and invented references are rejected', () {
+  test('items citing assistant or invented references are dropped', () {
     for (final id in ['assistant-1', 'not-in-window']) {
-      expect(
-        () => parse(empty()..['memories'] = [fact(source: id)]),
-        throwsFormatException,
-      );
+      final result = parse(empty()..['memories'] = [fact(source: id)]);
+      expect(result.memories, isEmpty);
     }
   });
 
@@ -100,42 +98,37 @@ void main() {
     );
   });
 
-  test('candidate counts and obvious credentials are rejected', () {
-    expect(
-      () => parse(empty()..['memories'] = List.generate(9, (_) => fact())),
-      throwsFormatException,
+  test('candidate counts are capped and credentials are dropped', () {
+    final capped = parse(
+      empty()..['memories'] = List.generate(9, (_) => fact()),
     );
-    expect(
-      () => parse(
-        empty()
-          ..['memories'] = [
-            fact()..['content'] = 'password=synthetic-example-only',
-          ],
-      ),
-      throwsFormatException,
+    expect(capped.memories, hasLength(8));
+    final redacted = parse(
+      empty()
+        ..['memories'] = [
+          fact()..['content'] = 'password=synthetic-example-only',
+        ],
     );
+    expect(redacted.memories, isEmpty);
   });
 
-  test('unknown correction and forgetting targets are rejected', () {
-    expect(
-      () => parse(
-        empty()..['corrections'] = [fact()..['targetMemoryId'] = 'unknown'],
-      ),
-      throwsFormatException,
+  test('unknown correction and forgetting targets are dropped', () {
+    final correction = parse(
+      empty()..['corrections'] = [fact()..['targetMemoryId'] = 'unknown'],
     );
-    expect(
-      () => parse(
-        empty()
-          ..['forgetRequests'] = [
-            {
-              'content': '忘记旧资料',
-              'targetMemoryIds': ['unknown'],
-              'sourceMessageIds': ['user-1'],
-            },
-          ],
-      ),
-      throwsFormatException,
+    expect(correction.corrections, isEmpty);
+    final forget = parse(
+      empty()
+        ..['forgetRequests'] = [
+          {
+            'content': '忘记旧资料',
+            'targetMemoryIds': ['unknown'],
+            'sourceMessageIds': ['user-1'],
+          },
+        ],
     );
+    expect(forget.forgetRequests, isEmpty);
+    expect(forget.unresolvedForgetRequests, 1);
   });
 
   test('an unresolved forget request does not discard valid facts', () {
@@ -155,20 +148,59 @@ void main() {
     expect(result.unresolvedForgetRequests, 1);
   });
 
-  test('unresolved forgetting still rejects invented evidence', () {
-    expect(
-      () => parse(
-        empty()
-          ..['forgetRequests'] = [
-            {
-              'content': 'Synthetic unresolved request',
-              'targetMemoryIds': <String>[],
-              'sourceMessageIds': ['invented'],
-            },
-          ],
-      ),
-      throwsFormatException,
+  test('unresolved forgetting with invented evidence is dropped', () {
+    final result = parse(
+      empty()
+        ..['forgetRequests'] = [
+          {
+            'content': 'Synthetic unresolved request',
+            'targetMemoryIds': <String>[],
+            'sourceMessageIds': ['invented'],
+          },
+        ],
     );
+    expect(result.forgetRequests, isEmpty);
+  });
+
+  test('missing sections, extra keys and prose wrappers still parse', () {
+    final result = MemoryWriter.parse(
+      '这是结果：\n```json\n'
+      '{"memories":[{"content":"用户使用 Flutter 开发","type":"identity",'
+      '"sourceMessageIds":["user-1"]}],"version":2}\n```',
+      scopeKey: 'global',
+      messages: messages,
+      existingMemories: const [],
+      now: now,
+    );
+    expect(result.memories, hasLength(1));
+    expect(result.memories.single.evidenceKind, MemoryEvidenceKind.explicit);
+  });
+
+  test('activity without a topic and without detail is ignored', () {
+    final result = parse(
+      empty()
+        ..['activity'] = {
+          'topic': ' ',
+          'currentTask': '',
+          'decisions': <dynamic>[],
+          'openQuestions': <dynamic>[],
+          'sourceMessageIds': ['user-1'],
+        },
+    );
+    expect(result.activity, isNull);
+  });
+
+  test('activity falls back to the current task as topic', () {
+    final result = parse(
+      empty()
+        ..['activity'] = {
+          'currentTask': '实现记忆系统',
+          'decisions': <dynamic>[],
+          'openQuestions': <dynamic>[],
+          'sourceMessageIds': ['user-1'],
+        },
+    );
+    expect(result.activity!.topic, '实现记忆系统');
   });
 
   test('wrong scope cannot furnish Writer evidence', () {

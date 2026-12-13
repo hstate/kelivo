@@ -196,37 +196,29 @@ class MemoryWriter {
             memory.metadata.usableAt(now))
           memory.id: memory,
     };
-    var text = raw.trim();
-    if (text.startsWith('```json\n') && text.endsWith('```')) {
-      text = text.substring(8, text.length - 3).trim();
-    } else if (text.startsWith('```\n') && text.endsWith('```')) {
-      text = text.substring(4, text.length - 3).trim();
-    }
-    if (text.length > 64000) {
+    if (raw.length > 64000) {
       throw const FormatException('writer_output_size');
     }
-    final decoded = jsonDecode(text);
-    final root = _object(decoded);
-    const fields = {
-      'memories',
-      'observations',
-      'corrections',
-      'activity',
-      'forgetRequests',
-    };
-    if (root.length != fields.length ||
-        !root.keys.toSet().containsAll(fields)) {
-      throw const FormatException('writer_output_fields');
+    final root = _rootObject(raw);
+    // Models drop empty sections, add extra keys or wrap the object in prose.
+    // A missing section means "nothing here", not a failed batch.
+    List<dynamic> section(String key, int maximum) {
+      final value = root[key];
+      if (value is! List) return const [];
+      return value.length > maximum ? value.sublist(0, maximum) : value;
     }
+
     List<MemoryEvidence> evidence(Map<String, dynamic> item) {
       final ids = _list(item['sourceMessageIds'], 20);
       if (ids.isEmpty) throw const FormatException('writer_missing_evidence');
       final result = <String, MemoryEvidence>{};
       for (final id in ids) {
-        if (id is! String || !sources.containsKey(id)) {
-          throw const FormatException('writer_unknown_evidence');
-        }
-        result[id] = sources[id]!;
+        if (id is! String) continue;
+        final source = sources[id];
+        if (source != null) result[id] = source;
+      }
+      if (result.isEmpty) {
+        throw const FormatException('writer_unknown_evidence');
       }
       return List.unmodifiable(result.values);
     }
@@ -241,7 +233,8 @@ class MemoryWriter {
       if (correction && (target is! String || !known.containsKey(target))) {
         throw const FormatException('writer_correction_target');
       }
-      if (!observation && !correction && item['kind'] != 'explicit') {
+      final kind = item['kind'];
+      if (!observation && !correction && kind != null && kind != 'explicit') {
         throw const FormatException('writer_fact_kind');
       }
       final typeName = item['type'];
@@ -273,53 +266,87 @@ class MemoryWriter {
       );
     }
 
-    final memories = [
-      for (final item in _list(root['memories'], 8)) candidate(item),
-    ];
-    final observations = [
-      for (final item in _list(root['observations'], 5))
-        candidate(item, observation: true),
-    ];
-    final corrections = [
-      for (final item in _list(root['corrections'], 8))
-        candidate(item, correction: true),
-    ];
-    if (corrections.map((value) => value.targetMemoryId).toSet().length !=
-        corrections.length) {
-      throw const FormatException('writer_duplicate_correction');
+    List<MemoryWriterCandidate> collect(
+      String key,
+      int maximum, {
+      bool observation = false,
+      bool correction = false,
+    }) {
+      final result = <MemoryWriterCandidate>[];
+      final targets = <String>{};
+      for (final item in section(key, maximum)) {
+        try {
+          final parsed = candidate(
+            item,
+            observation: observation,
+            correction: correction,
+          );
+          final target = parsed.targetMemoryId;
+          if (target != null && !targets.add(target)) continue;
+          result.add(parsed);
+        } on FormatException {
+          // A single unusable item must not discard the rest of the batch.
+        }
+      }
+      return result;
     }
+
+    final memories = collect('memories', 8);
+    final observations = collect('observations', 5, observation: true);
+    final corrections = collect('corrections', 8, correction: true);
     MemoryWriterActivity? activity;
-    if (root['activity'] != null) {
-      final item = _object(root['activity']);
-      activity = MemoryWriterActivity(
-        topic: _text(item['topic'], 200),
-        currentTask: _text(item['currentTask'], 500, allowEmpty: true),
-        decisions: _texts(item['decisions'], 8, 300),
-        openQuestions: _texts(item['openQuestions'], 8, 300),
-        evidence: evidence(item),
-      );
+    final rawActivity = root['activity'];
+    if (rawActivity is Map<String, dynamic>) {
+      try {
+        final topic = _optionalText(rawActivity['topic'], 200);
+        final currentTask = _optionalText(rawActivity['currentTask'], 500);
+        final decisions = _texts(rawActivity['decisions'] ?? const [], 8, 300);
+        final openQuestions = _texts(
+          rawActivity['openQuestions'] ?? const [],
+          8,
+          300,
+        );
+        if (topic != null ||
+            currentTask != null ||
+            decisions.isNotEmpty ||
+            openQuestions.isNotEmpty) {
+          activity = MemoryWriterActivity(
+            topic: topic ?? currentTask ?? '',
+            currentTask: currentTask ?? '',
+            decisions: decisions,
+            openQuestions: openQuestions,
+            evidence: evidence(rawActivity),
+          );
+        }
+      } on FormatException {
+        activity = null;
+      }
     }
     final forgetRequests = <MemoryForgetCandidate>[];
     var unresolvedForgetRequests = 0;
-    for (final raw in _list(root['forgetRequests'], 8)) {
-      final item = _object(raw);
-      final ids = _list(item['targetMemoryIds'], 20);
-      if (ids.any((id) => id is! String || !known.containsKey(id))) {
-        throw const FormatException('writer_forget_target');
-      }
-      final content = _text(item['content'], 500);
-      final sources = evidence(item);
-      if (ids.isEmpty) {
-        unresolvedForgetRequests++;
+    for (final entry in section('forgetRequests', 8)) {
+      try {
+        final item = _object(entry);
+        final ids = _list(
+          item['targetMemoryIds'] ?? const [],
+          20,
+        ).whereType<String>().where(known.containsKey).toSet();
+        final content = _text(item['content'], 500);
+        final sources = evidence(item);
+        if (ids.isEmpty) {
+          unresolvedForgetRequests++;
+          continue;
+        }
+        forgetRequests.add(
+          MemoryForgetCandidate(
+            content: content,
+            targetMemoryIds: List.unmodifiable(ids),
+            evidence: sources,
+          ),
+        );
+      } on FormatException {
         continue;
       }
-      forgetRequests.add(
-        MemoryForgetCandidate(
-          content: content,
-          targetMemoryIds: List.unmodifiable(ids.cast<String>().toSet()),
-          evidence: sources,
-        ),
-      );
     }
     return MemoryWriterResult(
       memories: List.unmodifiable(memories),
@@ -329,6 +356,26 @@ class MemoryWriter {
       forgetRequests: List.unmodifiable(forgetRequests),
       unresolvedForgetRequests: unresolvedForgetRequests,
     );
+  }
+
+  /// Accepts fenced or prose-wrapped output by decoding the outermost object.
+  static Map<String, dynamic> _rootObject(String raw) {
+    final start = raw.indexOf('{');
+    final end = raw.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+      throw const FormatException('writer_output_json');
+    }
+    final decoded = jsonDecode(raw.substring(start, end + 1));
+    if (decoded is Map<String, dynamic>) return decoded;
+    throw const FormatException('writer_output_json');
+  }
+
+  static String? _optionalText(dynamic value, int maximum) {
+    if (value is! String) return null;
+    final text = value.trim();
+    if (text.isEmpty || text.length > maximum) return null;
+    if (_credential.hasMatch(text)) return null;
+    return text;
   }
 
   static Map<String, dynamic> _object(dynamic value) {
