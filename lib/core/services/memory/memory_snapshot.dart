@@ -1,8 +1,8 @@
 import '../../database/chat_database_repository.dart';
 import '../../models/assistant.dart';
-import '../../models/memory_entry.dart';
 import 'memory_block_builder.dart';
 import 'memory_prompts.dart';
+import 'memory_context_composer.dart';
 
 typedef MemorySnapshotState = ({String prefix, String hash, bool isEmpty});
 
@@ -19,28 +19,37 @@ Future<MemorySnapshotState> readMemorySnapshot({
   );
   final fields = data.profile;
   final visible = data.memories;
-  final totals = <MemoryType, int>{};
-  for (final entry in visible) {
-    totals.update(entry.type, (count) => count + 1, ifAbsent: () => 1);
-  }
-  final profileBlock = assistant.canUseUserProfile
+  final profileBlock =
+      assistant.canUseUserProfile &&
+          fields.any((field) => field.value.trim().isNotEmpty)
       ? MemoryBlockBuilder.buildProfileBlock(fields: fields, lang: lang)
       : '';
-  final memoryBlock = MemoryBlockBuilder.buildMemoryBlock(
-    visible: visible,
-    totalByType: totals,
-    lang: lang,
+  final knowledge = await repository.readValidKnowledge(
+    assistant.id,
+    DateTime.now().toUtc(),
+  );
+  final composed = MemoryContextComposer.compose(
+    profileBlock: profileBlock,
+    knowledge: knowledge,
+    memories: visible,
+    activities: const [],
+    userClues: const {},
+    userMessage: '',
+    conversationId: '',
+    now: DateTime.now().toUtc(),
     maxItems: maxItems,
     fullInjectionTypes: assistant.memoryFullInjectionTypes,
   );
+  final prefix = composed.stableBlock.isEmpty
+      ? ''
+      : MemoryBlockBuilder.buildAdaptiveSnapshotPrefix(
+          composed.stableBlock,
+          profileBlock: profileBlock,
+          lang: lang,
+        );
   return (
-    prefix: MemoryBlockBuilder.buildFullSnapshotPrefix(
-      profileBlock,
-      memoryBlock,
-      lang,
-    ),
-    hash: MemoryBlockBuilder.hashBlocks(profileBlock, memoryBlock),
-    isEmpty:
-        visible.isEmpty && fields.every((field) => field.value.trim().isEmpty),
+    prefix: prefix,
+    hash: MemoryBlockBuilder.hashBlocks(prefix, ''),
+    isEmpty: prefix.isEmpty,
   );
 }

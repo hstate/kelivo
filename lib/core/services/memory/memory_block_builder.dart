@@ -127,6 +127,26 @@ abstract final class MemoryBlockBuilder {
         '$profileBlock$memoryBlock\n';
   }
 
+  /// Profile stays outside the adaptive wrapper so historical profile consent
+  /// removal keeps working without parsing or rewriting arbitrary user text.
+  static String buildAdaptiveSnapshotPrefix(
+    String stableBlock, {
+    required String profileBlock,
+    required MemoryPromptLang lang,
+  }) {
+    final includesProfile =
+        profileBlock.isNotEmpty && stableBlock.startsWith(profileBlock);
+    final profile = includesProfile ? profileBlock : '';
+    final remainder = includesProfile
+        ? stableBlock.substring(profileBlock.length)
+        : stableBlock;
+    return buildFullSnapshotPrefix(
+      profile,
+      '<adaptive_memory>\n$remainder\n</adaptive_memory>',
+      lang,
+    );
+  }
+
   /// Exclusive end index of a §7.6 prefix at the start of [payload], or null.
   ///
   /// Injection only ever writes full snapshots, but conversations frozen by
@@ -240,6 +260,18 @@ abstract final class MemoryBlockBuilder {
     if (payload.startsWith('\n', cursor)) cursor++;
 
     cursor = _consumeProfileBlock(payload, cursor) ?? cursor;
+
+    // Bounded adaptive snapshots have one explicit end boundary. Their inner
+    // values are escaped, so this cannot consume a following user-authored tag.
+    const adaptiveOpen = '<adaptive_memory>\n';
+    const adaptiveClose = '</adaptive_memory>';
+    if (payload.startsWith(adaptiveOpen, cursor)) {
+      final end = payload.indexOf(adaptiveClose, cursor + adaptiveOpen.length);
+      if (end < 0) return null;
+      cursor = end + adaptiveClose.length;
+      if (payload.startsWith('\n', cursor)) cursor++;
+      return cursor;
+    }
 
     for (final type in _typeOrder) {
       final next = _consumeMemoryBlock(payload, cursor, type);

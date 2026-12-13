@@ -29,6 +29,7 @@ import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/world_book_provider.dart';
 import '../../../core/services/api/builtin_tools.dart';
 import '../../../core/services/api/chat_api_service.dart';
+import '../../../core/services/api/chat_api_helpers.dart' show customBody;
 import '../../../core/services/api/response_speed.dart';
 import '../../../core/services/api/providers/openai/responses_history.dart';
 import '../../../core/services/api/reasoning/reasoning_dialects.dart';
@@ -659,6 +660,10 @@ class MessageGenerationService {
           .spec(packed.cfg, modelId)
           .supportsPdfInput,
     );
+    messageBuilderService.stripAdaptiveMemoryForRequest(
+      packed.apiMessages,
+      settings,
+    );
     await RequestImageContext.omitExcludedMarkdownImages(
       packed.apiMessages,
       messages,
@@ -686,6 +691,17 @@ class MessageGenerationService {
         ),
       );
     }
+    await _finalizeAdaptiveMemory(
+      apiMessages: packed.apiMessages,
+      settings: settings,
+      assistant: assistant,
+      conversation: conversation,
+      sourceMessages: requestMessages,
+      cfg: packed.cfg,
+      modelId: modelId,
+      toolDefs: packed.toolDefs,
+      imageContext: imageContext,
+    );
     final imagePreview = await imageContext?.preview();
     return ContextAssemblyPreview.fromApiMessages(
       imageContext: imageContext,
@@ -716,6 +732,92 @@ class MessageGenerationService {
                     fileVersion: imageContext?.localImageVersion(image.image),
                   ),
             ],
+    );
+  }
+
+  Future<void> _finalizeAdaptiveMemory({
+    required List<Map<String, dynamic>> apiMessages,
+    required SettingsProvider settings,
+    required Assistant? assistant,
+    required Conversation? conversation,
+    required List<ChatMessage> sourceMessages,
+    required ProviderConfig cfg,
+    required String modelId,
+    required List<Map<String, dynamic>> toolDefs,
+    required RequestImageContext? imageContext,
+  }) async {
+    if (assistant == null ||
+        !assistant.enableMemory ||
+        settings.legacyMemoryMode ||
+        conversation == null)
+      return;
+    final spec = ModelSpecResolver.instance.spec(cfg, modelId);
+    // Unknown model sizes use a conservative small-window fallback, never the
+    // old unconditional 32k/2000-token assumption.
+    final contextLimit = spec.contextWindow ?? 8192;
+    var outputReserve = assistant.maxTokens ?? spec.maxOutput ?? 4096;
+    final body = <String, dynamic>{
+      ...customBody(cfg, modelId),
+      ...?generationController.buildCustomBody(assistant),
+    };
+    void reserve(dynamic value) {
+      final tokens = value is num
+          ? value.toInt()
+          : int.tryParse(value?.toString() ?? '');
+      if (tokens != null && tokens > outputReserve) outputReserve = tokens;
+    }
+
+    for (final key in [
+      'max_tokens',
+      'max_completion_tokens',
+      'max_output_tokens',
+    ]) {
+      reserve(body[key]);
+    }
+    final generationConfig = body['generationConfig'];
+    if (generationConfig is Map) reserve(generationConfig['maxOutputTokens']);
+    final imagePreview = await imageContext?.preview();
+    final preview = ContextAssemblyPreview.fromApiMessages(
+      apiMessages: apiMessages,
+      tools: RequestImageContext.toolsForRequest(
+        toolDefs,
+        imageContext: imageContext,
+      ),
+      mcpToolNames: const {},
+      imageContext: imageContext,
+      images: imagePreview == null
+          ? imageRefsFromApiMessages(
+              apiMessages,
+              sourceMessages: sourceMessages,
+            )
+          : [
+              for (final image in imagePreview)
+                if (image.included)
+                  ContextImageRef(
+                    ownerId: image.image.identity.messageId,
+                    key: image.image.exclusionKey,
+                    sourceKey:
+                        image.image.materializationKey ?? image.image.key,
+                    fileVersion: imageContext?.localImageVersion(image.image),
+                  ),
+            ],
+    );
+    final used = ContextEstimateJob(
+      preview: preview,
+      kind: ProviderConfig.classify(cfg.id, explicitType: cfg.providerType),
+    ).call().total;
+    // History, system/world-book/workspace injections, tools and media are
+    // counted by the same estimator as the context panel. Keep a small safety
+    // margin; adding memory must never displace the current user instruction.
+    final available = contextLimit - used - outputReserve - 256;
+    await messageBuilderService.composeAdaptiveMemoryForRequest(
+      apiMessages: apiMessages,
+      settings: settings,
+      assistant: assistant,
+      conversation: conversation,
+      sourceMessages: sourceMessages,
+      modelContextLimit: contextLimit,
+      availableInputBudget: available < 0 ? 0 : available,
     );
   }
 
@@ -948,6 +1050,7 @@ class MessageGenerationService {
       }
     }
 
+    messageBuilderService.stripAdaptiveMemoryForRequest(apiMessages, settings);
     await RequestImageContext.omitExcludedMarkdownImages(
       apiMessages,
       messages,
@@ -977,6 +1080,18 @@ class MessageGenerationService {
     } else {
       await messageBuilderService.inlineLocalImages(apiMessages);
     }
+
+    await _finalizeAdaptiveMemory(
+      apiMessages: apiMessages,
+      settings: settings,
+      assistant: assistant,
+      conversation: currentConversation,
+      sourceMessages: requestMessages,
+      cfg: cfg,
+      modelId: modelId,
+      toolDefs: toolDefs,
+      imageContext: imageContext,
+    );
 
     if (ContextLogger.enabled) {
       final providerName = cfg.name.trim();

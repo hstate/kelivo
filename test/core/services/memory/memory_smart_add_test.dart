@@ -188,7 +188,7 @@ Sure:
           scope: MemoryScope.global,
           type: MemoryType.identity,
           content: '用户住在上海。',
-          source: MemorySource.manual,
+          source: MemorySource.extracted,
         );
         final related = await memoryRepository.create(
           scope: MemoryScope.global,
@@ -239,6 +239,12 @@ Sure:
           existing.id,
         ])).single;
         expect(afterMerge.content, '用户住在上海，偶尔去杭州。');
+        expect(afterMerge.source, MemorySource.extracted);
+        expect(afterMerge.metadata.userConfirmed, isFalse);
+        expect(
+          afterMerge.metadata.evidenceKind,
+          isNot(MemoryEvidenceKind.manual),
+        );
         // MERGE must not attach relatedIds (D-25).
         expect(afterMerge.relatedIds, isEmpty);
 
@@ -282,6 +288,48 @@ Sure:
         );
         expect(skip.action, SmartAddAction.skip);
         expect(skip.id, related.id);
+      },
+    );
+
+    test(
+      'in-flight model cannot merge or archive a user-confirmed target',
+      () async {
+        final target = await memoryRepository.create(
+          scope: MemoryScope.global,
+          type: MemoryType.workflow,
+          content: 'Synthetic extracted preference',
+          source: MemorySource.extracted,
+        );
+        // Candidate selection happened before the user corrected the record.
+        final candidates = {target.id};
+        final confirmed = await memoryRepository.updateContent(
+          target.id,
+          'Synthetic user-confirmed correction',
+        );
+        for (final action in [SmartAddAction.merge, SmartAddAction.conflict]) {
+          final result = await smartAdd.applyDecision(
+            item: const SmartAddItem(
+              type: MemoryType.workflow,
+              content: 'Synthetic model inference',
+              scope: MemoryScope.global,
+            ),
+            decision: SmartAddDecision(
+              action: action,
+              targetId: target.id,
+              mergedContent: 'Synthetic model overwrite',
+            ),
+            candidateIds: candidates,
+            source: MemorySource.extracted,
+          );
+          expect(result.action, SmartAddAction.neu);
+          expect(result.id, isNot(target.id));
+          final retained = (await chatRepository.memoriesByIds([
+            target.id,
+          ])).single;
+          expect(retained.content, confirmed!.content);
+          expect(retained.status, MemoryStatus.active);
+          expect(retained.metadata.userConfirmed, isTrue);
+        }
       },
     );
 

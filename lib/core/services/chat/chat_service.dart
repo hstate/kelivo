@@ -209,6 +209,12 @@ class ChatService extends ChangeNotifier {
     return copies;
   }
 
+  /// Streaming messages stay cached until finalization, including temporary
+  /// chats. Background memory work must yield to either kind of generation.
+  bool get hasActiveGenerations => _messagesCache.values.any(
+    (messages) => messages.any((message) => message.isStreaming),
+  );
+
   final Map<String, Conversation> _conversationsCache = {};
   final Set<String> _unpublishedForks = {};
   final Map<String, List<ContextOperation>> _contextOperations = {};
@@ -2497,6 +2503,17 @@ class ChatService extends ChangeNotifier {
     }
   }
 
+  /// Cleanup hooks run after conversation deletion. They must not read old
+  /// frozen prompts to reconstruct deleted personal information.
+  final Set<Future<void> Function(Set<String>)> _conversationDeletionListeners =
+      {};
+  void addConversationDeletionListener(
+    Future<void> Function(Set<String>) listener,
+  ) => _conversationDeletionListeners.add(listener);
+  void removeConversationDeletionListener(
+    Future<void> Function(Set<String>) listener,
+  ) => _conversationDeletionListeners.remove(listener);
+
   Future<void> deleteConversation(String id) async {
     _temporaryImageSettings.remove(id);
     _temporaryCompressionSettings.remove(id);
@@ -2561,6 +2578,10 @@ class ChatService extends ChangeNotifier {
     await beforeRemovingSubtask?.call(id);
     final children = subtasksFor(id);
     await _repo.deleteConversation(id);
+    final removedSources = {id, for (final child in children) child.id};
+    for (final listener in _conversationDeletionListeners.toList()) {
+      await listener(removedSources);
+    }
     for (final child in children) {
       _forgetDeletedConversation(child.id);
     }
@@ -5287,6 +5308,11 @@ class ChatService extends ChangeNotifier {
       _messagesCache[targetConversationId] = cloned;
       return;
     }
+    // These clones are the same messages as their sources, not new ones.
+    await _repo.stampMemoryOrigins(
+      targetConversationId: targetConversationId,
+      messageIdMap: messageIdMap,
+    );
     await _repo.copyGenUiTransfer(
       sources: uiCopies,
       messageIdMap: messageIdMap,

@@ -12,6 +12,8 @@ import 'package:Kelivo/core/models/reasoning_request.dart';
 import 'package:Kelivo/core/models/chat_message.dart';
 import 'package:Kelivo/core/models/message_part.dart';
 import 'package:Kelivo/core/models/memory_entry.dart';
+import 'package:Kelivo/core/models/adaptive_memory.dart';
+import 'package:Kelivo/core/services/memory/memory_writer.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/memory_provider_v2.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
@@ -71,6 +73,8 @@ void main() {
   late BusinessPreferences preferences;
   late ChatDatabaseRepository chatRepository;
   late MemoryRepository memoryRepository;
+  late MemoryProviderV2 memoryV2;
+  late DateTime schedulerNow;
   late ChatService chatService;
   late SettingsProvider settings;
   late AssistantProvider assistants;
@@ -80,7 +84,30 @@ void main() {
   late Directory tempDir;
   late PathProviderPlatform previousPathProvider;
 
+  MemoryPipelineService createPipeline() => MemoryPipelineService(
+    chatService: chatService,
+    repository: memoryRepository,
+    chatRepository: chatRepository,
+    settings: () => settings,
+    assistants: () => assistants,
+    memoryV2: () => memoryV2,
+    clock: () => schedulerNow,
+    generateText:
+        ({
+          required ProviderConfig config,
+          required String modelId,
+          required String prompt,
+          String? conversationId,
+          String? requestId,
+          ReasoningRequest reasoning = ReasoningRequest.auto,
+        }) async {
+          modelPrompts.add(prompt);
+          return respondToModel(prompt, requestId);
+        },
+  );
+
   setUp(() async {
+    schedulerNow = DateTime.now().toUtc();
     SharedPreferences.setMockInitialValues({});
     tempDir = await Directory.systemTemp.createTemp('kelivo_memory_pipeline_');
     previousPathProvider = PathProviderPlatform.instance;
@@ -115,37 +142,25 @@ void main() {
     );
     await assistants.loaded;
 
-    final memoryV2 = MemoryProviderV2(
+    memoryV2 = MemoryProviderV2(
       repository: memoryRepository,
       chatRepository: chatRepository,
     );
 
     modelPrompts = [];
-    respondToModel = (_, _) async =>
-        '<gate><user_memory>false</user_memory></gate>';
-    pipeline = MemoryPipelineService(
-      chatService: chatService,
-      repository: memoryRepository,
-      chatRepository: chatRepository,
-      settings: () => settings,
-      assistants: () => assistants,
-      memoryV2: () => memoryV2,
-      generateText:
-          ({
-            required ProviderConfig config,
-            required String modelId,
-            required String prompt,
-            String? conversationId,
-            String? requestId,
-            ReasoningRequest reasoning = ReasoningRequest.auto,
-          }) async {
-            modelPrompts.add(prompt);
-            return respondToModel(prompt, requestId);
-          },
-    );
+    respondToModel = (_, _) async => jsonEncode({
+      'memories': [],
+      'observations': [],
+      'corrections': [],
+      'activity': null,
+      'forgetRequests': [],
+    });
+    pipeline = createPipeline();
   });
 
   tearDown(() async {
+    pipeline.dispose();
+    memoryV2.dispose();
     PathProviderPlatform.instance = previousPathProvider;
     await chatService.close();
     await database.close();
@@ -212,6 +227,327 @@ void main() {
       ),
     ];
   }
+
+  Future<({String conversationId, String assistantId})> scheduledConversation({
+    int turns = 1,
+    bool automatic = true,
+    int threshold = 8,
+  }) async {
+    final owner = await assistants.addAssistant(name: 'Synthetic scheduler');
+    await assistants.updateAssistant(
+      assistants
+          .getById(owner)!
+          .copyWith(
+            enableMemory: true,
+            autoOrganizeMemory: automatic,
+            memoryOrganizeEveryNTurns: threshold,
+          ),
+    );
+    final conversation = await chatService.createConversation(
+      title: 'Synthetic compensation',
+      assistantId: owner,
+    );
+    for (var i = 0; i < turns; i++) {
+      await chatService.addMessage(
+        conversationId: conversation.id,
+        role: 'user',
+        content: 'Synthetic scheduling source $i',
+      );
+      await chatService.addMessage(
+        conversationId: conversation.id,
+        role: 'assistant',
+        content: 'Synthetic reply $i',
+      );
+    }
+    return (conversationId: conversation.id, assistantId: owner);
+  }
+
+  Future<MemoryJob> waitForJob(
+    String conversationId,
+    bool Function(MemoryJob) predicate,
+  ) async {
+    final elapsed = Stopwatch()..start();
+    while (elapsed.elapsed < const Duration(seconds: 15)) {
+      for (final job in await memoryRepository.adaptive.readJobs()) {
+        if (job.conversationId == conversationId && predicate(job)) return job;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    throw StateError('Synthetic scheduler job did not reach expected state');
+  }
+
+  group('foreground compensation and durable backlog', () {
+    test(
+      'idle short chats bypass only turn count and store references',
+      () async {
+        final chat = await scheduledConversation();
+        await pipeline.recoverPendingWork();
+        expect(modelPrompts, isEmpty);
+        schedulerNow = schedulerNow.add(const Duration(minutes: 16));
+        await pipeline.recoverPendingWork();
+        final job = await waitForJob(
+          chat.conversationId,
+          (job) =>
+              job.type == MemoryJobType.extract &&
+              job.state == MemoryJobState.completed,
+        );
+        expect(modelPrompts, hasLength(1));
+        expect(job.userInitiated, isFalse);
+        expect(
+          jsonEncode(job.toJson()),
+          isNot(contains('Synthetic scheduling source')),
+        );
+        expect(
+          (await chatRepository.getConversation(
+            chat.conversationId,
+          ))!.lastMemoryExtractedOrder,
+          1,
+        );
+      },
+    );
+
+    test('idle discovery cannot bypass disabled automatic learning', () async {
+      await scheduledConversation(automatic: false);
+      schedulerNow = schedulerNow.add(const Duration(minutes: 16));
+      await pipeline.recoverPendingWork();
+      expect(modelPrompts, isEmpty);
+      expect(await memoryRepository.adaptive.readJobs(), isEmpty);
+    });
+
+    test(
+      'automatic backlog survives service restart and drains below threshold',
+      () async {
+        final chat = await scheduledConversation(turns: 12);
+        pipeline.scheduleIfNeeded(
+          conversationId: chat.conversationId,
+          assistantId: chat.assistantId,
+        );
+        final pending = await waitForJob(
+          chat.conversationId,
+          (job) =>
+              job.type == MemoryJobType.extract &&
+              job.state == MemoryJobState.pending &&
+              job.checkpoint?['bypassThreshold'] == true,
+        );
+        expect(pending.userInitiated, isFalse);
+        expect(modelPrompts, hasLength(1));
+        expect(
+          (await chatRepository.getConversation(
+            chat.conversationId,
+          ))!.lastMemoryExtractedOrder,
+          19,
+        );
+        pipeline.dispose();
+        pipeline = createPipeline();
+        schedulerNow = schedulerNow.add(const Duration(seconds: 29));
+        await pipeline.recoverPendingWork(interrupted: true);
+        expect(modelPrompts, hasLength(1));
+        schedulerNow = schedulerNow.add(const Duration(seconds: 2));
+        await pipeline.recoverPendingWork();
+        final done = await waitForJob(
+          chat.conversationId,
+          (job) =>
+              job.id == pending.id && job.state == MemoryJobState.completed,
+        );
+        expect(done.retryCount, 0);
+        expect(modelPrompts, hasLength(2));
+        expect(
+          (await chatRepository.getConversation(
+            chat.conversationId,
+          ))!.lastMemoryExtractedOrder,
+          23,
+        );
+      },
+    );
+
+    test(
+      'queued continuation is blocked when automatic learning is revoked',
+      () async {
+        final chat = await scheduledConversation(turns: 12);
+        pipeline.scheduleIfNeeded(
+          conversationId: chat.conversationId,
+          assistantId: chat.assistantId,
+        );
+        final pending = await waitForJob(
+          chat.conversationId,
+          (job) =>
+              job.state == MemoryJobState.pending &&
+              job.checkpoint?['bypassThreshold'] == true,
+        );
+        await assistants.updateAssistant(
+          assistants
+              .getById(chat.assistantId)!
+              .copyWith(autoOrganizeMemory: false),
+        );
+        schedulerNow = schedulerNow.add(const Duration(minutes: 1));
+        await pipeline.recoverPendingWork();
+        await waitForJob(
+          chat.conversationId,
+          (job) => job.id == pending.id && job.state == MemoryJobState.blocked,
+        );
+        expect(modelPrompts, hasLength(1));
+        expect(
+          (await chatRepository.getConversation(
+            chat.conversationId,
+          ))!.lastMemoryExtractedOrder,
+          19,
+        );
+      },
+    );
+  });
+
+  group('chat priority and global model arbitration', () {
+    for (final temporary in [false, true]) {
+      test('another chat delays memory; temporary=$temporary', () async {
+        final chat = await scheduledConversation();
+        final other = temporary
+            ? await chatService.createDraftConversation(temporary: true)
+            : await chatService.createConversation(title: 'Synthetic priority');
+        final reply = await chatService.addMessage(
+          conversationId: other.id,
+          role: 'assistant',
+          isStreaming: true,
+          content: 'Synthetic streaming',
+        );
+        final result = pipeline.runNow(
+          conversationId: chat.conversationId,
+          assistantId: chat.assistantId,
+        );
+        await waitForJob(
+          chat.conversationId,
+          (job) => job.state == MemoryJobState.pending,
+        );
+        expect(modelPrompts, isEmpty);
+        expect(chatService.hasActiveGenerations, isTrue);
+        await chatService.updateMessage(reply.id, isStreaming: false);
+        expect((await result).advanced, isTrue);
+        expect(modelPrompts, hasLength(1));
+      });
+    }
+
+    test(
+      'Writer and independently requested consolidation never overlap',
+      () async {
+        final chat = await scheduledConversation();
+        await memoryRepository.create(
+          scope: MemoryScope.global,
+          type: MemoryType.workflow,
+          content: 'Synthetic authoritative source',
+          source: MemorySource.manual,
+        );
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        var active = 0;
+        var peak = 0;
+        respondToModel = (prompt, _) async {
+          active++;
+          if (active > peak) peak = active;
+          try {
+            if (prompt.contains('记忆写入器')) {
+              entered.complete();
+              await release.future;
+              return jsonEncode({
+                'memories': [],
+                'observations': [],
+                'corrections': [],
+                'activity': null,
+                'forgetRequests': [],
+              });
+            }
+            return jsonEncode({
+              'knowledge': {},
+              'activeContexts': [],
+              'suggestedMemoryChanges': [],
+              'uncertainClaims': [],
+            });
+          } finally {
+            active--;
+          }
+        };
+        final writer = pipeline.runNow(
+          conversationId: chat.conversationId,
+          assistantId: chat.assistantId,
+        );
+        await entered.future;
+        final consolidation = pipeline.consolidateScope(
+          assistantId: chat.assistantId,
+          conversationId: chat.conversationId,
+          userInitiated: true,
+        );
+        await waitForJob(
+          chat.conversationId,
+          (job) =>
+              job.type == MemoryJobType.consolidate &&
+              job.state == MemoryJobState.running,
+        );
+        expect(modelPrompts, hasLength(1));
+        release.complete();
+        expect((await writer).advanced, isTrue);
+        expect(await consolidation, isTrue);
+        expect(peak, 1);
+        expect(modelPrompts, hasLength(2));
+      },
+    );
+
+    test(
+      'failed windows back off and success resets retries for the next window',
+      () async {
+        final chat = await scheduledConversation(turns: 12);
+        respondToModel = (_, _) async => 'synthetic malformed output';
+        pipeline.scheduleIfNeeded(
+          conversationId: chat.conversationId,
+          assistantId: chat.assistantId,
+        );
+        final failed = await waitForJob(
+          chat.conversationId,
+          (job) => job.state == MemoryJobState.retryWait,
+        );
+        expect(
+          (await chatRepository.getConversation(
+            chat.conversationId,
+          ))!.lastMemoryExtractedOrder,
+          -1,
+        );
+        schedulerNow = schedulerNow.add(const Duration(seconds: 29));
+        await pipeline.recoverPendingWork();
+        expect(modelPrompts, hasLength(1));
+        respondToModel = (_, _) async => jsonEncode({
+          'memories': [],
+          'observations': [],
+          'corrections': [],
+          'activity': null,
+          'forgetRequests': [],
+        });
+        schedulerNow = schedulerNow.add(const Duration(seconds: 2));
+        await pipeline.recoverPendingWork();
+        final continued = await waitForJob(
+          chat.conversationId,
+          (job) => job.id == failed.id && job.state == MemoryJobState.pending,
+        );
+        expect(continued.retryCount, 0);
+        expect(modelPrompts, hasLength(2));
+        expect(
+          (await chatRepository.getConversation(
+            chat.conversationId,
+          ))!.lastMemoryExtractedOrder,
+          19,
+        );
+        schedulerNow = schedulerNow.add(const Duration(seconds: 31));
+        await pipeline.recoverPendingWork();
+        await waitForJob(
+          chat.conversationId,
+          (job) => job.id == failed.id && job.state == MemoryJobState.completed,
+        );
+        expect(modelPrompts, hasLength(3));
+        expect(
+          (await chatRepository.getConversation(
+            chat.conversationId,
+          ))!.lastMemoryExtractedOrder,
+          23,
+        );
+      },
+    );
+  });
 
   group('§12.10 conversation summary double gate', () {
     test('requires both switches', () {
@@ -361,7 +697,7 @@ void main() {
         );
         expect(
           modelPrompts.single,
-          contains('用户：first question\n\n助手：first answer'),
+          contains('"role":"user","text":"first question"'),
         );
         expect(modelPrompts.single, isNot(contains('hidden payload')));
         await chatService.addMessage(
@@ -380,13 +716,16 @@ void main() {
           ))!.lastMemoryExtractedOrder,
           2,
         );
-        expect(modelPrompts.last, contains('用户：new question'));
+        expect(
+          modelPrompts.last,
+          contains('"role":"user","text":"new question"'),
+        );
         expect(modelPrompts.last, isNot(contains('first question')));
       },
     );
 
     test(
-      '8,000 revisions read only eligible text and keep full window bounds',
+      '8,000 revisions visit oldest pending text and acknowledge only visited bounds',
       () async {
         final convo = await chatService.createConversation(
           title: 'long history',
@@ -439,18 +778,14 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
         ));
         expect(visited, ['m7999']);
         expect(reader.textReads, [1]);
-        expect(await read(-1, 20), (
-          startOrder: 7980,
-          endOrder: 7999,
-          length: 20,
-        ));
-        expect(visited, List.generate(20, (i) => 'm${7999 - i}'));
+        expect(await read(-1, 20), (startOrder: 0, endOrder: 19, length: 20));
+        expect(visited, List.generate(20, (i) => 'm$i'));
         expect(await read(9, 20, limit: 3), (
           startOrder: 10,
-          endOrder: 7999,
-          length: 7990,
+          endOrder: 12,
+          length: 3,
         ));
-        expect(visited, ['m7999', 'm7998', 'm7997']);
+        expect(visited, ['m10', 'm11', 'm12']);
         expect(reader.textReads, [1, 20, 20]);
       },
     );
@@ -497,7 +832,7 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
               return true;
             },
           );
-          return bounds == null ? null : contents.reversed.toList();
+          return bounds == null ? null : contents;
         }
 
         await put('u', 'user', 10);
@@ -518,7 +853,7 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
         );
         await put('u2', 'user', 100);
         expect(await window(-1, 3), isEmpty);
-        expect(await window(-1, 2, cap: 1), ['u2']);
+        expect(await window(-1, 2, cap: 1), ['u']);
         expect(await window(2, 1), ['a1', 'u2']);
         await chatService.setSelectedVersion(convo.id, 'a', 0);
         expect(await window(2, 1), isEmpty);
@@ -612,6 +947,617 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
     });
   });
 
+  group('adaptive Writer default path', () {
+    for (final invalidate in ['none', 'edit', 'revoke']) {
+      test('single model call; invalidation=$invalidate', () async {
+        final id = await assistants.addAssistant(name: 'Writer');
+        await assistants.updateAssistant(
+          assistants.getById(id)!.copyWith(enableMemory: true),
+        );
+        final conversation = await chatService.createConversation(
+          title: 'Synthetic Writer',
+          assistantId: id,
+        );
+        final user = await chatService.addMessage(
+          conversationId: conversation.id,
+          role: 'user',
+          content: 'Synthetic explicit fact',
+        );
+        respondToModel = (prompt, requestId) async {
+          expect(prompt, contains(user.id));
+          expect(requestId, isNotNull);
+          if (invalidate == 'edit') {
+            await chatRepository.updateMessageFields(
+              user.id,
+              parts: ChatMessage.partsWithReplacedText(
+                user.parts,
+                'Changed fact',
+              ),
+            );
+          } else if (invalidate == 'revoke') {
+            await assistants.updateAssistant(
+              assistants.getById(id)!.copyWith(enableMemory: false),
+            );
+          }
+          return jsonEncode({
+            'memories': [
+              {
+                'content': 'Synthetic explicit fact',
+                'kind': 'explicit',
+                'type': 'workflow',
+                'sourceMessageIds': [user.id],
+                'validUntil': null,
+              },
+            ],
+            'observations': [],
+            'corrections': [],
+            'activity': {
+              'topic': 'Synthetic task',
+              'currentTask': '',
+              'decisions': [],
+              'openQuestions': [],
+              'sourceMessageIds': [user.id],
+            },
+            'forgetRequests': [],
+          });
+        };
+        final result = await pipeline.runNow(
+          conversationId: conversation.id,
+          assistantId: id,
+        );
+        expect(modelPrompts, hasLength(1));
+        expect(result.advanced, invalidate == 'none');
+        final memories = await memoryRepository.readAll();
+        expect(memories.length, invalidate == 'none' ? 1 : 0);
+        if (memories.isNotEmpty) {
+          expect(memories.single.metadata.evidence.single.messageId, user.id);
+          expect(
+            memories.single.metadata.evidenceKind,
+            MemoryEvidenceKind.explicit,
+          );
+        }
+        // Summary generation defaults off, even if the model ignores it.
+        expect(await memoryRepository.adaptive.readActivities(), isEmpty);
+        expect(
+          (await chatRepository.getConversation(
+            conversation.id,
+          ))!.lastMemoryExtractedOrder,
+          invalidate == 'none' ? 0 : -1,
+        );
+      });
+    }
+
+    test(
+      'normalized exact text only adds evidence, never a second entry',
+      () async {
+        final id = await assistants.addAssistant(name: 'Writer');
+        await assistants.updateAssistant(
+          assistants.getById(id)!.copyWith(enableMemory: true),
+        );
+        final existing = await memoryRepository.create(
+          scope: MemoryScope.global,
+          type: MemoryType.workflow,
+          content: 'User  likes   Flutter',
+          source: MemorySource.extracted,
+          metadata: MemoryMetadata(
+            evidenceKind: MemoryEvidenceKind.observed,
+            evidence: [
+              MemoryEvidence(
+                conversationId: 'earlier',
+                messageId: 'earlier-user',
+                scopeKey: 'global',
+                sourceRevision: 7,
+                observedAt: DateTime.utc(2026, 1, 1),
+              ),
+            ],
+          ),
+        );
+        final orderedAt = existing.updatedAt;
+        final conversation = await chatService.createConversation(
+          title: 'Synthetic dedupe',
+          assistantId: id,
+        );
+        final user = await chatService.addMessage(
+          conversationId: conversation.id,
+          role: 'user',
+          content: 'Synthetic explicit fact',
+        );
+        respondToModel = (_, _) async => jsonEncode({
+          'memories': [
+            {
+              'content': 'user likes flutter',
+              'kind': 'explicit',
+              'type': 'workflow',
+              'sourceMessageIds': [user.id],
+              'validUntil': null,
+            },
+          ],
+          'observations': [],
+          'corrections': [],
+          'activity': null,
+          'forgetRequests': [],
+        });
+
+        final result = await pipeline.runNow(
+          conversationId: conversation.id,
+          assistantId: id,
+        );
+
+        expect(result.advanced, isTrue);
+        final memories = await memoryRepository.readAll();
+        expect(memories, hasLength(1));
+        final merged = memories.single;
+        expect(merged.id, existing.id);
+        expect(merged.updatedAt, orderedAt);
+        expect(merged.metadata.evidenceKind, MemoryEvidenceKind.explicit);
+        expect(
+          merged.metadata.evidence.map((source) => source.messageId),
+          containsAll(<String>['earlier-user', user.id]),
+        );
+        expect(merged.metadata.lastConfirmedAt, isNotNull);
+      },
+    );
+
+    int writerAndJudgeCalls() => modelPrompts
+        .where(
+          (prompt) => prompt.contains('记忆写入器') || prompt.contains('记忆冲突判断器'),
+        )
+        .length;
+
+    Future<MemoryEntry> seedFact(
+      String content, {
+      MemorySource origin = MemorySource.extracted,
+    }) => memoryRepository.create(
+      scope: MemoryScope.global,
+      type: MemoryType.identity,
+      content: content,
+      source: origin,
+      metadata: MemoryMetadata(
+        evidenceKind: origin == MemorySource.manual
+            ? MemoryEvidenceKind.manual
+            : MemoryEvidenceKind.explicit,
+        evidence: [
+          MemoryEvidence(
+            conversationId: 'earlier',
+            messageId: 'earlier-user',
+            scopeKey: 'global',
+            sourceRevision: 7,
+            observedAt: DateTime.utc(2026, 1, 1),
+          ),
+        ],
+      ),
+    );
+
+    Map<String, dynamic> writerOutput(String messageId, String content) => {
+      'memories': [
+        {
+          'content': content,
+          'kind': 'explicit',
+          'type': 'identity',
+          'sourceMessageIds': [messageId],
+          'validUntil': null,
+        },
+      ],
+      'observations': <Object>[],
+      'corrections': <Object>[],
+      'activity': null,
+      'forgetRequests': <Object>[],
+    };
+
+    test(
+      'an overlapping candidate gets one judgment call and supersedes the old fact',
+      () async {
+        final id = await assistants.addAssistant(name: 'Writer');
+        await assistants.updateAssistant(
+          assistants.getById(id)!.copyWith(enableMemory: true),
+        );
+        final old = await seedFact('用户目前居住在北京');
+        final conversation = await chatService.createConversation(
+          title: 'Synthetic conflict',
+          assistantId: id,
+        );
+        final user = await chatService.addMessage(
+          conversationId: conversation.id,
+          role: 'user',
+          content: '我现在住在上海',
+        );
+        respondToModel = (prompt, _) async {
+          if (prompt.contains('记忆冲突判断器')) {
+            return jsonEncode({
+              'decisions': [
+                {'index': 1, 'decision': 'supersede', 'targetMemoryId': old.id},
+              ],
+            });
+          }
+          return jsonEncode(writerOutput(user.id, '用户目前居住在上海'));
+        };
+
+        final result = await pipeline.runNow(
+          conversationId: conversation.id,
+          assistantId: id,
+        );
+
+        expect(result.advanced, isTrue);
+        expect(writerAndJudgeCalls(), 2);
+        expect(
+          modelPrompts.firstWhere((prompt) => prompt.contains('记忆冲突判断器')),
+          contains(old.id),
+        );
+        final memories = await memoryRepository.readAll();
+        expect(memories, hasLength(2));
+        final previous = memories.firstWhere((entry) => entry.id == old.id);
+        final current = memories.firstWhere((entry) => entry.id != old.id);
+        expect(previous.status, MemoryStatus.archived);
+        expect(previous.metadata.validity, MemoryValidity.superseded);
+        expect(previous.metadata.supersededBy, current.id);
+        expect(current.content, '用户目前居住在上海');
+        expect(await memoryRepository.adaptive.readPendingFacts(), isEmpty);
+      },
+    );
+
+    test('an independent candidate is added without a judgment call', () async {
+      final id = await assistants.addAssistant(name: 'Writer');
+      await assistants.updateAssistant(
+        assistants.getById(id)!.copyWith(enableMemory: true),
+      );
+      await seedFact('用户喜欢喝咖啡');
+      final conversation = await chatService.createConversation(
+        title: 'Synthetic independent',
+        assistantId: id,
+      );
+      final user = await chatService.addMessage(
+        conversationId: conversation.id,
+        role: 'user',
+        content: '我养了一只猫',
+      );
+      respondToModel = (_, _) async =>
+          jsonEncode(writerOutput(user.id, '用户养了一只猫'));
+
+      final result = await pipeline.runNow(
+        conversationId: conversation.id,
+        assistantId: id,
+      );
+
+      expect(result.advanced, isTrue);
+      expect(writerAndJudgeCalls(), 1);
+      final memories = await memoryRepository.readAll();
+      expect(memories, hasLength(2));
+      expect(memories.map((entry) => entry.content), contains('用户养了一只猫'));
+      expect(await memoryRepository.adaptive.readPendingFacts(), isEmpty);
+    });
+
+    test(
+      'a failed judgment keeps the candidate pending and still commits the window',
+      () async {
+        final id = await assistants.addAssistant(name: 'Writer');
+        await assistants.updateAssistant(
+          assistants.getById(id)!.copyWith(enableMemory: true),
+        );
+        final old = await seedFact('用户目前居住在北京');
+        final conversation = await chatService.createConversation(
+          title: 'Synthetic judge failure',
+          assistantId: id,
+        );
+        final user = await chatService.addMessage(
+          conversationId: conversation.id,
+          role: 'user',
+          content: '我现在住在上海',
+        );
+        respondToModel = (prompt, _) async {
+          if (prompt.contains('记忆冲突判断器')) {
+            throw StateError('judge unavailable');
+          }
+          return jsonEncode(writerOutput(user.id, '用户目前居住在上海'));
+        };
+
+        final result = await pipeline.runNow(
+          conversationId: conversation.id,
+          assistantId: id,
+        );
+
+        expect(result.advanced, isTrue);
+        expect(writerAndJudgeCalls(), 2);
+        final memories = await memoryRepository.readAll();
+        expect(memories, hasLength(1));
+        expect(memories.single.id, old.id);
+        expect(memories.single.status, MemoryStatus.active);
+        final pending = await memoryRepository.adaptive.readPendingFacts();
+        expect(pending, hasLength(1));
+        expect(pending.single.content, '用户目前居住在上海');
+        expect(pending.single.reason, 'judge_failed');
+        expect(pending.single.attempts, 1);
+        expect(pending.single.evidence.single.messageId, user.id);
+
+        // The old fact is still active. A later conversation must judge the
+        // persisted candidate again and commit its original source evidence.
+        final laterConversation = await chatService.createConversation(
+          title: 'Synthetic later conflict',
+          assistantId: id,
+        );
+        await chatService.addMessage(
+          conversationId: laterConversation.id,
+          role: 'user',
+          content: '今天天气不错',
+        );
+        respondToModel = (prompt, _) async {
+          if (prompt.contains('记忆冲突判断器')) {
+            return jsonEncode({
+              'decisions': [
+                {'index': 1, 'decision': 'supersede', 'targetMemoryId': old.id},
+              ],
+            });
+          }
+          return jsonEncode({
+            'memories': <Object>[],
+            'observations': <Object>[],
+            'corrections': <Object>[],
+            'activity': null,
+            'forgetRequests': <Object>[],
+          });
+        };
+        final next = await pipeline.runNow(
+          conversationId: laterConversation.id,
+          assistantId: id,
+        );
+
+        expect(next.advanced, isTrue);
+        expect(writerAndJudgeCalls(), 4);
+        expect(await memoryRepository.adaptive.readPendingFacts(), isEmpty);
+        final resolved = await memoryRepository.readAll();
+        expect(resolved, hasLength(2));
+        final current = resolved.firstWhere((entry) => entry.id != old.id);
+        expect(current.content, '用户目前居住在上海');
+        expect(
+          current.metadata.evidence.single.conversationId,
+          conversation.id,
+        );
+        expect(current.metadata.evidence.single.messageId, user.id);
+        expect(
+          resolved.firstWhere((entry) => entry.id == old.id).status,
+          MemoryStatus.archived,
+        );
+        expect(
+          (await chatRepository.getConversation(
+            laterConversation.id,
+          ))!.lastMemoryExtractedOrder,
+          greaterThan(-1),
+        );
+      },
+    );
+
+    test(
+      'manual retry resolves a parked fact without extracting old messages',
+      () async {
+        final id = await assistants.addAssistant(name: 'Writer');
+        await assistants.updateAssistant(
+          assistants
+              .getById(id)!
+              .copyWith(enableMemory: true, autoOrganizeMemory: false),
+        );
+        final old = await seedFact('用户目前居住在北京');
+        final conversation = await chatService.createConversation(
+          title: 'Synthetic parked conflict',
+          assistantId: id,
+        );
+        final user = await chatService.addMessage(
+          conversationId: conversation.id,
+          role: 'user',
+          content: '我现在住在上海',
+        );
+        final evidence = await chatRepository.readMemoryEvidence(
+          conversationId: conversation.id,
+          assistantId: id,
+          scopeKey: 'global',
+          messageIds: [user.id],
+          observedAt: DateTime.now().toUtc(),
+        );
+        final now = DateTime.now().toUtc();
+        final fact = MemoryPendingFact(
+          id: 'manual-pending',
+          scopeKey: 'global',
+          assistantId: id,
+          conversationId: conversation.id,
+          content: '用户目前居住在上海',
+          type: MemoryType.identity,
+          evidenceKind: MemoryEvidenceKind.explicit,
+          evidence: evidence,
+          sourceRevision: 0,
+          attempts: 3,
+          reason: 'judge_failed',
+          createdAt: now,
+          lastAttemptAt: now,
+          validUntil: now.add(const Duration(days: 10)),
+        );
+        await memoryRepository.applyWriterResult(
+          result: const MemoryWriterResult(
+            memories: [],
+            observations: [],
+            corrections: [],
+            activity: null,
+            forgetRequests: [],
+          ),
+          scopeKey: 'global',
+          conversationId: conversation.id,
+          assistantId: id,
+          sourceRevision: 0,
+          expectedMemories: await memoryRepository.readAll(),
+          canCommit: () => true,
+          validateEvidence: (sources) => chatRepository.validateMemoryEvidence(
+            evidence: sources,
+            assistantId: id,
+          ),
+          acknowledge: () => chatRepository
+              .setConversationLastMemoryExtractedOrder(conversation.id, 0),
+          pending: MemoryPendingUpdate(upserts: [fact]),
+        );
+        respondToModel = (prompt, _) async {
+          if (prompt.contains('记忆冲突判断器'))
+            return jsonEncode({
+              'decisions': [
+                {'index': 1, 'decision': 'supersede', 'targetMemoryId': old.id},
+              ],
+            });
+          return jsonEncode({'claims': <Object>[]});
+        };
+        expect(await pipeline.retryPendingFact(fact), isTrue);
+        expect(writerAndJudgeCalls(), 1);
+        expect(modelPrompts.any((prompt) => prompt.contains('记忆写入器')), isFalse);
+        expect(await memoryRepository.adaptive.readPendingFacts(), isEmpty);
+        final current = (await memoryRepository.readAll()).firstWhere(
+          (entry) => entry.id != old.id,
+        );
+        expect(current.metadata.validUntil, fact.validUntil);
+        expect(current.metadata.evidence.single.messageId, user.id);
+        expect(
+          (await chatRepository.getConversation(
+            conversation.id,
+          ))!.lastMemoryExtractedOrder,
+          0,
+        );
+      },
+    );
+
+    test('an expired parked fact is removed without a model call', () async {
+      final id = await assistants.addAssistant(name: 'Writer');
+      await assistants.updateAssistant(
+        assistants.getById(id)!.copyWith(enableMemory: true),
+      );
+      final conversation = await chatService.createConversation(
+        title: 'Synthetic expired candidate',
+        assistantId: id,
+      );
+      final now = DateTime.now().toUtc();
+      final fact = MemoryPendingFact(
+        id: 'expired-parked',
+        scopeKey: 'global',
+        assistantId: id,
+        conversationId: conversation.id,
+        content: 'Synthetic past plan',
+        type: MemoryType.identity,
+        evidenceKind: MemoryEvidenceKind.explicit,
+        evidence: [
+          MemoryEvidence(
+            conversationId: conversation.id,
+            messageId: 'no-longer-needed',
+            scopeKey: 'global',
+            sourceRevision: 1,
+            observedAt: now,
+          ),
+        ],
+        sourceRevision: 0,
+        attempts: 3,
+        reason: 'judge_failed',
+        createdAt: now,
+        lastAttemptAt: now,
+        validUntil: DateTime.utc(2000),
+      );
+      await preferences.setString(
+        'memory_pending_fact_v1',
+        jsonEncode([fact.toJson()]),
+      );
+      respondToModel = (_, _) async => throw StateError('must not call model');
+      expect(await pipeline.retryPendingFact(fact), isTrue);
+      expect(modelPrompts, isEmpty);
+      expect(await memoryRepository.adaptive.readPendingFacts(), isEmpty);
+      expect(await memoryRepository.readAll(), isEmpty);
+      expect(
+        (await chatRepository.getConversation(
+          conversation.id,
+        ))!.lastMemoryExtractedOrder,
+        -1,
+      );
+    });
+
+    test(
+      'an unresolved forget request still commits the writer window',
+      () async {
+        final id = await assistants.addAssistant(name: 'Writer');
+        await assistants.updateAssistant(
+          assistants.getById(id)!.copyWith(enableMemory: true),
+        );
+        final conversation = await chatService.createConversation(
+          title: 'Synthetic unresolved forgetting',
+          assistantId: id,
+        );
+        final user = await chatService.addMessage(
+          conversationId: conversation.id,
+          role: 'user',
+          content: '我养了一只猫，请忘记之前那件事',
+        );
+        respondToModel = (_, _) async => jsonEncode(
+          writerOutput(user.id, '用户养了一只猫')
+            ..['forgetRequests'] = [
+              {
+                'content': '忘记之前那件事',
+                'targetMemoryIds': <String>[],
+                'sourceMessageIds': [user.id],
+              },
+            ],
+        );
+        final result = await pipeline.runNow(
+          conversationId: conversation.id,
+          assistantId: id,
+        );
+        expect(result.advanced, isTrue);
+        expect((await memoryRepository.readAll()).single.content, '用户养了一只猫');
+        expect(await memoryRepository.adaptive.readForgetIntents(), isEmpty);
+        expect(
+          (await chatRepository.getConversation(
+            conversation.id,
+          ))!.lastMemoryExtractedOrder,
+          0,
+        );
+      },
+    );
+
+    test(
+      'a protected fact is never replaced; the candidate stays pending',
+      () async {
+        final id = await assistants.addAssistant(name: 'Writer');
+        await assistants.updateAssistant(
+          assistants.getById(id)!.copyWith(enableMemory: true),
+        );
+        final old = await seedFact('用户目前居住在北京', origin: MemorySource.manual);
+        final conversation = await chatService.createConversation(
+          title: 'Synthetic protected',
+          assistantId: id,
+        );
+        final user = await chatService.addMessage(
+          conversationId: conversation.id,
+          role: 'user',
+          content: '我现在住在上海',
+        );
+        respondToModel = (prompt, _) async {
+          if (prompt.contains('记忆冲突判断器')) {
+            return jsonEncode({
+              'decisions': [
+                {'index': 1, 'decision': 'update', 'targetMemoryId': old.id},
+              ],
+            });
+          }
+          return jsonEncode(writerOutput(user.id, '用户目前居住在上海'));
+        };
+
+        final result = await pipeline.runNow(
+          conversationId: conversation.id,
+          assistantId: id,
+        );
+
+        expect(result.advanced, isTrue);
+        expect(writerAndJudgeCalls(), 2);
+        final memories = await memoryRepository.readAll();
+        expect(memories, hasLength(1));
+        expect(memories.single.id, old.id);
+        expect(memories.single.status, MemoryStatus.active);
+        expect(memories.single.content, '用户目前居住在北京');
+        expect(memories.single.revision, old.revision);
+        final pending = await memoryRepository.adaptive.readPendingFacts();
+        expect(pending, hasLength(1));
+        expect(pending.single.reason, 'protected_target');
+      },
+    );
+  });
+
   group('processWindow watermark + short-circuit', () {
     test('Gatekeeper false advances watermark and skips Extract', () async {
       await seedAssistant('a1');
@@ -658,6 +1604,36 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
       expect(result.gate, MemoryGateParseResult.malformed);
       expect(convo.lastMemoryExtractedOrder, -1);
     });
+
+    test(
+      'repeated request failures never acknowledge unread messages',
+      () async {
+        await seedAssistant('a1');
+        final convo = await chatService.createConversation(
+          title: 'retry',
+          assistantId: 'a1',
+        );
+        for (var attempt = 0; attempt < 5; attempt++) {
+          final result = await pipeline.processWindow(
+            conversationId: convo.id,
+            assistant: assistant(),
+            settings: settings,
+            watermark: -1,
+            window: sampleWindow(conversationId: convo.id, endOrder: 4),
+            llmCall: (_) async => throw StateError('offline'),
+          );
+          expect(result.advanced, isFalse);
+          expect(result.forcedAdvance, isFalse);
+          expect(convo.lastMemoryExtractedOrder, -1);
+          expect(
+            (await chatRepository.getConversation(
+              convo.id,
+            ))!.lastMemoryExtractedOrder,
+            -1,
+          );
+        }
+      },
+    );
 
     test('Extract malformed does not advance', () async {
       await seedAssistant('a1');
@@ -916,5 +1892,79 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
       expect(result.advanced, isTrue);
       expect(convo.lastMemoryExtractedOrder, 9);
     });
+  });
+
+  group('clearAdaptiveMemory new learning boundary', () {
+    test(
+      'clears derived memory and never re-learns earlier messages',
+      () async {
+        await seedAssistant('a1');
+        final convo = await chatService.createConversation(
+          title: 'boundary',
+          assistantId: 'a1',
+        );
+        await chatRepository.putMessage(
+          ChatMessage(
+            id: 'before-user',
+            conversationId: convo.id,
+            role: 'user',
+            content: 'Synthetic earlier message',
+          ),
+          messageOrder: 0,
+        );
+        await chatRepository.putMessage(
+          ChatMessage(
+            id: 'before-assistant',
+            conversationId: convo.id,
+            role: 'assistant',
+            content: 'Synthetic earlier reply',
+          ),
+          messageOrder: 1,
+        );
+        await memoryRepository.create(
+          scope: MemoryScope.global,
+          type: MemoryType.workflow,
+          content: 'Synthetic fact',
+          source: MemorySource.manual,
+        );
+        await memoryRepository.putProfileField(
+          'occupation',
+          'Synthetic occupation',
+          MemorySource.distilled,
+        );
+
+        await pipeline.clearAdaptiveMemory();
+
+        expect(await memoryRepository.readAll(), isEmpty);
+        expect(await chatRepository.readProfileFields(), isEmpty);
+        expect(convo.lastMemoryExtractedOrder, 1);
+        expect(
+          (await chatRepository.getConversation(
+            convo.id,
+          ))!.lastMemoryExtractedOrder,
+          1,
+        );
+
+        await chatRepository.putMessage(
+          ChatMessage(
+            id: 'after-user',
+            conversationId: convo.id,
+            role: 'user',
+            content: 'Synthetic later message',
+          ),
+          messageOrder: 2,
+        );
+        final window = await chatRepository.readMemoryWriterWindow(
+          conversationId: convo.id,
+          assistantId: 'a1',
+          scopeKey: 'global',
+          watermark: convo.lastMemoryExtractedOrder,
+          minAssistantTurns: 0,
+          now: DateTime.now().toUtc(),
+        );
+        expect(window, isNotNull);
+        expect(window!.messages.map((message) => message.id), ['after-user']);
+      },
+    );
   });
 }

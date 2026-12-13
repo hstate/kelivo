@@ -20,6 +20,7 @@ import 'package:Kelivo/core/services/logging/context_logger.dart';
 import 'package:Kelivo/core/services/memory/memory_block_builder.dart';
 import 'package:Kelivo/core/services/memory/memory_prompts.dart';
 import 'package:Kelivo/core/services/memory/memory_repository.dart';
+import 'package:Kelivo/core/services/memory/memory_snapshot.dart';
 import 'package:Kelivo/features/home/services/message_builder_service.dart';
 import 'package:Kelivo/features/home/services/ocr_service.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
@@ -211,6 +212,14 @@ void main() {
     messageTemplate: '{{ message }}',
   );
 
+  Future<MemorySnapshotState> liveSnapshot([Assistant value = assistant]) =>
+      readMemorySnapshot(
+        repository: chatRepository,
+        assistant: value,
+        lang: MemoryPromptLang.zh,
+        maxItems: settings.memoryInjectionMaxItems,
+      );
+
   test('each assistant injects its own selected types', () async {
     await seedAssistant(assistant.id);
     await seedAssistant('other');
@@ -240,15 +249,21 @@ void main() {
     final second = await snapshot(b);
     expect(first, contains('<user_memory type="voice">'));
     expect(
-      first,
-      contains(
-        '<user_memory type="workflow" mode="summary" total="2" shown="1">',
-      ),
+      RegExp('<user_memory type="voice">').allMatches(first),
+      hasLength(2),
+    );
+    expect(
+      RegExp('<user_memory type="workflow">').allMatches(first),
+      hasLength(1),
     );
     expect(second, contains('<user_memory type="workflow">'));
     expect(
-      second,
-      contains('<user_memory type="voice" mode="summary" total="2" shown="1">'),
+      RegExp('<user_memory type="workflow">').allMatches(second),
+      hasLength(2),
+    );
+    expect(
+      RegExp('<user_memory type="voice">').allMatches(second),
+      hasLength(1),
     );
     await snapshot(a.copyWith(memoryFullInjectionTypes: {}));
     expect(await snapshot(b), second);
@@ -611,24 +626,7 @@ void main() {
     test('has snapshot + same hash → empty', () async {
       await seedAssistant('assistant-1');
       await putEntry(id: 'mem_01', content: 'User likes Flutter.');
-      final fields = await chatRepository.readProfileFields();
-      final visible = await chatRepository.queryVisibleMemories(
-        assistantId: 'assistant-1',
-      );
-      final totals = await chatRepository.countVisibleMemoriesByType(
-        assistantId: 'assistant-1',
-      );
-      final profileBlock = MemoryBlockBuilder.buildProfileBlock(
-        fields: fields,
-        lang: MemoryPromptLang.zh,
-      );
-      final memoryBlock = MemoryBlockBuilder.buildMemoryBlock(
-        visible: visible,
-        totalByType: totals,
-        lang: MemoryPromptLang.zh,
-        maxItems: 10,
-      );
-      final hash = MemoryBlockBuilder.hashBlocks(profileBlock, memoryBlock);
+      final hash = (await liveSnapshot()).hash;
 
       final conversation = await seedConversation(
         'conv-1',
@@ -804,25 +802,7 @@ void main() {
         // update block forever.
         await seedAssistant('assistant-1');
         await putEntry(id: 'mem_01', content: 'User likes Flutter.');
-        final fields = await chatRepository.readProfileFields();
-        final visible = await chatRepository.queryVisibleMemories(
-          assistantId: 'assistant-1',
-        );
-        final totals = await chatRepository.countVisibleMemoriesByType(
-          assistantId: 'assistant-1',
-        );
-        final hash = MemoryBlockBuilder.hashBlocks(
-          MemoryBlockBuilder.buildProfileBlock(
-            fields: fields,
-            lang: MemoryPromptLang.zh,
-          ),
-          MemoryBlockBuilder.buildMemoryBlock(
-            visible: visible,
-            totalByType: totals,
-            lang: MemoryPromptLang.zh,
-            maxItems: 10,
-          ),
-        );
+        final hash = (await liveSnapshot()).hash;
 
         await seedConversation('conv-1');
         await seedUserMessage(id: 'u1', conversationId: 'conv-1');
@@ -933,25 +913,7 @@ void main() {
       () async {
         await seedAssistant('assistant-1');
         await putEntry(id: 'mem_01', content: 'Original content.');
-        final fields = await chatRepository.readProfileFields();
-        final visible = await chatRepository.queryVisibleMemories(
-          assistantId: 'assistant-1',
-        );
-        final totals = await chatRepository.countVisibleMemoriesByType(
-          assistantId: 'assistant-1',
-        );
-        final oldHash = MemoryBlockBuilder.hashBlocks(
-          MemoryBlockBuilder.buildProfileBlock(
-            fields: fields,
-            lang: MemoryPromptLang.zh,
-          ),
-          MemoryBlockBuilder.buildMemoryBlock(
-            visible: visible,
-            totalByType: totals,
-            lang: MemoryPromptLang.zh,
-            maxItems: 10,
-          ),
-        );
+        final oldHash = (await liveSnapshot()).hash;
 
         final conversation = await seedConversation(
           'conv-1',
@@ -1513,34 +1475,15 @@ void main() {
           conversationId: 'conv-frozen-tag',
           content: 'hello',
         );
-        final profileBlock = MemoryBlockBuilder.buildProfileBlock(
-          fields: await chatRepository.readProfileFields(),
-          lang: MemoryPromptLang.zh,
-        );
-        final memoryBlock = MemoryBlockBuilder.buildMemoryBlock(
-          visible: await chatRepository.queryVisibleMemories(
-            assistantId: 'assistant-1',
-          ),
-          totalByType: await chatRepository.countVisibleMemoriesByType(
-            assistantId: 'assistant-1',
-          ),
-          lang: MemoryPromptLang.zh,
-          maxItems: 10,
-        );
-        final prefix = MemoryBlockBuilder.buildFullSnapshotPrefix(
-          profileBlock,
-          memoryBlock,
-          MemoryPromptLang.zh,
-        );
+        final snapshot = await liveSnapshot();
+        final prefix = snapshot.prefix;
         final payload = '${prefix}hello';
         await chatRepository.freezeMessagePrompt(
           revisionId: 'u1',
           conversationId: 'conv-frozen-tag',
           payload: payload,
           carriesMemorySnapshot: true,
-          injectedMemoryHash: Value(
-            MemoryBlockBuilder.hashBlocks(profileBlock, memoryBlock),
-          ),
+          injectedMemoryHash: Value(snapshot.hash),
         );
 
         await ContextLogger.setEnabled(true);
@@ -1680,16 +1623,7 @@ void main() {
         fields: await chatRepository.readProfileFields(),
         lang: MemoryPromptLang.zh,
       );
-      final memoryBlock = MemoryBlockBuilder.buildMemoryBlock(
-        visible: await chatRepository.queryVisibleMemories(
-          assistantId: 'assistant-1',
-        ),
-        totalByType: await chatRepository.countVisibleMemoriesByType(
-          assistantId: 'assistant-1',
-        ),
-        lang: MemoryPromptLang.zh,
-        maxItems: 10,
-      );
+      final snapshot = await liveSnapshot();
       // u2 carries the snapshot the conversation's hash names; u1 carries an
       // older one that a previous version left frozen in history.
       final stale = MemoryBlockBuilder.buildFullSnapshotPrefix(
@@ -1712,12 +1646,9 @@ void main() {
       await chatRepository.freezeMessagePrompt(
         revisionId: 'u2',
         conversationId: 'conv-1',
-        payload:
-            '${MemoryBlockBuilder.buildFullSnapshotPrefix(profileBlock, memoryBlock, MemoryPromptLang.zh)}again',
+        payload: '${snapshot.prefix}again',
         carriesMemorySnapshot: true,
-        injectedMemoryHash: Value(
-          MemoryBlockBuilder.hashBlocks(profileBlock, memoryBlock),
-        ),
+        injectedMemoryHash: Value(snapshot.hash),
       );
 
       final apiMessages = <Map<String, dynamic>>[
@@ -1891,28 +1822,8 @@ void main() {
     Future<({String prefix, String hash})> currentSnapshot(
       String assistantId,
     ) async {
-      final profileBlock = MemoryBlockBuilder.buildProfileBlock(
-        fields: await chatRepository.readProfileFields(),
-        lang: MemoryPromptLang.zh,
-      );
-      final memoryBlock = MemoryBlockBuilder.buildMemoryBlock(
-        visible: await chatRepository.queryVisibleMemories(
-          assistantId: assistantId,
-        ),
-        totalByType: await chatRepository.countVisibleMemoriesByType(
-          assistantId: assistantId,
-        ),
-        lang: MemoryPromptLang.zh,
-        maxItems: 10,
-      );
-      return (
-        prefix: MemoryBlockBuilder.buildFullSnapshotPrefix(
-          profileBlock,
-          memoryBlock,
-          MemoryPromptLang.zh,
-        ),
-        hash: MemoryBlockBuilder.hashBlocks(profileBlock, memoryBlock),
-      );
+      final snapshot = await liveSnapshot(assistant.copyWith(id: assistantId));
+      return (prefix: snapshot.prefix, hash: snapshot.hash);
     }
 
     test(

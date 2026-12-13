@@ -304,6 +304,53 @@ void main() {
                     'updatedAt': 1786012880106000,
                     'opaque': kind.name,
                   }
+                else if (kind == BusinessEntityKind.memoryForgetIntent)
+                  {
+                    'id': 'forget-intent-a',
+                    'scopeKey': 'global',
+                    'assistantId': 'assistant-a',
+                    'conversationId': 'conversation-a',
+                    'content': 'Migrated forget request.',
+                    'targetMemoryIds': ['mem_a1b2c3d4'],
+                    'evidence': [
+                      {
+                        'conversationId': 'conversation-a',
+                        'messageId': 'message-a',
+                        'scopeKey': 'global',
+                        'sourceRevision': 1,
+                        'sourceRole': 'user',
+                        'observedAt': 1786012880106000,
+                      },
+                    ],
+                    'createdAt': 1786012880106000,
+                    'opaque': kind.name,
+                  }
+                else if (kind == BusinessEntityKind.memoryPendingFact)
+                  {
+                    'id': 'pending:conversation-a:3:1',
+                    'scopeKey': 'global',
+                    'assistantId': 'assistant-a',
+                    'conversationId': 'conversation-a',
+                    'content': 'Migrated undecided fact.',
+                    'type': 'identity',
+                    'evidenceKind': 'explicit',
+                    'evidence': [
+                      {
+                        'conversationId': 'conversation-a',
+                        'messageId': 'message-a',
+                        'scopeKey': 'global',
+                        'sourceRevision': 1,
+                        'sourceRole': 'user',
+                        'observedAt': 1786012880106000,
+                      },
+                    ],
+                    'sourceRevision': 3,
+                    'attempts': 1,
+                    'reason': 'uncertain',
+                    'createdAt': 1786012880106000,
+                    'lastAttemptAt': 1786012880106000,
+                    'opaque': kind.name,
+                  }
                 else
                   {
                     'id': kind == BusinessEntityKind.assistantMemory

@@ -572,8 +572,14 @@ class HomeViewModel extends ChangeNotifier {
         convo.assistantId,
       );
       if (assistant == null || !assistant.enableMemory) return;
-      if (!assistant.autoOrganizeMemory) return;
       final pipeline = _contextProvider.read<MemoryPipelineService>();
+      unawaited(
+        pipeline.captureRecentActivity(
+          conversationId: conversationId,
+          assistantId: assistant.id,
+        ),
+      );
+      if (!assistant.autoOrganizeMemory) return;
       pipeline.scheduleIfNeeded(
         conversationId: conversationId,
         assistantId: assistant.id,

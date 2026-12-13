@@ -167,7 +167,10 @@ final class BusinessPreferences {
   Future<bool> _setValue(String key, Object value) => setMany({key: value});
 
   /// Publishes the cache only after every write has committed successfully.
-  Future<bool> setMany(Map<String, Object> values) async {
+  Future<bool> setMany(
+    Map<String, Object> values, {
+    Future<void> Function()? beforeCommit,
+  }) async {
     final updates = values.map(
       (key, value) => MapEntry(key, _copyForStorage(value)),
     );
@@ -190,6 +193,7 @@ final class BusinessPreferences {
       await _repository.writeBatch(
         entities: {for (final kind in kinds) kind: routed!.entities[kind]!},
         preferences: preferenceUpdates,
+        beforeCommit: beforeCommit,
       );
       if (routed != null) await _applyRuntimeSnapshot(routed, only: kinds);
       _values.addAll(preferenceUpdates);
