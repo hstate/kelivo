@@ -74,6 +74,7 @@ void main() {
       jsonEncode(decoded),
       scopeKey: 'global',
       memories: [fact('f')],
+      previous: null,
       now: now,
     );
     final active = snapshot.claims.singleWhere(
@@ -92,6 +93,7 @@ void main() {
         jsonEncode(decoded),
         scopeKey: 'global',
         memories: [fact('f')],
+        previous: null,
         now: now,
       ),
       throwsFormatException,
@@ -115,6 +117,7 @@ void main() {
           jsonEncode(decoded),
           scopeKey: 'global',
           memories: [fact('f', kind: MemoryEvidenceKind.observed)],
+          previous: null,
           now: now,
         ),
         throwsFormatException,

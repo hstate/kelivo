@@ -749,8 +749,9 @@ class MessageGenerationService {
     if (assistant == null ||
         !assistant.enableMemory ||
         settings.legacyMemoryMode ||
-        conversation == null)
+        conversation == null) {
       return;
+    }
     final spec = ModelSpecResolver.instance.spec(cfg, modelId);
     // Unknown model sizes use a conservative small-window fallback, never the
     // old unconditional 32k/2000-token assumption.

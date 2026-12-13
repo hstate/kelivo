@@ -280,12 +280,13 @@ class _AdaptivePermissionsSection extends StatelessWidget {
     try {
       await provider.updateAssistant(update(current));
     } catch (_) {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(AppLocalizations.of(context)!.adaptiveKnowledgeError),
           ),
         );
+      }
     }
   }
 

@@ -32,7 +32,7 @@ void main() {
       const profile =
           '<user_profile>\nSynthetic private profile\n</user_profile>\n';
       final prefix = MemoryBlockBuilder.buildAdaptiveSnapshotPrefix(
-        '${profile}<user_knowledge section="background">Synthetic knowledge</user_knowledge>',
+        '$profile<user_knowledge section="background">Synthetic knowledge</user_knowledge>',
         profileBlock: profile,
         lang: MemoryPromptLang.en,
       );

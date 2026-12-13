@@ -63,8 +63,9 @@ class _MemoryIncremental {
 
     // All changed facts must be consumed, or none are acknowledged. A large
     // backlog is left for explicit rebuild approval, never silently truncated.
-    if (!fits(selected))
+    if (!fits(selected)) {
       throw const FormatException('incremental_rebuild_required');
+    }
     final tokens = changed
         .expand((memory) => MemoryTokenizer.tokenize(memory.content))
         .toSet();
@@ -94,14 +95,16 @@ class _MemoryIncremental {
       expanded = false;
       for (final claim in valid) {
         if (!claim.sourceRevisions.keys.any(selected.containsKey) ||
-            claim.sourceRevisions.keys.every(selected.containsKey))
+            claim.sourceRevisions.keys.every(selected.containsKey)) {
           continue;
+        }
         final candidate = {
           ...selected,
           for (final id in claim.sourceRevisions.keys) id: byId[id]!,
         };
-        if (!fits(candidate))
+        if (!fits(candidate)) {
           throw const FormatException('incremental_rebuild_required');
+        }
         selected.addAll(candidate);
         expanded = true;
       }

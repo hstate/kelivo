@@ -39,8 +39,9 @@ class _RecentMemoryActivityContentState
     super.didChangeDependencies();
     final memory = context.read<MemoryProviderV2>();
     final assistants = context.read<AssistantProvider>();
-    if (identical(memory, _memory) && identical(assistants, _assistants))
+    if (identical(memory, _memory) && identical(assistants, _assistants)) {
       return;
+    }
     _unlisten();
     _memory = memory;
     _assistants = assistants;
@@ -71,8 +72,9 @@ class _RecentMemoryActivityContentState
     final assistant = _assistants!.currentAssistant;
     if (assistant == null ||
         !assistant.enableMemory ||
-        !assistant.allowPastConversationRecall)
+        !assistant.allowPastConversationRecall) {
       return [];
+    }
     final revision = memory.repository.privacyRevision.value;
     final rows = await memory.chatRepository.readAccessibleActivities(
       assistantId: assistant.id,
@@ -88,12 +90,13 @@ class _RecentMemoryActivityContentState
   }
 
   void _error() {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLocalizations.of(context)!.adaptiveKnowledgeError),
         ),
       );
+    }
   }
 
   Future<void> _remove(List<RecentActivity> rows) async {
@@ -137,8 +140,9 @@ class _RecentMemoryActivityContentState
       final assistant = _assistants!.currentAssistant;
       if (assistant == null ||
           !assistant.enableMemory ||
-          !assistant.allowPastConversationRecall)
+          !assistant.allowPastConversationRecall) {
         return;
+      }
       final revision = _memory!.repository.privacyRevision.value;
       // Revalidate source availability at the moment of navigation.
       final head = await _memory!.chatRepository.readRecentActivityHead(
@@ -188,12 +192,13 @@ class _RecentMemoryActivityContentState
                     : (value) async {
                         try {
                           final current = _assistants!.getById(assistant.id);
-                          if (current != null)
+                          if (current != null) {
                             await _assistants!.updateAssistant(
                               current.copyWith(
                                 allowPastConversationRecall: value,
                               ),
                             );
+                          }
                         } catch (_) {
                           _error();
                         }

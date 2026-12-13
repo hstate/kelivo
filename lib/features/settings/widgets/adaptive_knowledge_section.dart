@@ -51,8 +51,9 @@ class _AdaptiveKnowledgeSectionState extends State<AdaptiveKnowledgeSection> {
   }
 
   void _reload() {
-    if (mounted && _provider != null)
+    if (mounted && _provider != null) {
       setState(() => _pending = _load(_provider!));
+    }
   }
 
   Future<List<_KnowledgeRow>> _load(MemoryProviderV2 provider) async {
@@ -193,12 +194,14 @@ class _AdaptiveKnowledgeSectionState extends State<AdaptiveKnowledgeSection> {
       }
       if (!mounted) return null;
       final assistants = context.read<AssistantProvider>();
-      if (assistants.getById(owner) == null)
+      if (assistants.getById(owner) == null) {
         throw StateError('knowledge_source_changed');
+      }
       final chat = context.read<ChatService>();
       await assistants.setCurrentAssistant(owner);
-      if (!mounted || revision != provider.repository.privacyRevision.value)
+      if (!mounted || revision != provider.repository.privacyRevision.value) {
         return null;
+      }
       chat.setCurrentConversation(evidence.conversationId);
       Navigator.of(context).popUntil((route) => route.isFirst);
       return null;

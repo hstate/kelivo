@@ -87,14 +87,17 @@ class MemoryConsolidator {
     if (changed.isEmpty &&
         !removed &&
         !expired &&
-        !(previous?.isStale ?? false))
+        !(previous?.isStale ?? false)) {
       return false;
+    }
     if (correction || removed || expired) return true;
     final elapsed = previous == null
         ? null
         : now.difference(previous.generatedAt);
-    if (elapsed != null && elapsed < MemoryConsolidationPolicy.minimumInterval)
+    if (elapsed != null &&
+        elapsed < MemoryConsolidationPolicy.minimumInterval) {
       return false;
+    }
     final conversations = changed
         .expand((memory) => memory.metadata.evidence)
         .map((evidence) => evidence.conversationId)
@@ -298,8 +301,9 @@ $payload''';
         now: now(),
         force: force || userInitiated,
         correction: correction,
-      ))
+      )) {
         return false;
+      }
       // One fact whose original evidence no longer exists must not block the
       // whole scope. Unusable facts stay active until the user deletes them,
       // but they never reach the request and can no longer be cited.
@@ -340,10 +344,12 @@ $payload''';
         if (error.message != 'consolidation_batch_required' || !force) rethrow;
       }
       if (prompt == null) {
-        if (!allowLargeRebuild)
+        if (!allowLargeRebuild) {
           throw const FormatException('rebuild_confirmation_required');
-        if (saveCheckpoint == null)
+        }
+        if (saveCheckpoint == null) {
           throw const FormatException('rebuild_persistence_required');
+        }
         next = await _MemoryRebuild.run(
           scopeKey: scopeKey,
           memories: sources,
@@ -354,8 +360,9 @@ $payload''';
           processedRevisions: processedRevisions,
           checkpoint: checkpoint,
           save: (progress) async {
-            if (!await inputsValid())
+            if (!await inputsValid()) {
               throw const FormatException('rebuild_source_changed');
+            }
             await saveCheckpoint(progress);
           },
         );
@@ -411,7 +418,7 @@ $payload''';
           ],
         );
       }
-      return repository.adaptive.saveKnowledge(
+      return await repository.adaptive.saveKnowledge(
         next,
         readMemories: repository.readAll,
         canCommit: canCommit,

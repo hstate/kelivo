@@ -2019,8 +2019,9 @@ class MessageBuilderService {
         assistant == null ||
         conversation == null ||
         !assistant.enableMemory ||
-        _legacyMemoryMode(settings))
+        _legacyMemoryMode(settings)) {
       return null;
+    }
     final current = apiMessages.reversed
         .where((m) => m['role'] == 'user')
         .firstOrNull;

@@ -516,12 +516,13 @@ class MemorySmartAdd {
           additionalEvidence: item.metadata?.evidence ?? const [],
           canCommit: canCommit,
         );
-        if (updated == null)
+        if (updated == null) {
           return SmartAddResult(
             action: SmartAddAction.skip,
             id: normalized.targetId,
             reason: 'target_changed',
           );
+        }
         traceStep?.addMutation(
           MemoryTraceMutation(
             kind: MemoryTraceMutationKind.memoryMerged,
@@ -547,12 +548,13 @@ class MemorySmartAdd {
           manualEdit: source == MemorySource.manual,
           canCommit: canCommit,
         );
-        if (!archived)
+        if (!archived) {
           return SmartAddResult(
             action: SmartAddAction.skip,
             id: oldId,
             reason: 'target_changed',
           );
+        }
         final created = await repository.create(
           scope: item.scope,
           assistantId: item.scope == MemoryScope.assistant
