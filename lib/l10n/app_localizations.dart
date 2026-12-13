@@ -15643,180 +15643,6 @@ abstract class AppLocalizations {
   /// **'Could not load memory. Try again.'**
   String get adaptiveKnowledgeError;
 
-  /// Heading of the recent activity section and its management page.
-  ///
-  /// In en, this message translates to:
-  /// **'Recent activity'**
-  String get adaptiveActivityTitle;
-
-  /// Notice above recent activity: seven-day window, and removing activity keeps chats and saved memories.
-  ///
-  /// In en, this message translates to:
-  /// **'Only accessible activity from the past seven days is shown. Removing activity does not delete chats or saved memories.'**
-  String get adaptiveActivityNotice;
-
-  /// Switch label controlling whether recent activity may be referenced in new replies.
-  ///
-  /// In en, this message translates to:
-  /// **'Reference past chats'**
-  String get adaptiveActivityRecall;
-
-  /// Action label for removing the selected recent activity references.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove activity'**
-  String get adaptiveActivityRemove;
-
-  /// Confirmation text for removing recent activity references; original chats and saved memories are kept.
-  ///
-  /// In en, this message translates to:
-  /// **'Remove the selected activity references? Their text will be cleared and these conversations will no longer reappear here. Original chats and saved memories are kept.'**
-  String get adaptiveActivityRemoveNotice;
-
-  /// Empty state when no accessible recent activity exists.
-  ///
-  /// In en, this message translates to:
-  /// **'No accessible recent activity.'**
-  String get adaptiveActivityEmpty;
-
-  /// Button that reloads adaptive memory data such as understanding, activity, or tasks.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
-  String get adaptiveRefresh;
-
-  /// Disclaimer under the AI understanding heading: it is organized from accessible chats and memories and may be inaccurate.
-  ///
-  /// In en, this message translates to:
-  /// **'AI organized this understanding from accessible chats and memories. It may be inaccurate.'**
-  String get adaptiveKnowledgeNotice;
-
-  /// Heading of the background memory task section.
-  ///
-  /// In en, this message translates to:
-  /// **'Memory tasks'**
-  String get adaptiveTasksTitle;
-
-  /// Button that starts an incremental memory organization run for the selected assistant's current write scope.
-  ///
-  /// In en, this message translates to:
-  /// **'Organize now'**
-  String get adaptiveOrganize;
-
-  /// Button that opens the full understanding rebuild flow.
-  ///
-  /// In en, this message translates to:
-  /// **'Rebuild understanding'**
-  String get adaptiveRebuild;
-
-  /// Cost confirmation for a full understanding rebuild: scope, multiple model calls, saved progress, and what it does not re-extract or replace.
-  ///
-  /// In en, this message translates to:
-  /// **'Rebuild understanding for the selected assistant\'s current write scope from valid saved memories. Large collections require multiple model calls and may incur costs. Progress is saved. This does not re-extract every historical chat or replace manual profile fields.'**
-  String get adaptiveRebuildNotice;
-
-  /// Error text for a memory task that did not complete; lists permission, model, source, and rebuild checks before retrying.
-  ///
-  /// In en, this message translates to:
-  /// **'Not completed. Check memory permissions, the selected model and source availability, then retry. A large incremental change may require a full rebuild.'**
-  String get adaptiveTaskUnavailable;
-
-  /// Memory task status: queued and not started.
-  ///
-  /// In en, this message translates to:
-  /// **'Pending'**
-  String get adaptiveTaskPending;
-
-  /// Memory task status: currently running.
-  ///
-  /// In en, this message translates to:
-  /// **'Running'**
-  String get adaptiveTaskRunning;
-
-  /// Memory task status: waiting for the next automatic retry.
-  ///
-  /// In en, this message translates to:
-  /// **'Waiting to retry'**
-  String get adaptiveTaskRetryWait;
-
-  /// Memory task status: finished successfully.
-  ///
-  /// In en, this message translates to:
-  /// **'Completed'**
-  String get adaptiveTaskCompleted;
-
-  /// Memory task status: cancelled by the user.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancelled'**
-  String get adaptiveTaskCancelled;
-
-  /// Memory task status: stopped after repeated failures and needs attention.
-  ///
-  /// In en, this message translates to:
-  /// **'Needs attention'**
-  String get adaptiveTaskBlocked;
-
-  /// Empty state when no memory tasks exist.
-  ///
-  /// In en, this message translates to:
-  /// **'No memory tasks yet.'**
-  String get adaptiveTasksEmpty;
-
-  /// Memory task type label for extracting facts from recent chats.
-  ///
-  /// In en, this message translates to:
-  /// **'Extract'**
-  String get adaptiveTaskExtract;
-
-  /// Memory task type label for merging or rebuilding AI understanding.
-  ///
-  /// In en, this message translates to:
-  /// **'Merge'**
-  String get adaptiveTaskMerge;
-
-  /// Label before the completed batch count of a running rebuild task.
-  ///
-  /// In en, this message translates to:
-  /// **'Completed batches:'**
-  String get adaptiveTaskProgress;
-
-  /// Title of the clear memory confirmation dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear memory'**
-  String get adaptiveClearTitle;
-
-  /// Confirmation text for clearing memory: what is deleted, what is kept, and that it cannot be undone.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete all saved memory entries (including manual entries), AI understanding, recent activity and pending tasks. Original chats and source-exclusion policies are kept. Manual profile fields are kept unless selected below. This cannot be undone.'**
-  String get adaptiveClearNotice;
-
-  /// Checkbox label in the clear memory dialog to also delete manual profile fields.
-  ///
-  /// In en, this message translates to:
-  /// **'Also delete manual profile fields'**
-  String get adaptiveClearProfile;
-
-  /// Heading above model-proposed forget requests that are waiting for the user's decision.
-  ///
-  /// In en, this message translates to:
-  /// **'Forget requests awaiting your decision'**
-  String get adaptiveForgetIntentTitle;
-
-  /// Notice above pending forget requests; states that nothing is deleted until the user confirms.
-  ///
-  /// In en, this message translates to:
-  /// **'You asked to forget the following. Nothing is deleted until you confirm.'**
-  String get adaptiveForgetIntentNotice;
-
-  /// Action label for dismissing a pending forget request without deleting anything.
-  ///
-  /// In en, this message translates to:
-  /// **'Dismiss'**
-  String get adaptiveForgetIntentDismiss;
-
   /// Title of the user profile page/dialog showing the user's profile fields.
   ///
   /// In en, this message translates to:
@@ -36310,6 +36136,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send instructions'**
   String get subagentSend;
+
+  /// Heading of the recent activity section and its management page.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity'**
+  String get adaptiveActivityTitle;
+
+  /// Notice above recent activity: seven-day window, and removing activity keeps chats and saved memories.
+  ///
+  /// In en, this message translates to:
+  /// **'Only accessible activity from the past seven days is shown. Removing activity does not delete chats or saved memories.'**
+  String get adaptiveActivityNotice;
+
+  /// Switch label controlling whether recent activity may be referenced in new replies.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference past chats'**
+  String get adaptiveActivityRecall;
+
+  /// Action label for removing the selected recent activity references.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove activity'**
+  String get adaptiveActivityRemove;
+
+  /// Confirmation text for removing recent activity references; original chats and saved memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the selected activity references? Their text will be cleared and these conversations will no longer reappear here. Original chats and saved memories are kept.'**
+  String get adaptiveActivityRemoveNotice;
+
+  /// Empty state when no accessible recent activity exists.
+  ///
+  /// In en, this message translates to:
+  /// **'No accessible recent activity.'**
+  String get adaptiveActivityEmpty;
+
+  /// Button that reloads adaptive memory data such as understanding, activity, or tasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get adaptiveRefresh;
+
+  /// Disclaimer under the AI understanding heading: it is organized from accessible chats and memories and may be inaccurate.
+  ///
+  /// In en, this message translates to:
+  /// **'AI organized this understanding from accessible chats and memories. It may be inaccurate.'**
+  String get adaptiveKnowledgeNotice;
+
+  /// Heading of the background memory task section.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory tasks'**
+  String get adaptiveTasksTitle;
+
+  /// Button that starts an incremental memory organization run for the selected assistant's current write scope.
+  ///
+  /// In en, this message translates to:
+  /// **'Organize now'**
+  String get adaptiveOrganize;
+
+  /// Button that opens the full understanding rebuild flow.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild understanding'**
+  String get adaptiveRebuild;
+
+  /// Cost confirmation for a full understanding rebuild: scope, multiple model calls, saved progress, and what it does not re-extract or replace.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild understanding for the selected assistant\'s current write scope from valid saved memories. Large collections require multiple model calls and may incur costs. Progress is saved. This does not re-extract every historical chat or replace manual profile fields.'**
+  String get adaptiveRebuildNotice;
+
+  /// Error text for a memory task that did not complete; lists permission, model, source, and rebuild checks before retrying.
+  ///
+  /// In en, this message translates to:
+  /// **'Not completed. Check memory permissions, the selected model and source availability, then retry. A large incremental change may require a full rebuild.'**
+  String get adaptiveTaskUnavailable;
+
+  /// Memory task status: queued and not started.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get adaptiveTaskPending;
+
+  /// Memory task status: currently running.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get adaptiveTaskRunning;
+
+  /// Memory task status: waiting for the next automatic retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to retry'**
+  String get adaptiveTaskRetryWait;
+
+  /// Memory task status: finished successfully.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get adaptiveTaskCompleted;
+
+  /// Memory task status: cancelled by the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get adaptiveTaskCancelled;
+
+  /// Memory task status: stopped after repeated failures and needs attention.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs attention'**
+  String get adaptiveTaskBlocked;
+
+  /// Empty state when no memory tasks exist.
+  ///
+  /// In en, this message translates to:
+  /// **'No memory tasks yet.'**
+  String get adaptiveTasksEmpty;
+
+  /// Memory task type label for extracting facts from recent chats.
+  ///
+  /// In en, this message translates to:
+  /// **'Extract'**
+  String get adaptiveTaskExtract;
+
+  /// Memory task type label for merging or rebuilding AI understanding.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get adaptiveTaskMerge;
+
+  /// Label before the completed batch count of a running rebuild task.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed batches:'**
+  String get adaptiveTaskProgress;
+
+  /// Title of the clear memory confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear memory'**
+  String get adaptiveClearTitle;
+
+  /// Confirmation text for clearing memory: what is deleted, what is kept, and that it cannot be undone.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all saved memory entries (including manual entries), AI understanding, recent activity and pending tasks. Original chats and source-exclusion policies are kept. Manual profile fields are kept unless selected below. This cannot be undone.'**
+  String get adaptiveClearNotice;
+
+  /// Checkbox label in the clear memory dialog to also delete manual profile fields.
+  ///
+  /// In en, this message translates to:
+  /// **'Also delete manual profile fields'**
+  String get adaptiveClearProfile;
+
+  /// Heading above model-proposed forget requests that are waiting for the user's decision.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget requests awaiting your decision'**
+  String get adaptiveForgetIntentTitle;
+
+  /// Notice above pending forget requests; states that nothing is deleted until the user confirms.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked to forget the following. Nothing is deleted until you confirm.'**
+  String get adaptiveForgetIntentNotice;
+
+  /// Action label for dismissing a pending forget request without deleting anything.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get adaptiveForgetIntentDismiss;
 }
 
 class _AppLocalizationsDelegate

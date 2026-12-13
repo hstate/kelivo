@@ -21,6 +21,7 @@ import 'memory_block_builder.dart';
 import 'memory_conflict_judge.dart';
 import 'memory_extractor.dart';
 import 'memory_gatekeeper.dart';
+import 'memory_model_scheduler.dart';
 import 'memory_profile_distiller.dart';
 import 'memory_prompts.dart';
 import 'memory_repository.dart';
