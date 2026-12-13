@@ -316,6 +316,14 @@ class MemoryPipelineService {
     },
   );
 
+  /// Reason code for the last manual consolidation that did not run.
+  String? lastConsolidateError;
+
+  bool _unavailable(String code) {
+    lastConsolidateError = code;
+    return false;
+  }
+
   static const int queueLimit = 8;
   static const int firstWindowCap = 20;
   static const int maxWindowFailures = 3;
@@ -393,14 +401,17 @@ class MemoryPipelineService {
   /// One bounded launch/resume compensation pass; never an iOS background
   /// service. Queued/retrying/blocked rows take precedence over idle discovery.
   Future<void> recoverPendingWork({bool interrupted = false}) async {
-    if (_recovering || _disposed || !_isForeground) return;
+    if (_recovering || _disposed) return;
     _recovering = true;
     try {
       final now = _clock().toUtc();
       if (interrupted) {
+        // Reset rows a killed process left as running even when the launch
+        // happens while the app is not yet foreground.
         await repository.adaptive.recoverInterruptedJobs(now);
         await _reconcileDeletedSources();
       }
+      if (!_isForeground) return;
       final jobs = await repository.adaptive.readJobs();
       final prioritized = [
         ...jobs.where((job) => job.userInitiated),
@@ -1691,13 +1702,24 @@ class MemoryPipelineService {
             resolution.result.observations.length,
         windowSize: input.messages.length,
       );
-    } catch (_) {
-      // Never record arbitrary model/source payloads inside error strings.
-      step?.finish(MemoryTraceStepStatus.failed, error: 'writer_failed');
+    } catch (error) {
+      // Never record arbitrary model/source payloads inside error strings:
+      // only our own short codes are surfaced.
+      final detail = error is FormatException ? error.message : null;
+      final code = switch (error) {
+        MemoryModelCallRevoked() => 'writer_access_revoked',
+        MemoryCommitRevoked() => 'writer_commit_revoked',
+        _
+            when detail != null &&
+                RegExp(r'^writer_[a-z0-9_]{1,40}$').hasMatch(detail) =>
+          'writer_failed:$detail',
+        _ => 'writer_failed',
+      };
+      step?.finish(MemoryTraceStepStatus.failed, error: code);
       return MemoryOrganizeResult(
         advanced: false,
         gate: null,
-        error: 'writer_failed',
+        error: code,
         windowSize: input.messages.length,
       );
     } finally {
@@ -2195,15 +2217,19 @@ class MemoryPipelineService {
     final assistant = _assistants().getById(assistantId);
     final initialPrivacyRevision = repository.privacyRevision.value;
     final settings = _settings();
-    if (assistant == null ||
-        !assistant.enableMemory ||
-        (!manual && !assistant.autoOrganizeMemory) ||
-        chatService.isTemporaryConversation(conversationId)) {
-      return false;
+    if (assistant == null) return _unavailable('assistant_missing');
+    if (!assistant.enableMemory) return _unavailable('memory_disabled');
+    if (!manual && !assistant.autoOrganizeMemory) {
+      return _unavailable('auto_organize_off');
+    }
+    if (chatService.isTemporaryConversation(conversationId)) {
+      return _unavailable('temporary_conversation');
     }
     final providerId = settings.memoryModelProvider;
     final modelId = settings.memoryModelId;
-    if (providerId == null || modelId == null) return false;
+    if (providerId == null || modelId == null) {
+      return _unavailable('memory_model_unset');
+    }
     final scope = MemorySmartAdd.resolveScopeForExtracted(
       policy: assistant.memoryWriteScope,
       scopeAttr: null,
@@ -2232,13 +2258,15 @@ class MemoryPipelineService {
         (config.models.isNotEmpty &&
             !config.models.contains(modelId) &&
             config.modelOverrides[modelId] == null)) {
-      return false;
+      return _unavailable('memory_model_missing');
     }
     final id = 'consolidate:$scopeKey';
     final oldJob = (await repository.adaptive.readJobs())
         .where((job) => job.id == id)
         .firstOrNull;
-    if (oldJob?.state == MemoryJobState.running) return false;
+    if (oldJob?.state == MemoryJobState.running) {
+      return _unavailable('job_running');
+    }
     if (!due) {
       final baseline = previous?.processedRevisions ?? const <String, int>{};
       final changed =
@@ -2258,15 +2286,16 @@ class MemoryPipelineService {
           ),
         );
       }
-      return false;
+      return _unavailable('not_due');
     }
     if (!manual &&
         !correction &&
         oldJob != null &&
         (oldJob.state == MemoryJobState.blocked ||
             (oldJob.nextAttemptAt?.isAfter(now) ?? false))) {
-      return false;
+      return _unavailable('job_backoff');
     }
+    lastConsolidateError = null;
     final modelKey = '$providerId::$modelId';
     final oldProgress = oldJob?.checkpoint;
     final approved =

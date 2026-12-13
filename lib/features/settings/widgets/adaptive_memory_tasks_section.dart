@@ -181,10 +181,16 @@ class _AdaptiveMemoryTasksSectionState
     if (_busy || _clearing) return;
     setState(() => _busy = true);
     final l10n = AppLocalizations.of(context)!;
+    final pipeline = context.read<MemoryPipelineService>();
     final cancellation = _userCancellation;
     try {
       if (!await action() && cancellation == _userCancellation) {
-        _message(l10n.adaptiveTaskUnavailable);
+        final reason = pipeline.lastConsolidateError;
+        _message(
+          reason == null
+              ? l10n.adaptiveTaskUnavailable
+              : '${l10n.adaptiveTaskUnavailable}\n[$reason]',
+        );
       }
     } catch (_) {
       _message(l10n.adaptiveKnowledgeError);
@@ -374,7 +380,9 @@ class _AdaptiveMemoryTasksSectionState
                                 job.nextAttemptAt!.toLocal().toString(),
                               if (job.state == MemoryJobState.blocked &&
                                   job.lastErrorCode != 'user_cancelled')
-                                l10n.adaptiveTaskUnavailable,
+                                job.lastErrorCode == null
+                                    ? l10n.adaptiveTaskUnavailable
+                                    : '${l10n.adaptiveTaskUnavailable}\n[${job.lastErrorCode}]',
                             ].join('\n'),
                           ),
                           trailing:
