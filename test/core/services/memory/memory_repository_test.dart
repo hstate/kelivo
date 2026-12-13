@@ -90,6 +90,66 @@ void main() {
     );
   }
 
+  test(
+    'automatic edits retain provenance and cannot override a later confirmation',
+    () async {
+      final evidence = MemoryEvidence(
+        conversationId: 'synthetic-conversation',
+        messageId: 'synthetic-message',
+        scopeKey: 'global',
+        sourceRevision: 1,
+        observedAt: DateTime.utc(2026, 12, 13),
+      );
+      final fact = await memoryRepository.create(
+        scope: MemoryScope.global,
+        type: MemoryType.workflow,
+        content: 'Synthetic extracted fact',
+        source: MemorySource.extracted,
+        metadata: MemoryMetadata(
+          evidenceKind: MemoryEvidenceKind.explicit,
+          evidence: [evidence],
+        ),
+      );
+      final merged = await memoryRepository.updateContent(
+        fact.id,
+        'Synthetic merged fact',
+        manualEdit: false,
+        expectedRevision: fact.revision,
+      );
+      expect(merged, isNotNull);
+      expect(merged!.source, MemorySource.extracted);
+      expect(merged.metadata.userConfirmed, isFalse);
+      expect(merged.metadata.evidence.single.messageId, evidence.messageId);
+      final saved = (await memoryRepository.readAll()).single;
+      final confirmed = await memoryRepository.updateContent(
+        fact.id,
+        'Synthetic confirmed correction',
+      );
+      expect(confirmed, isNotNull);
+      expect(
+        await memoryRepository.updateContent(
+          fact.id,
+          'Stale synthetic overwrite',
+          manualEdit: false,
+          expectedRevision: saved.revision,
+        ),
+        isNull,
+      );
+      expect(
+        await memoryRepository.archive(
+          fact.id,
+          manualEdit: false,
+          expectedRevision: saved.revision,
+        ),
+        isFalse,
+      );
+      final retained = (await memoryRepository.readAll()).single;
+      expect(retained.content, 'Synthetic confirmed correction');
+      expect(retained.status, MemoryStatus.active);
+      expect(retained.metadata.userConfirmed, isTrue);
+    },
+  );
+
   group('§18.1 item 15 relatedIds', () {
     test('linkBidirectional is idempotent', () async {
       final a = await memoryRepository.create(

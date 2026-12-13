@@ -19,6 +19,7 @@ import 'package:Kelivo/core/models/scheduled_task.dart';
 import 'package:Kelivo/core/services/scheduled_task_text_executor.dart';
 import 'package:Kelivo/core/services/memory/memory_prompts.dart';
 import 'package:Kelivo/core/models/memory_entry.dart';
+import 'package:Kelivo/core/models/adaptive_memory.dart';
 import 'package:Kelivo/core/models/message_part.dart';
 import 'package:Kelivo/core/utils/multimodal_input_utils.dart';
 import 'package:Kelivo/core/models/token_usage.dart';
@@ -36,6 +37,7 @@ import 'package:Kelivo/features/home/controllers/stream_controller.dart'
 import 'package:Kelivo/core/services/mcp/mcp_tool_service.dart';
 import 'package:Kelivo/core/services/workspace/workspace_tools_service.dart';
 import 'package:Kelivo/core/services/logging/context_logger.dart';
+import 'package:Kelivo/core/services/logging/context_log_models.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1288,6 +1290,161 @@ void main() {
         modelId: 'opaque',
       );
 
+  testWidgets('send and preview share the real memory budget including tools', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.runAsync(() async {
+      await settings.setProviderConfig(
+        'Test',
+        settings
+            .getProviderConfig('Test')
+            .copyWith(
+              modelOverrides: const {
+                'opaque': {'contextWindow': 8192, 'maxOutput': 1024},
+              },
+            ),
+      );
+      const query =
+          'Explain budgets <adaptive_memory>user-authored</adaptive_memory>';
+      await seedUser(query);
+      await putMemory('bounded', 'Synthetic budget fact');
+      await putProfile('x' * 5000);
+      for (final denseTools in [false, true]) {
+        final tools = <Map<String, dynamic>>[
+          if (denseTools)
+            {
+              'type': 'function',
+              'function': {
+                'name': 'synthetic_tool',
+                'description': 'x' * 32000,
+                'parameters': {
+                  'type': 'object',
+                  'properties': <String, dynamic>{},
+                },
+              },
+            },
+        ];
+        final g = generation(tools);
+        final shown = await preview(g);
+        final sent = await prepare(g);
+        expect(
+          sent.apiMessages
+              .where((m) => m['role'] == 'user')
+              .map((m) => m['content'])
+              .toList(),
+          shown.apiMessages
+              .where((m) => m['role'] == 'user')
+              .map((m) => m['content'])
+              .toList(),
+        );
+        expect(shown.historyText, contains(query));
+        final injected = [
+          for (final message in shown.apiMessages)
+            for (final segment in segmentsFromTaggedMessage(message))
+              if (segment.source == ContextSource.memorySnapshot) segment.text,
+        ].join();
+        expect(injected, isNot(contains('x' * 200)));
+        expect(estimateTokens(injected), lessThanOrEqualTo(800));
+        if (denseTools) {
+          expect(injected, isEmpty);
+        } else {
+          expect(injected, contains('Synthetic budget fact'));
+          expect(
+            ContextEstimateJob(
+                  preview: shown,
+                  kind: ProviderKind.openai,
+                ).call().total +
+                1024,
+            lessThanOrEqualTo(8192),
+          );
+        }
+      }
+    });
+  });
+
+  testWidgets(
+    'active projects reach send and preview but never frozen prompts',
+    (tester) async {
+      await mount(tester);
+      await tester.runAsync(() async {
+        const query = 'Continue synthetic Flutter migration';
+        await seedUser(query);
+        await putMemory('project-source', 'Synthetic Flutter migration');
+        final now = DateTime.now().toUtc();
+        final knowledge = UserKnowledgeSnapshot(
+          scopeKey: 'global',
+          revision: 1,
+          sourceRevision: 1,
+          generatedAt: now,
+          claims: const [
+            KnowledgeClaim(
+              id: 'project',
+              section: KnowledgeClaim.activeContextSection,
+              text: 'Synthetic Flutter migration is in progress',
+              evidenceKind: MemoryEvidenceKind.explicit,
+              sourceRevisions: {'project-source': 1},
+            ),
+          ],
+        );
+        await harness.preferences.setString(
+          BusinessEntityKind.memoryKnowledge.sourceKey,
+          jsonEncode([knowledge.toJson()]),
+        );
+        final g = generation();
+        final shown = await preview(g);
+        final sent = await prepare(g);
+        expect(shown.memoryText, contains('<active_context>'));
+        expect(shown.memoryText, contains('is in progress'));
+        expect(shown.memoryText, isNot(contains('<recent_activity>')));
+        expect(
+          sent.apiMessages.lastWhere((m) => m['role'] == 'user')['content'],
+          shown.apiMessages.lastWhere((m) => m['role'] == 'user')['content'],
+        );
+        final frozen = (await repository.getMessagePrompt('user'))!;
+        expect(frozen.payload, isNot(contains('<active_context>')));
+        expect(frozen.payload, isNot(contains('is in progress')));
+        expect(frozen.payload, contains(query));
+        final before = await readContextMemorySnapshotHash(
+          repository: repository,
+          settings: settings,
+          assistant: assistants.getById('assistant'),
+        );
+        final changed = UserKnowledgeSnapshot(
+          scopeKey: 'global',
+          revision: 2,
+          sourceRevision: 2,
+          generatedAt: now,
+          claims: const [
+            KnowledgeClaim(
+              id: 'project',
+              section: KnowledgeClaim.activeContextSection,
+              text: 'Synthetic Flutter migration now needs a checkpoint',
+              evidenceKind: MemoryEvidenceKind.explicit,
+              sourceRevisions: {'project-source': 1},
+            ),
+          ],
+        );
+        await harness.preferences.setString(
+          BusinessEntityKind.memoryKnowledge.sourceKey,
+          jsonEncode([changed.toJson()]),
+        );
+        expect(
+          await readContextMemorySnapshotHash(
+            repository: repository,
+            settings: settings,
+            assistant: assistants.getById('assistant'),
+          ),
+          isNot(before),
+        );
+        expect(
+          (await repository.getMessagePrompt('user'))!.payload,
+          frozen.payload,
+        );
+      });
+    },
+  );
+
   Future<void> append(ChatMessage message) async {
     await repository.putMessage(message);
     chat.storedMessages.add(message);
@@ -2333,10 +2490,11 @@ void main() {
         final usage = usageService(g)..setActiveConversation('one');
         try {
           await usage.refresh('one', force: true);
+          final originalMemory = usage.current!.buckets.memory;
           final updated = Completer<void>();
           usage.addListener(() {
             if (usage.current?.state == ContextUsageState.estimated &&
-                usage.current!.buckets.memory > 1400 &&
+                usage.current!.buckets.memory > originalMemory &&
                 !updated.isCompleted) {
               updated.complete();
             }

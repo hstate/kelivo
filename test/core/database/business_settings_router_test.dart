@@ -723,6 +723,98 @@ void main() {
             'updatedAt': 1786012880106000,
           },
         ]),
+        'memory_knowledge_v1': jsonEncode([
+          {
+            'id': 'global',
+            'scopeKey': 'global',
+            'schemaVersion': 1,
+            'revision': 1,
+            'sourceRevision': 1,
+            'generatedAt': 1786012880106000,
+            'claims': [],
+            'processedRevisions': {},
+          },
+        ]),
+        'memory_activity_v1': jsonEncode([
+          {
+            'id': 'synthetic-conversation',
+            'assistantId': 'assistant-1',
+            'scopeKey': 'global',
+            'topic': 'Synthetic task',
+            'updatedAt': 1786012880106000,
+            'sourceRevision': 1,
+            'decisions': [],
+            'openQuestions': [],
+            'latestUserMessageIds': [],
+          },
+        ]),
+        'memory_jobs_v1': jsonEncode([
+          {
+            'id': 'synthetic-job',
+            'jobType': 'consolidate',
+            'scopeKey': 'global',
+            'sourceRevision': 1,
+            'state': 'pending',
+            'retryCount': 0,
+            'createdAt': 1786012880106000,
+            'updatedAt': 1786012880106000,
+          },
+        ]),
+        'memory_forget_policy_v1': jsonEncode([
+          {
+            'id': 'synthetic-exclusion',
+            'scopeKey': 'global',
+            'messageIds': ['synthetic-message'],
+            'effectiveAt': 1786012880106000,
+          },
+        ]),
+        'memory_forget_intent_v1': jsonEncode([
+          {
+            'id': 'synthetic-forget-intent',
+            'scopeKey': 'global',
+            'assistantId': 'assistant-1',
+            'conversationId': 'synthetic-conversation',
+            'content': 'Synthetic forget request',
+            'targetMemoryIds': ['mem_a1b2c3d4'],
+            'evidence': [
+              {
+                'conversationId': 'synthetic-conversation',
+                'messageId': 'synthetic-message',
+                'scopeKey': 'global',
+                'sourceRevision': 1,
+                'sourceRole': 'user',
+                'observedAt': 1786012880106000,
+              },
+            ],
+            'createdAt': 1786012880106000,
+          },
+        ]),
+        'memory_pending_fact_v1': jsonEncode([
+          {
+            'id': 'pending:synthetic-conversation:3:1',
+            'scopeKey': 'global',
+            'assistantId': 'assistant-1',
+            'conversationId': 'synthetic-conversation',
+            'content': 'Synthetic undecided fact',
+            'type': 'identity',
+            'evidenceKind': 'explicit',
+            'evidence': [
+              {
+                'conversationId': 'synthetic-conversation',
+                'messageId': 'synthetic-message',
+                'scopeKey': 'global',
+                'sourceRevision': 1,
+                'sourceRole': 'user',
+                'observedAt': 1786012880106000,
+              },
+            ],
+            'sourceRevision': 3,
+            'attempts': 1,
+            'reason': 'judge_failed',
+            'createdAt': 1786012880106000,
+            'lastAttemptAt': 1786012880106000,
+          },
+        ]),
         'user_profile_fields_v1': jsonEncode([
           {
             'id': 'preferred_name',

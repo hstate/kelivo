@@ -8818,6 +8818,123 @@ class AppLocalizationsRu extends AppLocalizations {
   String get memoryEntriesPageTitle => 'Все воспоминания';
 
   @override
+  String get adaptiveKnowledgeTitle => 'Что я знаю о вас';
+
+  @override
+  String get adaptiveKnowledgeEmpty =>
+      'Пока нет надёжных сведений. Продолжайте общение; полная история не перестраивается автоматически.';
+
+  @override
+  String get adaptiveKnowledgeSources => 'Посмотреть факты-основания';
+
+  @override
+  String get adaptiveKnowledgeForget =>
+      'Удалить и исключить исторические источники';
+
+  @override
+  String get adaptiveKnowledgeForgetNotice =>
+      'Удаляет этот факт и факты с общими источниками, аннулирует зависимые выводы и исключает эти сообщения. Та же информация может оставаться в других доступных чатах. Отменить нельзя.';
+
+  @override
+  String get adaptiveKnowledgeError =>
+      'Не удалось загрузить память. Повторите попытку.';
+
+  @override
+  String get adaptiveActivityTitle => 'Недавние действия';
+
+  @override
+  String get adaptiveActivityNotice =>
+      'Показаны доступные действия за последние семь дней. Удаление действий не удаляет чаты и сохранённую память.';
+
+  @override
+  String get adaptiveActivityRecall => 'Использовать прошлые чаты';
+
+  @override
+  String get adaptiveActivityRemove => 'Убрать действия';
+
+  @override
+  String get adaptiveActivityRemoveNotice =>
+      'Убрать выбранные ссылки на действия? Их текст будет очищен, и эти беседы больше не появятся здесь. Исходные чаты и сохранённая память останутся.';
+
+  @override
+  String get adaptiveActivityEmpty => 'Нет доступных недавних действий.';
+
+  @override
+  String get adaptiveRefresh => 'Обновить';
+
+  @override
+  String get adaptiveKnowledgeNotice =>
+      'ИИ составил эти сведения по доступным чатам и памяти. Возможны неточности.';
+
+  @override
+  String get adaptiveTasksTitle => 'Задачи памяти';
+
+  @override
+  String get adaptiveOrganize => 'Упорядочить сейчас';
+
+  @override
+  String get adaptiveRebuild => 'Перестроить сведения';
+
+  @override
+  String get adaptiveRebuildNotice =>
+      'Перестроить сведения из действительной сохранённой памяти в текущей области записи выбранного ассистента. Большой объём требует нескольких платных вызовов модели. Прогресс сохраняется. Это не повторное извлечение всей истории чатов и не замена ручного профиля.';
+
+  @override
+  String get adaptiveTaskUnavailable =>
+      'Не завершено. Проверьте разрешения памяти, модель и доступность источников, затем повторите. При большом объёме изменений может потребоваться полная перестройка.';
+
+  @override
+  String get adaptiveTaskPending => 'Ожидает';
+
+  @override
+  String get adaptiveTaskRunning => 'Выполняется';
+
+  @override
+  String get adaptiveTaskRetryWait => 'Ожидает повтора';
+
+  @override
+  String get adaptiveTaskCompleted => 'Завершено';
+
+  @override
+  String get adaptiveTaskCancelled => 'Отменено';
+
+  @override
+  String get adaptiveTaskBlocked => 'Требует внимания';
+
+  @override
+  String get adaptiveTasksEmpty => 'Задач памяти пока нет.';
+
+  @override
+  String get adaptiveTaskExtract => 'Извлечение';
+
+  @override
+  String get adaptiveTaskMerge => 'Объединение';
+
+  @override
+  String get adaptiveTaskProgress => 'Готовых пакетов:';
+
+  @override
+  String get adaptiveClearTitle => 'Очистить память';
+
+  @override
+  String get adaptiveClearNotice =>
+      'Удалить все записи памяти (включая ручные), сведения ИИ, недавние действия и ожидающие задачи. Исходные чаты и исключения источников останутся. Ручной профиль сохраняется, если ниже не выбрано иное. Отменить нельзя.';
+
+  @override
+  String get adaptiveClearProfile => 'Также удалить ручные поля профиля';
+
+  @override
+  String get adaptiveForgetIntentTitle =>
+      'Запросы на забвение, ожидающие подтверждения';
+
+  @override
+  String get adaptiveForgetIntentNotice =>
+      'Вы просили забыть следующее. Пока вы не подтвердите, ничего не удаляется.';
+
+  @override
+  String get adaptiveForgetIntentDismiss => 'Отклонить';
+
+  @override
   String get userProfilePageTitle => 'Профиль пользователя';
 
   @override

@@ -1164,11 +1164,26 @@ class ToolHandlerService {
 
     final temporary =
         chatService?.isTemporaryConversation(conversationId) ?? false;
+    // A tool model call can outlive the settings it started under. Every
+    // long-term memory write re-checks the live assistant, the privacy
+    // revision and the conversation kind at its commit point.
+    final assistantProvider = contextProvider.read<AssistantProvider>();
+    final privacyRevision = memoryV2.repository.privacyRevision.value;
+    bool canCommitMemory() {
+      final live = assistantProvider.getById(assistant.id);
+      return live != null &&
+          live.enableMemory &&
+          live.memoryWriteScope == assistant.memoryWriteScope &&
+          memoryV2.repository.privacyRevision.value == privacyRevision &&
+          !(chatService?.isTemporaryConversation(conversationId) ?? false);
+    }
+
     return MemoryTools.handle(
       name: name,
       args: args,
       assistant: assistant,
       canUseUserProfile: canUseUserProfile,
+      canCommitMemory: canCommitMemory,
       repository: memoryV2.repository,
       chatRepository: memoryV2.chatRepository,
       chatService: chatService,

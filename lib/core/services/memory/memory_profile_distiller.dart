@@ -130,6 +130,7 @@ class MemoryProfileDistiller {
     required String? assistantId,
     required bool Function() canUseUserProfile,
     required Future<String> Function(String prompt) llmCall,
+    Future<bool> Function()? canWriteFields,
     String? overrideZh,
     String? overrideEn,
     MemoryTraceStep? traceStep,
@@ -183,6 +184,11 @@ class MemoryProfileDistiller {
 
     for (final field in parsed.fields) {
       try {
+        // Re-check access and the sources this distillation came from before
+        // every field write; a revoked or edited source must not be written.
+        if (canWriteFields != null && !await canWriteFields()) {
+          return MemoryTraceStepStatus.skipped;
+        }
         String? before;
         for (final existing in profile) {
           if (existing.key == field.key) {
@@ -194,7 +200,10 @@ class MemoryProfileDistiller {
           field.key,
           field.value,
           MemorySource.distilled,
-          canWrite: canUseUserProfile,
+          canWrite: () async =>
+              canUseUserProfile() &&
+              (canWriteFields == null || await canWriteFields()) &&
+              canUseUserProfile(),
         );
         traceStep?.addMutation(
           MemoryTraceMutation(

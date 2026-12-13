@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import '../../../core/database/chat_database_repository.dart';
 import '../../../core/models/assistant.dart';
+import '../../../core/models/adaptive_memory.dart';
 import '../../../core/models/chat_input_data.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/context_operation.dart';
@@ -35,6 +36,7 @@ import '../../../core/services/memory/memory_block_builder.dart';
 import '../../../core/services/memory/memory_profile_history.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../core/services/memory/memory_snapshot.dart';
+import '../../../core/services/memory/memory_context_composer.dart';
 import '../../../core/models/skills_binding.dart';
 import '../../../core/providers/workspace_provider.dart';
 import '../../../core/services/search/search_tool_service.dart';
@@ -1973,6 +1975,174 @@ class MessageBuilderService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Only provenance-tagged prefixes are ours. A user-pasted lookalike must
+  /// never be stripped. Run before image materialization changes text offsets.
+  void stripAdaptiveMemoryForRequest(
+    List<Map<String, dynamic>> messages,
+    SettingsProvider settings,
+  ) {
+    if (_legacyMemoryMode(settings)) return;
+    for (final message in messages) {
+      final content = message['content'];
+      if (content is! String) continue;
+      final tags = ContextSegmentTags.read(message);
+      var length = 0;
+      var count = 0;
+      for (final tag in tags) {
+        if (tag['source'] != ContextSource.memorySnapshot.wireName) break;
+        final size = tag['length'];
+        if (size is! int || size < 0 || length + size > content.length) break;
+        length += size;
+        count++;
+      }
+      if (count == 0) continue;
+      message['content'] = content.substring(length);
+      ContextSegmentTags.write(message, tags.sublist(count));
+    }
+  }
+
+  /// Final request-local composition, shared by send and preview. Frozen rows
+  /// hold only stable candidates; nothing selected here is persisted to them.
+  Future<MemoryContextResult?> composeAdaptiveMemoryForRequest({
+    required List<Map<String, dynamic>> apiMessages,
+    required SettingsProvider settings,
+    required Assistant? assistant,
+    required Conversation? conversation,
+    required int modelContextLimit,
+    required int availableInputBudget,
+    List<ChatMessage>? sourceMessages,
+  }) async {
+    final repo = _repo;
+    if (repo == null ||
+        assistant == null ||
+        conversation == null ||
+        !assistant.enableMemory ||
+        _legacyMemoryMode(settings))
+      return null;
+    final current = apiMessages.reversed
+        .where((m) => m['role'] == 'user')
+        .firstOrNull;
+    if (current == null) return null;
+    final revisionId = (current[internalRevisionIdKey] ?? '').toString();
+    final original = sourceMessages
+        ?.where((message) => message.id == revisionId)
+        .firstOrNull;
+    final stored = original == null
+        ? await repo.getMessageTexts([revisionId])
+        : const <ChatMessageText>[];
+    final userMessage = original?.content ?? stored.firstOrNull?.text ?? '';
+    final now = DateTime.now().toUtc();
+    final data = await repo.readMemorySnapshotData(
+      assistantId: assistant.id,
+      includeUserProfile: assistant.canUseUserProfile,
+    );
+    final profile =
+        assistant.canUseUserProfile &&
+            data.profile.any((field) => field.value.trim().isNotEmpty)
+        ? MemoryBlockBuilder.buildProfileBlock(
+            fields: data.profile,
+            lang: settings.resolvedMemoryPromptLang,
+          )
+        : '';
+    final knowledge = await repo.readValidKnowledge(assistant.id, now);
+    // Recall gates cross-conversation activities, not facts or user knowledge.
+    final activities = assistant.allowPastConversationRecall
+        ? await repo.readAccessibleActivities(
+            assistantId: assistant.id,
+            conversationId: conversation.id,
+            allowSummaries: assistant.generateConversationSummary,
+            now: now,
+          )
+        : const <RecentActivity>[];
+    final clues = <String, List<String>>{};
+    for (final activity in activities) {
+      final evidence = await repo.readMemoryEvidence(
+        conversationId: activity.conversationId,
+        assistantId: activity.assistantId,
+        scopeKey: activity.scopeKey,
+        messageIds: activity.latestUserMessageIds.take(2).toList(),
+        observedAt: now,
+      );
+      if (evidence.isEmpty) continue;
+      final texts = await repo.getMessageTexts(
+        evidence.map((source) => source.messageId).toList(),
+      );
+      clues[activity.conversationId] = texts
+          .where((message) => message.role == 'user')
+          .map((message) => message.text)
+          .toList();
+    }
+    final lang = settings.resolvedMemoryPromptLang;
+    final overhead =
+        MemoryContextComposer.tokenEstimate(
+          MemoryBlockBuilder.buildAdaptiveSnapshotPrefix(
+            '',
+            profileBlock: '',
+            lang: lang,
+          ),
+        ) +
+        8;
+    final composed = MemoryContextComposer.compose(
+      profileBlock: profile,
+      knowledge: knowledge,
+      memories: data.memories,
+      activities: activities,
+      userClues: clues,
+      userMessage: userMessage,
+      conversationId: conversation.id,
+      now: now,
+      modelContextLimit: modelContextLimit,
+      availableInputBudget:
+          (MemoryContextComposer.budgetFor(
+                    modelContextLimit,
+                    availableInputBudget,
+                  ) -
+                  overhead)
+              .clamp(0, 3000),
+      maxItems: settings.memoryInjectionMaxItems,
+      fullInjectionTypes: assistant.memoryFullInjectionTypes,
+    );
+    final stable = composed.stableBlock.isEmpty
+        ? ''
+        : MemoryBlockBuilder.buildAdaptiveSnapshotPrefix(
+            composed.stableBlock,
+            profileBlock: profile,
+            lang: lang,
+          );
+    final prefix = [
+      stable,
+      composed.dynamicBlock,
+    ].where((block) => block.isNotEmpty).join('\n');
+    if (prefix.isEmpty) return composed;
+    final injected = '$prefix\n\n';
+    final content = current['content'];
+    if (content is String) {
+      current['content'] = '$injected$content';
+    } else if (content is List) {
+      current['content'] = [
+        {'type': 'text', 'text': injected},
+        ...content,
+      ];
+    } else {
+      return composed;
+    }
+    ContextSegmentTags.prepend(
+      current,
+      source: ContextSource.memorySnapshot,
+      length: injected.length,
+      meta: {
+        'kind': 'adaptive_request',
+        'stableHash': composed.stableHash,
+        if (composed.dynamicHash != null) 'dynamicHash': composed.dynamicHash,
+        'memoryIds': composed.includedMemoryIds,
+        'conversationIds': composed.includedConversationIds,
+        'estimatedTokens': composed.estimatedTokens,
+        'omittedReasons': composed.omittedReasons,
+      },
+    );
+    return composed;
   }
 
   /// Exact, read-only memory input for preparation and its revision check.

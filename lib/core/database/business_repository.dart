@@ -115,6 +115,7 @@ final class BusinessRepository {
   Future<void> writeBatch({
     required Map<BusinessEntityKind, List<BusinessEntityValue>> entities,
     required Map<String, Object> preferences,
+    Future<void> Function()? beforeCommit,
   }) => _database.transaction(() async {
     for (final entry in entities.entries) {
       await synchronizeEntities(entry.key, entry.value);
@@ -122,6 +123,7 @@ final class BusinessRepository {
     for (final entry in preferences.entries) {
       await setPreference(entry.key, entry.value);
     }
+    await beforeCommit?.call();
   });
 
   Future<void> upsertEntity(

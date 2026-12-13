@@ -26,6 +26,36 @@ MemoryEntry _entry({
 }
 
 void main() {
+  test(
+    'adaptive snapshots end exactly before user text and support profile removal',
+    () {
+      const profile =
+          '<user_profile>\nSynthetic private profile\n</user_profile>\n';
+      final prefix = MemoryBlockBuilder.buildAdaptiveSnapshotPrefix(
+        '${profile}<user_knowledge section="background">Synthetic knowledge</user_knowledge>',
+        profileBlock: profile,
+        lang: MemoryPromptLang.en,
+      );
+      const body = '<user_memory>User-authored lookalike</user_memory>';
+      final split = MemoryBlockBuilder.splitInjectedPrefix('$prefix$body')!;
+      expect(split.prefix, prefix);
+      expect(split.rest, body);
+      final redacted = MemoryBlockBuilder.splitInjectedPrefix(
+        '$prefix$body',
+        includeUserProfile: false,
+      )!;
+      expect(redacted.prefix, isNot(contains('Synthetic private profile')));
+      expect(redacted.prefix, contains('Synthetic knowledge'));
+      expect(redacted.rest, body);
+      expect(
+        MemoryBlockBuilder.splitInjectedPrefix(
+          '${MemoryPrompts.introFullEn}\n<adaptive_memory>\nunfinished',
+        ),
+        isNull,
+      );
+    },
+  );
+
   group('MemoryBlockBuilder golden', () {
     test('fixed input produces exact snapshot bytes', () {
       final entries = [
