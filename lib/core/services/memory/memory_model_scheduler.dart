@@ -25,7 +25,10 @@ class MemoryModelScheduler {
   /// wake waiting calls. There is no timer or background service here.
   void notifyStateChanged() {
     _wakeRequested = true;
-    if (!_pumping) scheduleMicrotask(_pump);
+    // Only a waiting call needs the pump. Waking with an empty queue used to
+    // leave _wakeRequested set, so the finally block below re-armed itself
+    // forever, starving the event loop and freezing the app right after launch.
+    if (!_pumping && _waiting.isNotEmpty) scheduleMicrotask(_pump);
   }
 
   Future<void> _pump() async {
@@ -66,7 +69,9 @@ class MemoryModelScheduler {
       }
     } finally {
       _pumping = false;
-      if (_wakeRequested) notifyStateChanged();
+      final again = _wakeRequested && _waiting.isNotEmpty;
+      _wakeRequested = false;
+      if (again) notifyStateChanged();
     }
   }
 }

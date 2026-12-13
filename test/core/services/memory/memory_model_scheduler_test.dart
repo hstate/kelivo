@@ -5,6 +5,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
+    'notifying with no waiting calls does not starve the event loop',
+    () async {
+      final scheduler = MemoryModelScheduler();
+      scheduler.notifyStateChanged();
+      // A microtask spin would starve this timer and hang the test forever.
+      await Future<void>.delayed(Duration.zero);
+      final result = await scheduler.run<int>(
+        manual: false,
+        isValid: () => true,
+        canStart: () async => true,
+        action: () async => 1,
+      );
+      expect(result, 1);
+    },
+  );
+
+  test(
     'Writer, conflict, consolidation and rebuild share one permit',
     () async {
       final scheduler = MemoryModelScheduler();
