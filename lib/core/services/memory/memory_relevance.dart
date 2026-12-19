@@ -305,12 +305,13 @@ List<String> _splitCamel(String token) {
 /// Meaningful query/unit tokens with word boundaries. English identifiers and
 /// versions survive; CJK runs contribute 2- and 3-grams minus stop phrases.
 Set<String> memoryTokens(String raw) {
-  final text = memoryIntentText(raw).toLowerCase();
+  final text = memoryIntentText(raw);
   final tokens = <String>{};
   for (final match in _latin.allMatches(text)) {
-    final whole = match.group(0)!;
+    final original = match.group(0)!;
+    final whole = original.toLowerCase();
     if (whole.length >= 2 && !_enStop.contains(whole)) tokens.add(whole);
-    for (final part in _splitCamel(whole)) {
+    for (final part in _splitCamel(original)) {
       final lower = part.toLowerCase();
       if (lower.length >= 2 && !_enStop.contains(lower)) tokens.add(lower);
     }
@@ -338,12 +339,11 @@ Set<String> memoryTokens(String raw) {
 Set<String> memoryEntityTokens(String raw) {
   final text = memoryIntentText(raw);
   final entities = <String>{};
-  final lower = text.toLowerCase();
-  for (final match in _latin.allMatches(lower)) {
-    final whole = match.group(0)!;
+  for (final match in _latin.allMatches(text)) {
+    final whole = match.group(0)!.toLowerCase();
     if (whole.length >= 2 && !_enStop.contains(whole)) entities.add(whole);
   }
-  for (final match in _version.allMatches(lower)) {
+  for (final match in _version.allMatches(text)) {
     entities.add(match.group(0)!);
   }
   for (final match in _han.allMatches(text)) {

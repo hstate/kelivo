@@ -788,6 +788,37 @@ void verifyR5PureRules() {
     'short English function words never admit a topic',
   );
   verify(
+    memoryTokens('SmartAdd').containsAll(['smartadd', 'smart', 'add']) &&
+        memoryCandidateScore('Smart Add', 'SmartAdd') > 0,
+    'CamelCase identifier keeps the full name and buildable word parts',
+  );
+  verify(
+    memoryTokens(
+          'MemoryWriterWorker',
+        ).containsAll(['memorywriterworker', 'memory', 'writer', 'worker']) &&
+        memoryCandidateScore('MemoryWriterWorker', 'Writer Worker') > 0,
+    'compound identifiers split without losing the complete token',
+  );
+  verify(
+    memoryEntityTokens('SmartAdd').contains('smartadd') &&
+        !memoryEntityTokens('SmartAdd').contains('smart') &&
+        !memoryEntityTokens('SmartAdd').contains('add'),
+    'ordinary word segments are not promoted into strong entities',
+  );
+  verify(
+    memoryCandidateScore('ListView', 'ListView discussion') > 0 &&
+        memoryCandidateScore('what is ListView', 'ListView discussion') > 0,
+    'ListView still matches through its complete identifier, never through is',
+  );
+  verify(
+    memoryCandidateScore(
+          'https://Kelivo.example/path and 海洋里怎么游泳',
+          'Kelivo 整理器使用本地存储',
+        ) ==
+        0,
+    'URL identifier does not manufacture a topic hit',
+  );
+  verify(
     memoryCandidateScore(
           '```dart\nfinal kelivo = 1;\n```\n海洋里怎么游泳',
           'Kelivo 整理器使用本地存储',
