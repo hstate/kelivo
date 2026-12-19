@@ -2,9 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' show log;
 
-/// Resolves the messages for the active isolated turn immediately before dispatch.
-typedef PreparedIsolatedTurn = Future<List<Map<String, dynamic>>> Function();
-
 import 'package:flutter/widgets.dart';
 
 import '../../database/chat_database_repository.dart';
@@ -21,6 +18,9 @@ import 'memory_engine_policy.dart';
 import 'memory_repository.dart';
 import 'memory_writer_worker.dart';
 import 'repository_memory_manual_port.dart';
+
+/// Resolves the messages for the active isolated turn immediately before dispatch.
+typedef PreparedIsolatedTurn = Future<List<Map<String, dynamic>>> Function();
 
 typedef IsolatedWriterGenerate =
     Future<String> Function(
