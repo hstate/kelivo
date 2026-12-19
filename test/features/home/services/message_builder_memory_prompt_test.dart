@@ -2367,7 +2367,7 @@ void main() {
         conversationId: chat.id,
         content: 'first question',
       );
-      final service = buildService([first]);
+      final service = buildService(messages: [first]);
       final api = service.buildApiMessages(
         messages: [first],
         versionSelections: const {},
@@ -2412,11 +2412,12 @@ void main() {
         content: 'second question',
         messageOrder: 1,
       );
-      final isolatedNext = buildService([first, second]).buildApiMessages(
-        messages: [first, second],
-        versionSelections: const {},
-        currentConversation: chat,
-      );
+      final isolatedNext = buildService(messages: [first, second])
+          .buildApiMessages(
+            messages: [first, second],
+            versionSelections: const {},
+            currentConversation: chat,
+          );
       await service.processUserMessagesForApi(
         isolatedNext,
         settings,

@@ -2027,6 +2027,8 @@ Future<void> memoryEngineR5Scenarios(
       limit: 64,
     );
     watch.stop();
+    // Keep benchmark timings visible to the standalone scenario runner.
+    // ignore: avoid_print
     print(
       'PERF facts=$count rows=${read.rowsRead} pages=${read.pages} '
       'usable=${read.usable.length} truncated=${read.truncated} '

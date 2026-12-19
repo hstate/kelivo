@@ -3201,6 +3201,7 @@ class ChatActions {
     if (_generationBlocked || isStopping(ctx.assistantMessage.conversationId)) {
       return;
     }
+    final memoryPipeline = readMemoryPipelineSafely(contextProvider);
     final profileOwner = ctx.assistant;
     final profileAssistants =
         profileOwner?.canUseUserProfile == true &&
@@ -3433,7 +3434,6 @@ class ChatActions {
         state.stopWatchingProfileAccess = () =>
             profileAssistants.removeListener(onAssistantChanged);
       }
-      final memoryPipeline = readMemoryPipelineSafely(contextProvider);
       final isolatedWriter = memoryPipeline?.usesIsolatedWriter ?? false;
       PreparedIsolatedTurn? isolatedResolver;
       if (isolatedWriter &&

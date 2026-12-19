@@ -147,14 +147,13 @@ String _queryDigest(String value) {
 
 final class MemoryEngine {
   MemoryEngine({
-    required MemoryWriterSqliteStore store,
+    required this._store,
     required this.manual,
     required this.permissionsFor,
     this.searchHistory,
     DateTime Function()? now,
     this.policy = const MemoryEnginePolicy(),
-  }) : _store = store,
-       _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now;
 
   final MemoryWriterSqliteStore _store;
   final MemoryManualPort manual;

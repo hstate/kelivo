@@ -150,14 +150,14 @@ WHERE a.conversation_id=? AND a.id=? AND a.role='assistant' AND a.is_streaming=0
           old['generation'] == generation &&
           (old['clearGen'] ?? 0) == clearGen &&
           old['state'] != 'revoked';
-      if (keepOld && old!['endId'] == assistantMessage) return;
+      if (keepOld && old['endId'] == assistantMessage) return;
       final end = turn.read<int>('finish_pos');
       final currentStart = turn.read<int>('user_pos') - 1;
       var start = currentStart;
       String? anchor = await _at(stream, start);
       if (keepOld) {
-        final oldStart = old!['start'] as int;
-        final oldAnchor = old!['anchor'] as String?;
+        final oldStart = old['start'] as int;
+        final oldAnchor = old['anchor'] as String?;
         if (oldStart < 0) {
           start = -1;
           anchor = null;
@@ -183,16 +183,16 @@ WHERE a.conversation_id=? AND a.id=? AND a.role='assistant' AND a.is_streaming=0
       if (state == 'done' || state == 'cancelled') state = 'pending';
       String? run = keepOld ? old['run'] as String? : null;
       if (state == 'running' &&
-          (!keepOld || old!['start'] != start || old!['anchor'] != anchor)) {
+          (!keepOld || old['start'] != start || old['anchor'] != anchor)) {
         state = 'pending';
         run = null;
       }
       if (!stillAllowed()) return;
-      final failures = keepOld && old!['failures'] is int
-          ? old!['failures'] as int
+      final failures = keepOld && old['failures'] is int
+          ? old['failures'] as int
           : 0;
       await _put(key, {
-        if (keepOld) ...old!,
+        if (keepOld) ...old,
         'v': 1,
         'stream': stream,
         'assistant': assistant,
@@ -205,7 +205,7 @@ WHERE a.conversation_id=? AND a.id=? AND a.role='assistant' AND a.is_streaming=0
         'state': state,
         'run': run,
         'failures': failures,
-        'due': keepOld ? (old!['due'] ?? 0) : 0,
+        'due': keepOld ? (old['due'] ?? 0) : 0,
         if (!keepOld) 'reason': null,
       });
     });
@@ -582,8 +582,9 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
             value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
         for (final item in response?.items ?? const <MemoryWriterCandidate>[]) {
           if (!isR2WriterSafeText(item.text) ||
-              !item.sources.every(sources.containsKey))
+              !item.sources.every(sources.containsKey)) {
             return false;
+          }
           final refs = [
             for (final alias in item.sources)
               [
@@ -873,8 +874,9 @@ WHERE m.conversation_id=? AND m.message_order<? ORDER BY m.message_order DESC LI
       for (final row in rows) {
         if (row.readNullable<bool>('selected') != true) continue;
         if (row.read<String>('role') != 'user' ||
-            row.read<bool>('is_streaming'))
+            row.read<bool>('is_streaming')) {
           continue;
+        }
         final source = await _source(row.read<String>('id'), stream);
         if (source?.text != null && !source!.oversized) {
           return source.text;
@@ -906,8 +908,9 @@ WHERE m.conversation_id=? AND m.message_order<? ORDER BY m.message_order DESC LI
         jsonDecode(rows.single.read<String>('value')) as Map<String, dynamic>;
     final until = item['until'] as String?;
     if (item['assistant'] != assistant ||
-        (until != null && !DateTime.parse(until).isAfter(now)))
+        (until != null && !DateTime.parse(until).isAfter(now))) {
       return null;
+    }
     final text = item['text'] as String;
     if (!isR2WriterSafeText(text)) return null;
     final normalized = text
@@ -1905,25 +1908,6 @@ WHERE ($where) AND m.id=${MessageTimelineIndex.selectedRevision('g')}''',
     [_claimDirtyKey(assistant)],
   );
 
-  Future<List<Map<String, dynamic>>> _claimRows(String assistant) async {
-    final rows = await _db
-        .customSelect(
-          'SELECT value FROM chat_storage_meta_rows WHERE key GLOB ? ORDER BY key',
-          variables: [Variable<String>('$_claims${_key(assistant)}.*')],
-        )
-        .get();
-    final result = <Map<String, dynamic>>[];
-    for (final row in rows) {
-      try {
-        final value = jsonDecode(row.read<String>('value'));
-        if (value is Map) result.add(value.cast<String, dynamic>());
-      } catch (_) {
-        // Unreadable records are counted as unknown, never interpreted.
-      }
-    }
-    return result;
-  }
-
   Future<List<MapEntry<String, Map<String, dynamic>>>> _claimEntries(
     String assistant,
   ) async {
@@ -2398,7 +2382,6 @@ WHERE ($where) AND m.id=${MessageTimelineIndex.selectedRevision('g')}''',
           final corrected = await _correctedClaimStatements(assistantId);
           final nowMs = now.toUtc().millisecondsSinceEpoch;
           final archived = <String>{};
-          var applied = 0;
           Future<void> archive(
             MemoryEngineClaim claim,
             String reason, {
@@ -2475,7 +2458,6 @@ WHERE ($where) AND m.id=${MessageTimelineIndex.selectedRevision('g')}''',
               'createdAt': previous?['createdAt'] ?? nowMs,
               'updatedAt': nowMs,
             });
-            applied++;
           }
           await _clearClaimsDirty(assistantId);
           _bumpEpoch();

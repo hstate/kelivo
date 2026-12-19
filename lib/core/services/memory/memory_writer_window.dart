@@ -95,8 +95,9 @@ MemoryWriterWindow selectMemoryWriterWindow({
         return unchanged(MemoryWriterWindowStatus.unavailable);
       }
       if (row.tooLarge) {
-        if (end == watermark)
+        if (end == watermark) {
           return unchanged(MemoryWriterWindowStatus.oversized);
+        }
         break;
       }
       final text = row.text;

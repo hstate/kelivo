@@ -324,7 +324,7 @@ Future<void> writerStoreScenarios(Future<AppDatabase> Function() open) async {
     started = Completer<void>();
     duringModel = () => parked.future;
     final pending = worker.step();
-    await started!.future;
+    await started.future;
     worker.cancelInFlight();
     parked.complete(response);
     verify(

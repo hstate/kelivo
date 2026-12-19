@@ -576,7 +576,6 @@ MemorySelection memorySelectDefaults({
   final items = <String>[];
   final factIds = <String>[];
   final claimIds = <String>[];
-  final used = <String>{};
   void add(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;

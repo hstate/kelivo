@@ -1064,7 +1064,7 @@ Future<void> memoryEngineR3Scenarios(
     final cleared = await engine().clearAutomatic('A');
     verify(
       cleared.status == MemoryEngineControlStatus.applied &&
-          cleared.affected! >= 1,
+          cleared.affected >= 1,
       'automatic clear applied',
     );
     final afterClear = await engine().recall(

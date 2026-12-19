@@ -1637,6 +1637,8 @@ class ChatService extends ChangeNotifier {
     String? assistantId,
   }) async {
     if (!_initialized) return const <ConversationSearchMatch>[];
+    bool isExcluded(String id) =>
+        _unpublishedForks.contains(id) || isTemporaryConversation(id);
     final matches = await _repo.searchConversationMatches(
       tokens: tokens,
       limit: limit,
@@ -1644,11 +1646,13 @@ class ChatService extends ChangeNotifier {
       conversationId: conversationId,
       excludeConversationId: excludeConversationId,
       assistantId: assistantId,
-      excludedConversationIds: Set<String>.of(_unpublishedForks),
+      excludedConversationIds: {
+        ..._unpublishedForks,
+        ..._temporaryConversationIds,
+        ..._discardedTemporaryConversationIds,
+      },
     );
-    return matches
-        .where((match) => !_unpublishedForks.contains(match.conversationId))
-        .toList();
+    return matches.where((match) => !isExcluded(match.conversationId)).toList();
   }
 
   /// Visible messages containing every one of [tokens], newest first.

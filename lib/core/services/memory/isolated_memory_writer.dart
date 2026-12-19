@@ -12,8 +12,11 @@ import '../../providers/assistant_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../api/chat_api_service.dart';
 import '../chat/chat_service.dart';
+import '../subagent/delegation.dart';
 import 'isolated_writer_request.dart';
+import 'manual_memory_recall.dart';
 import 'memory_engine.dart';
+import 'memory_engine_models.dart';
 import 'memory_engine_policy.dart';
 import 'memory_repository.dart';
 import 'memory_writer_worker.dart';
@@ -279,7 +282,6 @@ final class IsolatedMemoryWriter {
       conversationId: scoped ? filter : null,
       excludeConversationId: parentId ?? excludeCurrent,
       assistantId: assistantId,
-      excludedConversationIds: chat.temporaryConversationIds,
     );
     final results = <Map<String, dynamic>>[];
     for (final match in matches) {
