@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../../../utils/utf16_safe_cut.dart';
 import '../../database/chat_database_repository.dart';
 import '../../models/assistant.dart';
+import '../../models/auto_retry_options.dart';
 import '../../models/reasoning_request.dart';
 import '../../models/chat_message.dart';
 import '../../models/memory_entry.dart';
@@ -16,7 +17,11 @@ import '../../providers/memory_provider_v2.dart';
 import '../../providers/settings_provider.dart';
 import '../api/chat_api_service.dart';
 import '../chat/chat_service.dart';
+import 'isolated_memory_writer.dart';
+export 'isolated_memory_writer.dart' show PreparedIsolatedTurn;
+import 'memory_engine.dart';
 import 'memory_block_builder.dart';
+import 'memory_writer_worker.dart';
 import 'memory_extractor.dart';
 import 'memory_gatekeeper.dart';
 import 'memory_profile_distiller.dart';
@@ -115,6 +120,7 @@ class MemoryPipelineService {
     required this._assistants,
     required this._memoryV2,
     MemoryTraceRecorder? traceRecorder,
+    bool useIsolatedWriter = false,
     Future<String> Function({
       required ProviderConfig config,
       required String modelId,
@@ -124,8 +130,17 @@ class MemoryPipelineService {
       ReasoningRequest reasoning,
     })?
     generateText,
+    Future<String> Function({
+      required ProviderConfig config,
+      required String modelId,
+      required String prompt,
+      String? conversationId,
+      String? requestId,
+    })?
+    generateWriterText,
   }) : traceRecorder = traceRecorder ?? MemoryTraceRecorder.instance,
        _generateText = generateText ?? _defaultGenerateText,
+       _writerGenerateText = generateWriterText ?? _defaultWriterGenerateText,
        smartAdd = MemorySmartAdd(
          repository: repository,
          chatRepository: chatRepository,
@@ -133,7 +148,69 @@ class MemoryPipelineService {
        distiller = MemoryProfileDistiller(
          repository: repository,
          chatRepository: chatRepository,
-       );
+       ) {
+    if (useIsolatedWriter) {
+      _writer = IsolatedMemoryWriter(
+        chat: chatService,
+        repository: chatRepository,
+        memories: repository,
+        settings: _settings(),
+        assistants: _assistants(),
+        generate: (task, config, model, prompt) => _writerGenerateText(
+          config: config,
+          modelId: model,
+          prompt: prompt,
+          conversationId: task.stream,
+          requestId: task.run,
+        ),
+        generatePrompt:
+            ({
+              required config,
+              required modelId,
+              required prompt,
+              conversationId,
+              requestId,
+            }) => _writerGenerateText(
+              config: config,
+              modelId: modelId,
+              prompt: prompt,
+              conversationId: conversationId,
+              requestId: requestId,
+            ),
+      );
+    }
+  }
+
+  IsolatedMemoryWriter? _writer;
+  bool get usesIsolatedWriter => _writer != null;
+  MemoryEngine? get memoryEngine => _writer?.engine;
+
+  void observeWriterCompletion(ChatMessage message, String assistantId) =>
+      _writer?.observeCompleted(message, assistantId);
+
+  void wakeWriter() => _writer?.wake();
+
+  Future<PreparedIsolatedTurn> prepareIsolatedWriterTurn({
+    required String stream,
+    required String assistant,
+    required String activeReply,
+    int? contextWindow,
+    int? maxTokens,
+    int? maxOutput,
+    int? memoryBudgetTokens,
+    int Function(List<Map<String, dynamic>> messages)? estimateInputTokens,
+  }) => _writer!.prepareTurn(
+    stream: stream,
+    assistant: assistant,
+    activeReply: activeReply,
+    contextWindow: contextWindow,
+    maxTokens: maxTokens,
+    maxOutput: maxOutput,
+    memoryBudgetTokens: memoryBudgetTokens,
+    estimateInputTokens: estimateInputTokens,
+  );
+
+  void dispose() => _writer?.dispose();
 
   static Future<String> _defaultGenerateText({
     required ProviderConfig config,
@@ -157,6 +234,37 @@ class MemoryPipelineService {
     );
   }
 
+  static Future<String> _defaultWriterGenerateText({
+    required ProviderConfig config,
+    required String modelId,
+    required String prompt,
+    String? conversationId,
+    String? requestId,
+  }) async {
+    final result = await ChatApiService.generateMessage(
+      attribution: UsageAttribution(
+        UsagePurpose.memory,
+        conversationId: conversationId,
+      ),
+      conversationId: conversationId,
+      requestId: requestId,
+      config: config,
+      modelId: modelId,
+      messages: [
+        {'role': 'user', 'content': prompt},
+      ],
+      reasoning: ReasoningRequest.off,
+      textOnly: true,
+      builtInToolMode: BuiltInToolMode.none,
+      retryOverride: const AutoRetryOptions.defaults().copyWith(
+        enabled: false,
+        maxRetries: 0,
+      ),
+      requestTimeout: const Duration(seconds: 120),
+    );
+    return result.text;
+  }
+
   final ChatService chatService;
   final MemoryRepository repository;
   final ChatDatabaseRepository chatRepository;
@@ -178,6 +286,14 @@ class MemoryPipelineService {
     ReasoningRequest reasoning,
   })
   _generateText;
+  final Future<String> Function({
+    required ProviderConfig config,
+    required String modelId,
+    required String prompt,
+    String? conversationId,
+    String? requestId,
+  })
+  _writerGenerateText;
 
   static const int queueLimit = 8;
   static const int firstWindowCap = 20;
@@ -218,6 +334,7 @@ class MemoryPipelineService {
     required String assistantId,
     void Function(String error)? onError,
   }) {
+    if (usesIsolatedWriter) return;
     try {
       _enqueue(
         _PipelineJob(
@@ -238,6 +355,15 @@ class MemoryPipelineService {
     required String conversationId,
     required String assistantId,
   }) {
+    if (usesIsolatedWriter) {
+      return Future.value(
+        const MemoryOrganizeResult(
+          advanced: false,
+          gate: null,
+          error: 'isolated_writer_only',
+        ),
+      );
+    }
     final completer = Completer<MemoryOrganizeResult>();
     _enqueue(
       _PipelineJob(
@@ -469,14 +595,22 @@ class MemoryPipelineService {
         assistant.canUseUserProfile &&
         (assistants.getById(assistant.id)?.canUseUserProfile ?? false);
     Future<String> callModel(String prompt, {String? requestId}) =>
-        _generateText(
-          conversationId: job.conversationId,
-          requestId: requestId,
-          config: cfg,
-          modelId: mdlId,
-          prompt: prompt,
-          reasoning: reasoning,
-        );
+        MemoryModelPermit.shared.run(() {
+          if (!(assistants.getById(job.assistantId)?.enableMemory ?? false)) {
+            throw StateError('memory_disabled');
+          }
+          if (requestId != null && !canUseUserProfile()) {
+            throw const UserProfileAccessRevoked();
+          }
+          return _generateText(
+            conversationId: job.conversationId,
+            requestId: requestId,
+            config: cfg,
+            modelId: mdlId,
+            prompt: prompt,
+            reasoning: reasoning,
+          );
+        });
     Future<String> callProfileModel(String prompt) async {
       final requestId = const Uuid().v4();
       void cancelIfRevoked() {

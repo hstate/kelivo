@@ -116,7 +116,7 @@ void main() {
   }
 
   test(
-    'raw SQLite sanitization removes grants and detaches linked chats only',
+    'raw SQLite sanitization removes device state but keeps durable memory rules',
     () async {
       for (final id in ['managed', 'linked']) {
         await database.customStatement(
@@ -138,20 +138,34 @@ void main() {
       final receipts = [
         ChatStorageMetaKeys.pendingImageRemoval,
         ChatStorageMetaKeys.pendingImageCopies,
+        'memory.writer.v1.task.c3R1',
+        'memory.engine.v1.claimdraft.c3R1.abc',
+        'memory.engine.v1.claimrebuild.c3R1',
+        'memory.engine.v1.generation.c3R1',
       ];
-      for (final key in receipts) {
+      final durableMemoryKeys = [
+        'memory.writer.v1.fact.c3R1.abc',
+        'memory.engine.v1.exclude.c3R1.dXNlcg',
+        'memory.engine.v1.corrected.c3R1.abc',
+        'memory.engine.v1.claim.c3R1.abc',
+        'memory.engine.v1.claimcorrected.c3R1.abc',
+        'memory.engine.v1.claimdirty.c3R1',
+        'memory.engine.v1.boundary.c3R1',
+        'memory.engine.v1.activity.c3R1',
+      ];
+      for (final key in [...receipts, ...durableMemoryKeys]) {
         await database.customStatement(
           'INSERT INTO chat_storage_meta_rows(key,value) VALUES (?,?)',
-          [key, 'device-local'],
+          [key, 'synthetic'],
         );
       }
       await BackupPortability.sanitizeDatabase(database);
-      expect(
-        (await database.select(database.chatStorageMetaRows).get()).map(
-          (row) => row.key,
-        ),
-        isNot(anyElement(isIn(receipts))),
-      );
+      final remainingMetaKeys =
+          (await database.select(database.chatStorageMetaRows).get())
+              .map((row) => row.key)
+              .toSet();
+      expect(remainingMetaKeys, isNot(anyElement(isIn(receipts))));
+      expect(remainingMetaKeys, containsAll(durableMemoryKeys));
 
       expect(await store.get('workspace', 'linked'), isNull);
       expect(await store.get('externalMounts', 'global'), isNull);

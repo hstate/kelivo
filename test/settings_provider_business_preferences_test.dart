@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:Kelivo/core/database/app_database.dart';
 import 'package:Kelivo/core/database/business_preferences.dart';
 import 'package:Kelivo/core/database/business_repository.dart';
+import 'package:Kelivo/core/database/business_restore_service.dart';
 import 'package:Kelivo/core/database/business_settings_router.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/asr/asr_service_options.dart';
@@ -61,18 +62,81 @@ void main() {
   );
 
   test(
-    'fresh business storage preserves the built-in search service',
+    'fresh search settings offer keyless services with Bing selected',
     () async {
       final settings = SettingsProvider(BusinessPreferences(repository));
-
+      addTearDown(settings.dispose);
       await settings.loaded;
 
-      expect(settings.searchServices, <SearchServiceOptions>[
-        SearchServiceOptions.defaultOption,
+      final services = settings.searchServices;
+      expect(services, [
+        isA<BingLocalOptions>(),
+        isA<ExaMcpOptions>(),
+        isA<DuckDuckGoOptions>(),
+        isA<FirecrawlOptions>(),
+        isA<AnySearchOptions>(),
+        isA<KeenableOptions>(),
       ]);
+      expect(services.first.id, 'default');
+      expect(services.map((s) => s.id).toSet(), hasLength(services.length));
+      expect(services.map((s) => s.primaryApiKey), everyElement(isEmpty));
       expect(settings.searchServiceSelected, 0);
+      expect(settings.searchEnabled, isFalse);
     },
   );
+
+  for (final pinReader in [false, true]) {
+    test(
+      'a preset ${pinReader ? 'page reader' : 'search selection'} survives a backup merge',
+      () async {
+        final settings = SettingsProvider(BusinessPreferences(repository));
+        addTearDown(settings.dispose);
+        await settings.loaded;
+        final exa = settings.searchServices.whereType<ExaMcpOptions>().single;
+        if (pinReader) {
+          await settings.setWebFetchMode(exa.id);
+        } else {
+          await settings.setSearchServiceSelected(
+            settings.searchServices.indexOf(exa),
+          );
+        }
+
+        await BusinessRestoreService(repository).merge({
+          'search_services_v1': jsonEncode([
+            SearchServiceOptions.defaultOption.toJson(),
+            TavilyOptions(id: 'imported', apiKey: 'key').toJson(),
+          ]),
+          'search_selected_v1': 0,
+        });
+        final reloaded = SettingsProvider(BusinessPreferences(repository));
+        addTearDown(reloaded.dispose);
+        await reloaded.loaded;
+        final ids = reloaded.searchServices.map((s) => s.id);
+        expect(ids, contains('imported'));
+        if (pinReader) {
+          expect(ids, contains(reloaded.webFetchMode));
+          expect(reloaded.webFetchMode, exa.id);
+        } else {
+          expect(
+            reloaded.searchServices[reloaded.searchServiceSelected].id,
+            exa.id,
+          );
+        }
+      },
+    );
+  }
+
+  test('a saved Bing-only list stays unchanged after reload', () async {
+    final settings = SettingsProvider(BusinessPreferences(repository));
+    addTearDown(settings.dispose);
+    await settings.loaded;
+    await settings.setSearchServices([SearchServiceOptions.defaultOption]);
+
+    final reloaded = SettingsProvider(BusinessPreferences(repository));
+    addTearDown(reloaded.dispose);
+    await reloaded.loaded;
+    expect(reloaded.searchServices, [isA<BingLocalOptions>()]);
+  });
 
   test('model selector folds survive reload and follow provider IDs', () async {
     const id = 'favorites'; // A provider may have the same name as the section.
@@ -163,7 +227,7 @@ void main() {
     expect(reloaded.providersOrder.take(2), <String>['Gemini', 'OpenAI']);
   });
 
-  test('fresh installations offer Sean AI without selecting a model', () async {
+  test('fresh installs show sponsors without selecting a model', () async {
     final settings = SettingsProvider(BusinessPreferences(repository));
     addTearDown(settings.dispose);
     await settings.loaded;
@@ -171,9 +235,14 @@ void main() {
     expect(settings.currentModelKey, isNull);
     expect(settings.providerConfigs['Sean AI']?.enabled, isTrue);
     expect(settings.providerConfigs['Sean AI']?.enabledModels, hasLength(4));
+    expect(SettingsProvider.isBuiltInProvider('Tensdaq'), isFalse);
+    expect(settings.providerConfigs, isNot(contains('Tensdaq')));
+    expect(settings.providersOrder, isNot(contains('Tensdaq')));
+    expect(SettingsProvider.isBuiltInProvider('砂糖酒馆'), isTrue);
+    expect(SettingsProvider.isBuiltInProvider('LAYSO AI'), isTrue);
     expect(
-      settings.providersOrder.skipWhile((key) => key != 'AIhubmix').take(3),
-      ['AIhubmix', 'x6.ai', '随想AI中转站'],
+      settings.providersOrder.skipWhile((key) => key != 'AIhubmix').take(4),
+      ['AIhubmix', 'LAYSO AI', 'x6.ai', '随想AI中转站'],
     );
 
     final reloaded = SettingsProvider(BusinessPreferences(repository));
@@ -208,6 +277,7 @@ void main() {
 
       const sponsorOrder = [
         'AIhubmix',
+        'LAYSO AI',
         'x6.ai',
         '随想AI中转站',
         'Mumu API',
@@ -232,6 +302,49 @@ void main() {
       expect(reloaded.providersOrder.take(sponsorOrder.length), sponsorOrder);
       expect(reloaded.currentModelKey, 'OpenAI::gpt-4o');
       expect(reloaded.providerConfigs['Sean AI']?.enabled, isFalse);
+    },
+  );
+
+  test(
+    'adds LAYSO AI before a reordered x6.ai and drops the unused Tensdaq preset',
+    () async {
+      final preset = ProviderConfig.defaultsFor(
+        'Tensdaq',
+      ).copyWith(enabled: true, baseUrl: 'https://tensdaq-api.x-aio.com/v1');
+      await repository.replaceSnapshot(
+        BusinessSettingsRouter.normalizeAndRoute({
+          'provider_configs_v1': jsonEncode({'Tensdaq': preset.toJson()}),
+          'providers_order_v1': ['x6.ai', 'Tensdaq', 'OpenAI', 'AIhubmix'],
+        }),
+      );
+      final settings = SettingsProvider(BusinessPreferences(repository));
+      addTearDown(settings.dispose);
+      await settings.loaded;
+
+      expect(settings.providersOrder.take(4), [
+        'LAYSO AI',
+        'x6.ai',
+        'OpenAI',
+        'AIhubmix',
+      ]);
+      expect(settings.providersOrder, isNot(contains('Tensdaq')));
+      expect(settings.providerConfigs, isNot(contains('Tensdaq')));
+
+      final customized = preset.copyWith(
+        apiKey: 'user-key',
+        models: ['gpt-4o'],
+      );
+      await settings.setProviderConfig('Tensdaq', customized);
+      await settings.setProvidersOrder(['x6.ai', 'Tensdaq', 'LAYSO AI']);
+      final reloaded = SettingsProvider(BusinessPreferences(repository));
+      addTearDown(reloaded.dispose);
+      await reloaded.loaded;
+
+      expect(reloaded.providersOrder.take(3), ['x6.ai', 'Tensdaq', 'LAYSO AI']);
+      expect(
+        reloaded.getProviderConfig('Tensdaq').toJson(),
+        customized.toJson(),
+      );
     },
   );
 
@@ -379,7 +492,11 @@ void main() {
         'ByteDance',
       ];
       final migratedOrder = <String>[
-        ...legacyOrder,
+        for (final key in legacyOrder)
+          if (key != 'Tensdaq') ...[
+            key,
+            if (key == 'AIhubmix') ...['LAYSO AI', 'x6.ai'],
+          ],
         'STA1N API',
         '10dian-API',
         'Sean AI',
@@ -390,7 +507,7 @@ void main() {
         '砂糖酒馆',
         'Vercel',
         'fal',
-      ]..insert(legacyOrder.indexOf('AIhubmix') + 1, 'x6.ai');
+      ];
       await repository.replaceSnapshot(
         BusinessSettingsRouter.normalizeAndRoute({
           'providers_order_v1': legacyOrder,
@@ -409,6 +526,13 @@ void main() {
       expect(vercel.balanceEnabled, isFalse);
       expect(vercel.balanceApiPath, '/credits');
       expect(vercel.balanceResultPath, 'balance');
+
+      final layso = settings.getProviderConfig('LAYSO AI');
+      expect(layso.enabled, isFalse);
+      expect(layso.apiKey, isEmpty);
+      expect(layso.providerType, ProviderKind.openai);
+      expect(layso.baseUrl, 'https://api.layso.ai/v1');
+      expect(layso.chatPath, '/chat/completions');
 
       final x6 = settings.getProviderConfig('x6.ai');
       expect(x6.enabled, isFalse);

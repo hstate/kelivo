@@ -4483,7 +4483,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get modelSpecFormMaxOutput => 'Maksimum çıktı';
 
   @override
-  String get modelSpecFormPricingSection => 'Fiyatlandırma / 1M';
+  String get modelSpecFormPricingSection => 'Fiyatlandırma';
+
+  @override
+  String get modelSpecFormPerRequestHint =>
+      'Her model isteği aynı ücrete tabidir. Araç kullanan bir yanıt birden fazla istek gerektirebilir.';
 
   @override
   String get modelSpecFormPricingInput => 'Girdi';
@@ -4617,6 +4621,126 @@ class AppLocalizationsTr extends AppLocalizations {
   String get providerDetailPageModelsTab => 'Modeller';
 
   @override
+  String get providerDetailWebsite => 'Web sitesi';
+
+  @override
+  String get providerDetailBuy => 'Satın al';
+
+  @override
+  String get providerDetailEditName => 'Adı düzenle';
+
+  @override
+  String get providerDetailChangeAvatar => 'Simgeyi değiştir';
+
+  @override
+  String get providerDetailEnabled => 'Etkin';
+
+  @override
+  String get providerDetailDisabled => 'Devre dışı';
+
+  @override
+  String get providerDetailBalanceOff => 'Kapalı';
+
+  @override
+  String get providerDetailBalanceFailed => 'Sorgu başarısız';
+
+  @override
+  String get providerDetailConnection => 'Bağlantı';
+
+  @override
+  String get providerDetailInterface => 'API';
+
+  @override
+  String get providerDetailResponsesTitle => 'Response API';
+
+  @override
+  String get providerDetailResponsesHint =>
+      'İstekleri /responses adresine gönder';
+
+  @override
+  String get providerDetailCacheKeyHint =>
+      'Destekleniyorsa prompt_cache_key ekle';
+
+  @override
+  String get providerDetailVertexHint =>
+      'Bölge, proje kimliği ve hizmet hesabı JSON\'u kullan';
+
+  @override
+  String get providerDetailClaudeCacheHint =>
+      'Claude isteklerine cache_control ekle';
+
+  @override
+  String get providerDetailMultiKeyHint =>
+      'Anahtarları yük dengeleme stratejisiyle döndür';
+
+  @override
+  String get providerDetailMoreHint =>
+      'Bağlam penceresi, istek bütçesi, proxy, özel istekler ve fiyatlandırma';
+
+  @override
+  String get providerDetailTestHeading => 'Bağlantı testi';
+
+  @override
+  String get providerDetailUntested => 'Henüz test edilmedi';
+
+  @override
+  String get providerDetailTestHint =>
+      'Anahtarı ve URL\'yi kontrol etmek için küçük bir istek gönder';
+
+  @override
+  String get providerDetailAwaiting => 'Sağlayıcı bekleniyor';
+
+  @override
+  String get providerDetailTestFailed => 'Test başarısız';
+
+  @override
+  String get providerDetailModified => 'Yapılandırma değişti';
+
+  @override
+  String get providerDetailRetestHint => 'Değişiklikler henüz test edilmedi';
+
+  @override
+  String get providerDetailTestModel => 'Test modeli';
+
+  @override
+  String get providerDetailRequestDetails => 'İstek ayrıntıları';
+
+  @override
+  String get providerDetailResponse => 'Yanıt';
+
+  @override
+  String get providerDetailSearch => 'Model ara';
+
+  @override
+  String providerDetailMatches(int count) {
+    return '$count eşleşme';
+  }
+
+  @override
+  String providerDetailNoMatch(String query) {
+    return '“$query” içeren model kimliği yok';
+  }
+
+  @override
+  String providerDetailEmptyHint(String provider) {
+    return '$provider sağlayıcısından kullanılabilir modelleri getir veya model kimliğini elle gir.';
+  }
+
+  @override
+  String get providerDetailManualAdd => 'Elle ekle';
+
+  @override
+  String get providerDetailStream => 'Akış';
+
+  @override
+  String providerDetailRemoved(String model) {
+    return '$model kaldırıldı';
+  }
+
+  @override
+  String get providerDetailRestored => 'Geri yüklendi';
+
+  @override
   String get providerDetailPageMore => 'Daha fazla';
 
   @override
@@ -4645,6 +4769,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       '20 ücretsiz denemeyle hemen sohbet etmeye başlayın; kayıt veya API anahtarı gerekmez. Resmi web sitesindeki aylık planlar, kredi takibi olmadan sınırsız sohbet sunar. Kaydolun ve her gün giriş yaparak ücretsiz kredi kazanın. Rumeng (入梦), DeepSeek, Gemini ve Claude dahil popüler modeller; arkadaşlık, yaratıcı yazarlık ve günlük sohbet için kullanılabilir.';
+
+  @override
+  String get providerSponsorLaysoAiDescription =>
+      'Claude, GPT, Gemini, DeepSeek, Grok, Codex ve daha fazlası için tek bir API anahtarı kullanın. LAYSO AI, OpenAI API\'siyle tamamen uyumludur ve Kelivo ile diğer AI istemcilerine bağlanmak için akıllı yönlendirme kullanır. Abonelik olmadan kullandığınız kadar ödeyin. Seçili modeller resmi fiyatın %10\'undan daha ucuza gelir. Kaydolun ve 1🍪 kazanın. Bir arkadaşınız davetinizle kaydolduğunda her biriniz 1🍪 kazanır ve arkadaşınız her bakiye yüklediğinde komisyon kazanırsınız.';
 
   @override
   String get providerSponsorX6AiDescription =>
@@ -6647,6 +6775,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get ttsServicesVolcengineApiKeyLabel => 'Doubao Konuşma API Anahtarı';
+
+  @override
+  String get ttsServicesVolcengineApiKeyHint => 'Yalnızca X-Api-Key';
 
   @override
   String ttsServicesVolcengineVoice(String voice) {
@@ -19145,6 +19276,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get creationQuality => 'Kalite';
 
   @override
+  String get creationStandardQuality => 'Standart';
+
+  @override
+  String get creationHdQuality => 'HD';
+
+  @override
   String get creationLowQuality => 'Düşük';
 
   @override
@@ -19188,8 +19325,22 @@ class AppLocalizationsTr extends AppLocalizations {
       'Daha büyük gruplar birden çok isteğe bölünür ve tek bir grupta tutulur.';
 
   @override
+  String get creationSplitLayers => 'Katmanlara ayır';
+
+  @override
+  String get creationLayerCount => 'Hedef katman sayısı';
+
+  @override
+  String get creationLayerHelp =>
+      'Bir referans görseli ekleyin. Model tek bir istekte arka plan ve saydam PNG katmanları döndürür. Gerçek katman sayısı farklılık gösterebilir ve her katman ayrı ayrı ücretlendirilebilir.';
+
+  @override
+  String get creationLayerPrompt =>
+      'İsteğe bağlı: hangi öğelerin ayrılacağını açıklayın';
+
+  @override
   String get creationGeminiCountHelp =>
-      'Gemini, istenen sayıdan farklı sayıda görsel döndürebilir. Toplam sayıyı Oluşturma bölümünde seçin. Kelivo her seferinde bir görsel ister ve sonuçları gruplar.';
+      'Gemini bir seferde birden fazla görsel döndürebilir. Kelivo hepsini saklar ve seçilen toplam sayıya ulaştığında istek göndermeyi durdurur.';
 
   @override
   String get creationReferenceLimit => 'Referans görseller';
@@ -19669,6 +19820,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get creationLocalToolTitle => 'Görsel oluşturma';
+
+  @override
+  String get creationToolDefaultsHelp =>
+      'Bu varsayılanlar bu asistan ve görsel modeli için geçerlidir. Tek bir istek için farklı ayarlar istemek üzere sohbette belirtin.';
 
   @override
   String get creationLocalToolHelp =>
@@ -20259,6 +20414,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get appUpdateWhatsNew => 'Nelerin değiştiğini görün';
 
   @override
+  String get appUpdateNotesAction => 'Yenilikler';
+
+  @override
   String appUpdateNotes(String version) {
     return 'Kelivo $version sürümündeki yenilikler';
   }
@@ -20756,7 +20914,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get appControlAskBody =>
-      'Silme, kimlik bilgilerini değiştirme, uç noktaları değiştirme, yerel MCP komutları, zamanlanmış görevler ve toplu düzenlemeler onay ister.';
+      'Silmeler, kimlik bilgilerini değiştirme, uç noktaları değiştirme, yerel MCP komutları, zamanlanmış görevler, daha yüksek alt görev limitleri ve toplu düzenlemeler onay ister.';
 
   @override
   String get appControlLimitsTitle => 'İzinlerinin dışında';
@@ -20863,6 +21021,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Değişiklik geri alındı, ancak sohbet güncellenen adımı kaydedemedi.';
 
   @override
+  String get toolApprovalFullAccessScope =>
+      'Üst sohbet ve tüm alt görevleri için bekleyen istekleri onaylar.';
+
+  @override
+  String get appControlSubagentLimit =>
+      'Bu limiti yükseltmek tüm asistanları etkiler ve kullanım maliyetlerini artırabilir.';
+
+  @override
   String get subagentDelegation => 'Yetkilendirme';
 
   @override
@@ -20888,6 +21054,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get subagentRoster => 'Kullanılabilir alt asistanlar';
+
+  @override
+  String get subagentRosterEmpty =>
+      'Görev devretmek için en az bir alt asistan seçin.';
 
   @override
   String get subagentGeneral => 'Genel alt asistan';
@@ -20923,25 +21093,35 @@ class AppLocalizationsTr extends AppLocalizations {
   String get subagentConcurrency => 'Eşzamanlı alt görevler';
 
   @override
-  String get subagentRounds => 'Alt görev başına model isteği';
+  String get subagentRounds => 'Çalıştırma başına model isteği';
 
   @override
-  String get subagentModelChoices => 'Kullanılabilir modeller';
+  String get subagentRoundsHelp =>
+      'Çok turlu görevlerde son istek raporlamaya ayrılır. Sınıra ulaşıldığında ana asistan, görevi yeni bir istek bütçesiyle bir kez sürdürebilir.';
+
+  @override
+  String get subagentModelChoices => 'Model geçersiz kılmaları';
 
   @override
   String get subagentModelChoicesHelp =>
-      'Ana asistan, talebiniz üzerine favorileriniz arasından seçim yapabilir.';
+      'Ana asistan yalnızca burada seçtiğiniz modelleri belirtebilir. Burayı boş bırakırsanız, genel alt asistanlar geçerli sohbet modelini kullanır ve diğer asistanlar kendi varsayılanlarını kullanır.';
 
   @override
   String subagentModelChoicesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count favori',
-      one: '1 favori',
+      other: '$count seçili',
+      zero: 'Hiçbiri',
     );
     return '$_temp0';
   }
+
+  @override
+  String get modelSelectSheetClearSelection => 'Temizle';
+
+  @override
+  String get modelSelectSheetSelected => 'Seçili';
 
   @override
   String get subagentPlanning => 'Görev bölünüyor';
@@ -20996,7 +21176,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get subagentStop => 'Alt görevi durdur';
 
   @override
-  String get subagentContinue => 'Alt göreve devam et';
+  String get subagentContinue => 'Devam et ve ana asistana rapor ver';
 
   @override
   String get subagentFollowUp => 'Takip sorusu sor';
@@ -21039,7 +21219,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get subagentContinuePrompt =>
-      'Atanan görevi mevcut çalışmadan devam ettir ve sonucunu bildir.';
+      'Atanan göreve mevcut çalışmadan devam et ve sonucunu döndür.';
 
   @override
   String get subagentUsagePurpose => 'Alt görev';

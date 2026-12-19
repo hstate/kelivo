@@ -32,6 +32,7 @@ import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/browser/browser_tools_service.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
+import 'memory_pipeline_access.dart';
 import '../../../core/services/memory/memory_tools.dart';
 import '../../../core/services/search/search_tool_service.dart';
 import '../../../core/services/search/web_fetch_service.dart';
@@ -360,8 +361,10 @@ class ToolHandlerService {
       }
     }
 
-    // Memory tools (§10.1)
-    if (settings.legacyMemoryMode) {
+    // Memory tools (§10.1). The isolated engine must never expose legacy
+    // create/edit/delete templates even if the old mode flag is toggled.
+    final isolatedMemory = isolatedMemoryWriterEnabled(contextProvider);
+    if (settings.legacyMemoryMode && !isolatedMemory) {
       if (assistant?.enableMemory == true && supportsTools) {
         toolDefs.addAll(
           MemoryTools.legacyDefinitions(settings.resolvedMemoryPromptLang),
@@ -372,7 +375,8 @@ class ToolHandlerService {
         MemoryTools.buildDefinitions(
           lang: settings.resolvedMemoryPromptLang,
           assistant: assistant,
-          allowMemoryWrites: !_isTemporaryConversation(conversationId),
+          allowMemoryWrites:
+              !isolatedMemory && !_isTemporaryConversation(conversationId),
         ),
       );
     }
@@ -390,11 +394,7 @@ class ToolHandlerService {
       LocalToolsService.buildToolDefinitions(
         assistant: assistant,
         supportsTools: supportsTools,
-        imageReferenceLimit: imageModel?.capabilities
-            .referenceLimits(const {})
-            .max,
-        minimumImageReferences:
-            imageModel?.capabilities.referenceLimits(const {}).min ?? 0,
+        imageCapabilities: imageModel?.capabilities,
       ).where(
         (definition) =>
             (definition['function'] as Map)['name'] !=
@@ -452,12 +452,14 @@ class ToolHandlerService {
         assistant!,
         contextProvider.read<AssistantProvider>().assistants,
       );
-      toolDefs.add(
-        Delegation.definition(
-          roster.keys,
-          models: delegationModels ?? Delegation.modelChoices(settings).keys,
-        ),
-      );
+      if (roster.isNotEmpty) {
+        toolDefs.add(
+          Delegation.definition(
+            roster.keys,
+            models: delegationModels ?? Delegation.modelChoices(settings).keys,
+          ),
+        );
+      }
     }
 
     final overrides = settings.toolSchemaOverrides;
@@ -818,6 +820,7 @@ class ToolHandlerService {
             }
             Future<ClientToolResult> run() => imageGeneration.run(
               args,
+              defaults: assistant?.imageToolDefaults ?? const {},
               conversationId: conversationId,
               context: imageContext,
               enabled: enabled,
@@ -1117,6 +1120,18 @@ class ToolHandlerService {
     required bool Function() canUseUserProfile,
   }) async {
     final settings = contextProvider.read<SettingsProvider>();
+    final isolatedPipeline = readMemoryPipelineSafely(contextProvider);
+    if (isolatedPipeline?.usesIsolatedWriter == true &&
+        (MemoryTools.allToolNames.contains(name) ||
+            MemoryTools.legacyToolNames.contains(name))) {
+      if (assistant == null) return null;
+      return isolatedPipeline!.memoryEngine?.handleTool(
+        name: name,
+        args: args,
+        assistantId: assistant.id,
+        conversationId: conversationId,
+      );
+    }
     if (settings.legacyMemoryMode) {
       if (MemoryTools.allToolNames.contains(name)) return null;
       return _handleLegacyMemoryToolCall(name, args, assistant);

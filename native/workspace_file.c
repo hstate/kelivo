@@ -1,5 +1,8 @@
 // Access checks and permission copying use the host SDK's types and flags.
-// All calls run on the editor's file I/O isolate.
+// All calls run on file I/O isolates.
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
 #include <stdint.h>
 
 #ifdef _WIN32
@@ -113,19 +116,21 @@ EXPORT int workspace_set_permissions(const wchar_t* path, const wchar_t* source,
 #else
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #define EXPORT __attribute__((visibility("default"), used))
 
 #ifdef __APPLE__
+#include <TargetConditionals.h>
 #include <copyfile.h>
 #include <sys/acl.h>
 #else
 #include <sys/xattr.h>
 #endif
 #ifdef __ANDROID__
-#include <string.h>
 #include <sys/vfs.h>
 static int android_shared_volume(const char* path) {
   struct statfs fs;
@@ -133,6 +138,60 @@ static int android_shared_volume(const char* path) {
   return fs.f_type == 0x65735546 /* FUSE */ || fs.f_type == 0x5dca2df5 /* sdcardfs */;
 }
 #endif
+
+// A guest may have left a directory with mode 000. Grant only its owner
+// access for removal, without touching regular files or following links.
+static int restore_directory_access(int parent, const char* name) {
+  struct stat info;
+#ifdef __APPLE__
+  if (fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) < 0) return errno;
+  if (!S_ISDIR(info.st_mode) || info.st_uid != geteuid()) return EPERM;
+  return fchmodat(parent, name, info.st_mode | S_IRWXU, AT_SYMLINK_NOFOLLOW) == 0 ? 0 : errno;
+#else
+  // O_PATH works without read permission. chmod via the pinned descriptor
+  // also works on Android kernels without fchmodat2.
+  int fd = openat(parent, name, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) return errno;
+  int error = 0;
+  if (fstat(fd, &info) < 0) {
+    error = errno;
+  } else if (info.st_uid != geteuid()) {
+    error = EPERM;
+  } else {
+    char path[40];
+    snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+    if (chmod(path, info.st_mode | S_IRWXU) < 0) error = errno;
+  }
+  close(fd);
+  return error;
+#endif
+}
+
+// The caller supplies a writable, root-relative path. Pin each parent so
+// a replaced guest directory cannot redirect the permission change.
+EXPORT int workspace_restore_directory_access(const char* root, char* relative) {
+  const int flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+  int parent = open(root, flags);
+  if (parent < 0) return errno;
+  int error = EINVAL;
+  char* name;
+  while ((name = strsep(&relative, "/")) != NULL) {
+    if (!*name || !strcmp(name, ".") || !strcmp(name, "..")) break;
+    if (!relative) {
+      error = restore_directory_access(parent, name);
+      break;
+    }
+    int child = openat(parent, name, flags);
+    if (child < 0) {
+      error = errno;
+      break;
+    }
+    close(parent);
+    parent = child;
+  }
+  close(parent);
+  return error;
+}
 
 static int can_keep_ownership(const struct stat* original) {
   if (geteuid() == 0) return 1;
@@ -219,12 +278,14 @@ EXPORT int workspace_copy_exclusive(const char* source, const char* target) {
 
 static int set_acl(const char* path, const char* source) {
 #ifdef __APPLE__
+  // The iOS sandbox manages ACLs and can reject even an empty ACL with EPERM.
   if (source) {
-    // Keep Finder tags, resource forks and quarantine along with the ACL.
-    return copyfile(source, path, NULL, COPYFILE_ACL | COPYFILE_XATTR | COPYFILE_NOFOLLOW) == 0
-               ? 0
-               : errno;
+    // Keep extended attributes such as Finder tags, resource forks and quarantine.
+    copyfile_flags_t flags = COPYFILE_XATTR | COPYFILE_NOFOLLOW;
+    if (!TARGET_OS_IOS) flags |= COPYFILE_ACL;
+    return copyfile(source, path, NULL, flags) == 0 ? 0 : errno;
   }
+  if (TARGET_OS_IOS) return 0;
   acl_t empty = acl_init(0);
   if (!empty) return errno;
   int error = acl_set_file(path, ACL_TYPE_EXTENDED, empty) == 0 ? 0 : errno;

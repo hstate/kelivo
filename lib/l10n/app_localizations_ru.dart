@@ -4507,7 +4507,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get modelSpecFormMaxOutput => 'Макс. вывод';
 
   @override
-  String get modelSpecFormPricingSection => 'Цены / 1M';
+  String get modelSpecFormPricingSection => 'Цены';
+
+  @override
+  String get modelSpecFormPerRequestHint =>
+      'Каждый запрос к модели стоит одинаково. Ответ с использованием инструментов может потребовать нескольких запросов.';
 
   @override
   String get modelSpecFormPricingInput => 'Ввод';
@@ -4642,6 +4646,125 @@ class AppLocalizationsRu extends AppLocalizations {
   String get providerDetailPageModelsTab => 'Модели';
 
   @override
+  String get providerDetailWebsite => 'Сайт';
+
+  @override
+  String get providerDetailBuy => 'Купить';
+
+  @override
+  String get providerDetailEditName => 'Изменить название';
+
+  @override
+  String get providerDetailChangeAvatar => 'Сменить иконку';
+
+  @override
+  String get providerDetailEnabled => 'Включён';
+
+  @override
+  String get providerDetailDisabled => 'Отключён';
+
+  @override
+  String get providerDetailBalanceOff => 'Выкл.';
+
+  @override
+  String get providerDetailBalanceFailed => 'Ошибка запроса';
+
+  @override
+  String get providerDetailConnection => 'Подключение';
+
+  @override
+  String get providerDetailInterface => 'API';
+
+  @override
+  String get providerDetailResponsesTitle => 'Response API';
+
+  @override
+  String get providerDetailResponsesHint => 'Отправлять запросы на /responses';
+
+  @override
+  String get providerDetailCacheKeyHint =>
+      'Добавлять prompt_cache_key, если поддерживается';
+
+  @override
+  String get providerDetailVertexHint =>
+      'Использовать регион, ID проекта и JSON сервисного аккаунта';
+
+  @override
+  String get providerDetailClaudeCacheHint =>
+      'Добавлять cache_control в запросы Claude';
+
+  @override
+  String get providerDetailMultiKeyHint =>
+      'Ротация ключей по стратегии балансировки нагрузки';
+
+  @override
+  String get providerDetailMoreHint =>
+      'Контекстное окно, лимит запросов, прокси, пользовательские запросы и цены';
+
+  @override
+  String get providerDetailTestHeading => 'Проверка подключения';
+
+  @override
+  String get providerDetailUntested => 'Ещё не проверено';
+
+  @override
+  String get providerDetailTestHint =>
+      'Отправить минимальный запрос для проверки ключа и адреса';
+
+  @override
+  String get providerDetailAwaiting => 'Ожидание ответа провайдера';
+
+  @override
+  String get providerDetailTestFailed => 'Проверка не удалась';
+
+  @override
+  String get providerDetailModified => 'Конфигурация изменена';
+
+  @override
+  String get providerDetailRetestHint => 'Изменения ещё не проверены';
+
+  @override
+  String get providerDetailTestModel => 'Тестовая модель';
+
+  @override
+  String get providerDetailRequestDetails => 'Детали запроса';
+
+  @override
+  String get providerDetailResponse => 'Ответ';
+
+  @override
+  String get providerDetailSearch => 'Поиск моделей';
+
+  @override
+  String providerDetailMatches(int count) {
+    return 'Совпадений: $count';
+  }
+
+  @override
+  String providerDetailNoMatch(String query) {
+    return 'Нет моделей с «$query» в названии';
+  }
+
+  @override
+  String providerDetailEmptyHint(String provider) {
+    return 'Получите доступные модели от $provider или введите ID модели вручную.';
+  }
+
+  @override
+  String get providerDetailManualAdd => 'Добавить вручную';
+
+  @override
+  String get providerDetailStream => 'Поток';
+
+  @override
+  String providerDetailRemoved(String model) {
+    return 'Удалено: $model';
+  }
+
+  @override
+  String get providerDetailRestored => 'Восстановлено';
+
+  @override
   String get providerDetailPageMore => 'Ещё';
 
   @override
@@ -4670,6 +4793,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       'Начните общаться сразу: 20 бесплатных попыток, без регистрации и API-ключа. Месячные тарифы на официальном сайте предлагают неограниченные чаты без учёта кредитов. Зарегистрируйтесь и отмечайтесь ежедневно, чтобы получать бесплатные кредиты. Доступны популярные модели, включая Rumeng (入梦), DeepSeek, Gemini и Claude, для общения, творческого письма и повседневных бесед.';
+
+  @override
+  String get providerSponsorLaysoAiDescription =>
+      'Один API-ключ для Claude, GPT, Gemini, DeepSeek, Grok, Codex и других. LAYSO AI полностью совместим с OpenAI API и использует умную маршрутизацию для подключения к Kelivo и другим AI-клиентам. Оплата по мере использования без подписки. Некоторые модели стоят менее 10% официальной цены. Зарегистрируйтесь и получите 1🍪. Когда друг регистрируется по вашей ссылке-приглашению, вы оба получаете по 1🍪, а вы получаете комиссию с каждого его пополнения.';
 
   @override
   String get providerSponsorX6AiDescription =>
@@ -6684,6 +6811,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ttsServicesVolcengineApiKeyLabel => 'API-ключ Doubao Speech';
+
+  @override
+  String get ttsServicesVolcengineApiKeyHint => 'Только X-Api-Key';
 
   @override
   String ttsServicesVolcengineVoice(String voice) {
@@ -19399,6 +19529,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get creationQuality => 'Качество';
 
   @override
+  String get creationStandardQuality => 'Стандартное';
+
+  @override
+  String get creationHdQuality => 'HD';
+
+  @override
   String get creationLowQuality => 'Низкое';
 
   @override
@@ -19442,8 +19578,22 @@ class AppLocalizationsRu extends AppLocalizations {
       'Большие пакеты разбиваются на несколько запросов и объединяются в одну группу.';
 
   @override
+  String get creationSplitLayers => 'Разделить на слои';
+
+  @override
+  String get creationLayerCount => 'Целевое число слоёв';
+
+  @override
+  String get creationLayerHelp =>
+      'Добавьте одно референсное изображение. Модель вернёт фон и прозрачные PNG-слои за один запрос. Фактическое число слоёв может отличаться, и каждый слой может тарифицироваться отдельно.';
+
+  @override
+  String get creationLayerPrompt =>
+      'Необязательно: опишите, какие элементы нужно разделить';
+
+  @override
   String get creationGeminiCountHelp =>
-      'Gemini может вернуть не то количество изображений, которое было запрошено. Выберите общее количество в разделе «Создание». Kelivo запрашивает по одному изображению за раз и группирует результаты.';
+      'Gemini может вернуть несколько изображений сразу. Kelivo сохраняет их все и прекращает отправлять запросы, как только достигает выбранного общего количества.';
 
   @override
   String get creationReferenceLimit => 'Референсные изображения';
@@ -19931,6 +20081,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get creationLocalToolTitle => 'Генерация изображений';
+
+  @override
+  String get creationToolDefaultsHelp =>
+      'Эти значения по умолчанию применяются к этому ассистенту и модели изображений. Чтобы переопределить их для одного запроса, укажите другие настройки в чате.';
 
   @override
   String get creationLocalToolHelp =>
@@ -20536,6 +20690,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appUpdateWhatsNew => 'Что изменилось';
 
   @override
+  String get appUpdateNotesAction => 'Что нового';
+
+  @override
   String appUpdateNotes(String version) {
     return 'Что нового в Kelivo $version';
   }
@@ -21048,7 +21205,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get appControlAskBody =>
-      'Удаление, замена учётных данных, смена адресов, локальные команды MCP, запланированные задачи и массовые изменения требуют подтверждения.';
+      'Удаление, замена учётных данных, изменение адресов, локальные команды MCP, запланированные задачи, повышение лимитов подзадач и массовые изменения требуют подтверждения.';
 
   @override
   String get appControlLimitsTitle => 'Вне его разрешений';
@@ -21160,6 +21317,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Изменение отменено, но чат не смог сохранить обновлённое состояние этого шага.';
 
   @override
+  String get toolApprovalFullAccessScope =>
+      'Одобряет ожидающие запросы для родительского чата и всех его подзадач.';
+
+  @override
+  String get appControlSubagentLimit =>
+      'Повышение этого лимита влияет на всех ассистентов и может увеличить расходы на использование.';
+
+  @override
   String get subagentDelegation => 'Делегирование';
 
   @override
@@ -21185,6 +21350,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentRoster => 'Доступные субагенты';
+
+  @override
+  String get subagentRosterEmpty =>
+      'Выберите хотя бы одного субагента для делегирования задач.';
 
   @override
   String get subagentGeneral => 'Универсальный субагент';
@@ -21222,27 +21391,38 @@ class AppLocalizationsRu extends AppLocalizations {
   String get subagentConcurrency => 'Одновременные подзадачи';
 
   @override
-  String get subagentRounds => 'Запросов к модели на подзадачу';
+  String get subagentRounds => 'Запросов модели за запуск';
 
   @override
-  String get subagentModelChoices => 'Доступные модели';
+  String get subagentRoundsHelp =>
+      'В многораундовых задачах последний запрос зарезервирован для отчёта. При достижении лимита главный ассистент может один раз продолжить задачу с новым лимитом запросов.';
+
+  @override
+  String get subagentModelChoices => 'Переопределения моделей';
 
   @override
   String get subagentModelChoicesHelp =>
-      'Основной ассистент может выбрать из ваших избранных по запросу.';
+      'Родительский ассистент может указывать только те модели, которые вы выбрали здесь. Если оставить поле пустым, общие субагенты используют текущую модель чата, а другие ассистенты — свои модели по умолчанию.';
 
   @override
   String subagentModelChoicesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count избранных',
-      many: '$count избранных',
-      few: '$count избранные',
-      one: '$count избранная',
+      other: '$count выбрано',
+      many: '$count выбрано',
+      few: '$count выбрано',
+      one: '$count выбрана',
+      zero: 'Не выбрано',
     );
     return '$_temp0';
   }
+
+  @override
+  String get modelSelectSheetClearSelection => 'Очистить';
+
+  @override
+  String get modelSelectSheetSelected => 'Выбрано';
 
   @override
   String get subagentPlanning => 'Разделение задачи';
@@ -21301,7 +21481,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get subagentStop => 'Остановить подзадачу';
 
   @override
-  String get subagentContinue => 'Продолжить подзадачу';
+  String get subagentContinue => 'Продолжить и отчитаться главному ассистенту';
 
   @override
   String get subagentFollowUp => 'Задать уточняющий вопрос';
@@ -21346,7 +21526,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentContinuePrompt =>
-      'Продолжи поставленную задачу с учётом уже проделанной работы и верни свой вывод.';
+      'Продолжи назначенную задачу с текущего места и верни свой вывод.';
 
   @override
   String get subagentUsagePurpose => 'Подзадача';

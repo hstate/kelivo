@@ -132,6 +132,7 @@ class SettingsProvider extends ChangeNotifier {
     'DeepSeek',
     'SiliconFlow',
     'AIhubmix',
+    'LAYSO AI',
     'x6.ai',
     '随想AI中转站',
     'Mumu API',
@@ -139,7 +140,6 @@ class SettingsProvider extends ChangeNotifier {
     'MaruCode',
     '砂糖酒馆',
     'Vercel',
-    'Tensdaq',
     'Aliyun',
     'Zhipu AI',
     'Claude',
@@ -736,6 +736,11 @@ class SettingsProvider extends ChangeNotifier {
   // Search service settings
   List<SearchServiceOptions> _searchServices = [
     SearchServiceOptions.defaultOption,
+    ExaMcpOptions(id: 'default-exa-mcp'),
+    DuckDuckGoOptions(id: 'default-duckduckgo'),
+    FirecrawlOptions(id: 'default-firecrawl', apiKey: ''),
+    AnySearchOptions(id: 'default-anysearch', apiKey: ''),
+    KeenableOptions(id: 'default-keenable'),
   ];
   List<SearchServiceOptions> get searchServices =>
       List.unmodifiable(_searchServices);
@@ -927,6 +932,9 @@ class SettingsProvider extends ChangeNotifier {
     _pinnedModels
       ..clear()
       ..addAll(pinned);
+    _subagentModels = _readSubagentModels(
+      prefs.get(BusinessKeyRegistry.subagentModelsKey),
+    );
     // load selected model
     final sel = prefs.getString(_selectedModelKey);
     if (sel != null && sel.contains('::')) {
@@ -1783,7 +1791,6 @@ class SettingsProvider extends ChangeNotifier {
       // Seed a couple of sensible defaults on first launch, but do not recreate
       // providers implicitly during later reads (e.g., when switching chats).
       ensureProviderConfig('KelivoIN', defaultName: 'KelivoIN');
-      ensureProviderConfig('Tensdaq', defaultName: 'Tensdaq');
       ensureProviderConfig('SiliconFlow', defaultName: 'SiliconFlow');
       ensureProviderConfig('AIhubmix', defaultName: 'AIhubmix');
     }
@@ -1821,24 +1828,29 @@ class SettingsProvider extends ChangeNotifier {
     await _reloadLocalFontsIfAny();
 
     // Final cleanup pass for provider order + grouping state (best-effort).
-    // Reordering providers in the preview also persisted unused presets.
-    // Keep entries with settings, models, or a group chosen by the user.
+    // Startup and reordering persisted some unused presets. Keep customized
+    // providers and any that the user assigned to a group.
     var removedUnusedPreset = false;
-    for (final key in const ['Replicate', 'ModelScope', 'BytePlus']) {
+    for (final key in const [
+      'Replicate',
+      'ModelScope',
+      'BytePlus',
+      'Tensdaq',
+    ]) {
       final saved = _providerConfigs[key];
-      if (saved == null ||
-          saved.enabled ||
-          saved.apiKey.isNotEmpty ||
-          saved.modelOverrides.isNotEmpty ||
-          _providerGroupMap.containsKey(key)) {
-        continue;
+      if (saved == null || _providerGroupMap.containsKey(key)) continue;
+      var preset = ProviderConfig.defaultsFor(key);
+      if (key == 'Tensdaq') {
+        // The old preset was enabled even with no key or models.
+        preset = preset.copyWith(
+          enabled: saved.enabled,
+          baseUrl: 'https://tensdaq-api.x-aio.com/v1',
+        );
       }
-      final preset = ProviderConfig.defaultsFor(key);
-      if (listEquals(saved.models, preset.models) &&
-          const DeepCollectionEquality().equals(
-            saved.toJson(),
-            preset.toJson(),
-          )) {
+      if (const DeepCollectionEquality().equals(
+        saved.toJson(),
+        preset.toJson(),
+      )) {
         _providerConfigs.remove(key);
         removedUnusedPreset = true;
       }
@@ -2978,16 +2990,23 @@ class SettingsProvider extends ChangeNotifier {
       ..._builtInProviderKeysInOrder,
       ..._providerConfigs.keys.where((k) => !_builtInProviderKeys.contains(k)),
     ];
+    int after(String key) {
+      final index = nextOrder.indexOf(key);
+      return index < 0 ? nextOrder.length : index + 1;
+    }
+
     for (final k in mergedDefault) {
       if (knownKeys.contains(k) && seen.add(k)) {
-        final previous = switch (k) {
-          'Sean AI' => nextOrder.indexOf('10dian-API'),
-          'x6.ai' => nextOrder.indexOf('AIhubmix'),
-          'Mumu API' => nextOrder.indexOf('随想AI中转站'),
-          '芯云' => nextOrder.indexOf('Mumu API'),
-          _ => -1,
+        final index = switch (k) {
+          'Sean AI' => after('10dian-API'),
+          'LAYSO AI' when seen.contains('x6.ai') => nextOrder.indexOf('x6.ai'),
+          'LAYSO AI' => after('AIhubmix'),
+          'x6.ai' => after('LAYSO AI'),
+          'Mumu API' => after('随想AI中转站'),
+          '芯云' => after('Mumu API'),
+          _ => nextOrder.length,
         };
-        nextOrder.insert(previous == -1 ? nextOrder.length : previous + 1, k);
+        nextOrder.insert(index, k);
         changed = true;
       }
     }
@@ -4128,6 +4147,7 @@ class SettingsProvider extends ChangeNotifier {
   /// Used when a provider is disabled or deleted.
   Future<void> clearSelectionsForProvider(String providerKey) async {
     final prefs = _preferences;
+    await _clearSubagentModels(providerKey);
     bool changed = await _clearCreationSelections(providerKey);
     if (_currentModelProvider == providerKey) {
       _currentModelProvider = null;
@@ -4192,6 +4212,7 @@ class SettingsProvider extends ChangeNotifier {
     bool preserveModelPreferences = false,
   }) async {
     final prefs = _preferences;
+    await _clearSubagentModels(providerKey, modelId);
     bool changed = await _clearCreationSelections(providerKey, modelId);
     if (_currentModelProvider == providerKey && _currentModelId == modelId) {
       _currentModelProvider = null;
@@ -4279,6 +4300,7 @@ class SettingsProvider extends ChangeNotifier {
 
     // Clear selections referencing this provider to avoid re-creating defaults
     final prefs = _preferences;
+    await _clearSubagentModels(key);
     await _clearCreationSelections(key);
     if (_currentModelProvider == key) {
       _currentModelProvider = null;
@@ -7197,6 +7219,63 @@ Requirements:
   int get subagentMaxRequests =>
       max(1, _preferences.getInt('subagent_max_requests') ?? 40);
 
+  // Bound the model enum sent with every request that advertises delegation.
+  static const maxSubagentModels = 12;
+  List<ModelRoute> _subagentModels = const [];
+  List<ModelRoute> get subagentModels => _subagentModels;
+
+  // Either half of a model route can contain "::". Store the pair intact.
+  static List<ModelRoute> _readSubagentModels(Object? raw) {
+    if (raw is! String) return const [];
+    try {
+      final pairs = jsonDecode(raw);
+      if (pairs is! List) return const [];
+      final routes = <ModelRoute>{};
+      for (final pair in pairs) {
+        if (pair case [
+          String provider,
+          String id,
+        ] when provider.isNotEmpty && id.isNotEmpty) {
+          routes.add((providerKey: provider, modelId: id));
+          if (routes.length == maxSubagentModels) break;
+        }
+      }
+      return List.unmodifiable(routes);
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> setSubagentModels(Iterable<ModelRoute> models) =>
+      _preferences.runExclusiveMutation(() => _saveSubagentModels(models));
+
+  Future<void> _saveSubagentModels(Iterable<ModelRoute> models) async {
+    final next = List<ModelRoute>.unmodifiable(
+      models.toSet().take(maxSubagentModels),
+    );
+    if (listEquals(_subagentModels, next)) return;
+    await _preferences.setString(
+      BusinessKeyRegistry.subagentModelsKey,
+      jsonEncode([
+        for (final m in next) [m.providerKey, m.modelId],
+      ]),
+    );
+    _subagentModels = next;
+    notifyListeners();
+  }
+
+  Future<void> _clearSubagentModels(String provider, [String? model]) =>
+      _preferences.runExclusiveMutation(() async {
+        if (_subagentModels.isEmpty) return;
+        await _saveSubagentModels(
+          _subagentModels.where(
+            (route) =>
+                route.providerKey != provider ||
+                (model != null && route.modelId != model),
+          ),
+        );
+      });
+
   Future<void> setSubagentConcurrency(int value) async {
     await _preferences.setInt('subagent_concurrency', value.clamp(1, 8));
     notifyListeners();
@@ -7296,6 +7375,17 @@ Requirements:
             _searchServices.isEmpty ? 0 : _searchServices.length - 1,
           );
     notifyListeners();
+    await _persistSearchServices(saveFetchMode: resetFetchMode);
+  }
+
+  // A backup merge only sees stored rows. Save the presets with the first
+  // choice that refers to their order (search) or IDs (page reader).
+  bool get _hasUnsavedSearchPresets {
+    final saved = _preferences.getString(_searchServicesKey);
+    return saved == null || saved == '[]';
+  }
+
+  Future<void> _persistSearchServices({bool saveFetchMode = false}) async {
     await _preferences.setMany({
       _searchServicesKey: jsonEncode([
         for (final service in _searchServices)
@@ -7306,7 +7396,7 @@ Requirements:
           },
       ]),
       _searchSelectedKey: _searchServiceSelected,
-      if (resetFetchMode) _webFetchModeKey: _webFetchMode,
+      if (saveFetchMode) _webFetchModeKey: _webFetchMode,
     });
   }
 
@@ -7323,8 +7413,11 @@ Requirements:
       _searchServices.isNotEmpty ? _searchServices.length - 1 : 0,
     );
     notifyListeners();
-    final prefs = _preferences;
-    await prefs.setInt(_searchSelectedKey, _searchServiceSelected);
+    if (_hasUnsavedSearchPresets) {
+      await _persistSearchServices();
+    } else {
+      await _preferences.setInt(_searchSelectedKey, _searchServiceSelected);
+    }
   }
 
   Future<void> setSearchEnabled(bool enabled) async {
@@ -7344,8 +7437,12 @@ Requirements:
   Future<void> setWebFetchMode(String mode) async {
     _webFetchMode = WebFetchService.effectiveMode(mode, _searchServices);
     notifyListeners();
-    final prefs = _preferences;
-    await prefs.setString(_webFetchModeKey, _webFetchMode);
+    if (_hasUnsavedSearchPresets &&
+        _searchServices.any((service) => service.id == _webFetchMode)) {
+      await _persistSearchServices(saveFetchMode: true);
+    } else {
+      await _preferences.setString(_webFetchModeKey, _webFetchMode);
+    }
   }
 
   // Combined update for settings
@@ -7406,6 +7503,7 @@ Requirements:
     copy._balanceRefreshInterval = _balanceRefreshInterval;
     copy._balanceRefreshOnReply = _balanceRefreshOnReply;
     copy._pinnedModels.addAll(_pinnedModels);
+    copy._subagentModels = _subagentModels;
     copy._collapsedModelSelectorGroups = _collapsedModelSelectorGroups;
     copy._currentModelProvider = _currentModelProvider;
     copy._currentModelId = _currentModelId;
@@ -8406,7 +8504,6 @@ class ProviderConfig {
       return 'https://ark.ap-southeast.bytepluses.com/api/v3';
     }
     if (k == 'replicate') return 'https://api.replicate.com/v1';
-    if (k.contains('tensdaq')) return 'https://tensdaq-api.x-aio.com/v1';
     if (k.contains('kelivoin')) return 'https://api.psycheas.top/v1';
     if (k.contains('openrouter')) return 'https://openrouter.ai/api/v1';
     if (k.contains('vercel')) return 'https://ai-gateway.vercel.sh/v1';
@@ -8414,6 +8511,7 @@ class ProviderConfig {
     if (k.contains('sta1n')) return 'https://sta1n.ai/v1';
     if (k.contains('10dian')) return 'https://api.10dianai.com/v1';
     if (k == 'sean ai') return 'https://speed.toter.me/v1';
+    if (k == 'layso ai') return 'https://api.layso.ai/v1';
     if (k == 'x6.ai') return 'https://api.x6.ai/v1';
     if (k == 'mumu api') return 'https://api.mutoken.top/v1';
     if (k == '芯云') return 'https://xinyuntoken.com/v1';
@@ -8451,7 +8549,6 @@ class ProviderConfig {
   static ProviderConfig defaultsFor(String key, {String? displayName}) {
     bool defaultEnabled(String k) {
       final s = k.toLowerCase();
-      if (s.contains('tensdaq')) return true;
       if (s.contains('openai')) return true;
       if (s.contains('gemini') || s.contains('google')) return true;
       if (s.contains('silicon')) return true;

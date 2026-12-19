@@ -65,6 +65,7 @@ import 'usage_ledger_repository.dart';
 import 'empty_database_recovery_guard.dart';
 import 'empty_database_permission.dart';
 import 'message_timeline_index.dart';
+import 'memory_writer_sqlite_store.dart';
 import 'context_operation_index.dart';
 import 'business_data.dart';
 import 'business_repository.dart';
@@ -4764,6 +4765,12 @@ ORDER BY message_order
     return row.read<int>('changed');
   }
 
+  /// R2 test-host port; never open a Writer on a navigation connection.
+  MemoryWriterSqliteStore isolatedMemoryWriterStore() {
+    if (_readOnly) throw StateError('writer_read_only_connection');
+    return MemoryWriterSqliteStore(_db);
+  }
+
   Future<bool> hasActiveGenerations() async =>
       await _db
           .customSelect(
@@ -5493,7 +5500,10 @@ ORDER BY message_order
               // row, so its effective updated_at is its (copied) timestamp.
               senderId: Value(message.senderId),
               extrasJson: Value(
-                _remapQuoteExtras(message.extrasJson, messageIdMap),
+                _stampCopiedMemoryOrigin(
+                  _remapQuoteExtras(message.extrasJson, messageIdMap),
+                  message,
+                ),
               ),
             ),
           );
@@ -6818,17 +6828,36 @@ WHERE g.conversation_id=? AND g.anchor_order>?
               WHERE id=?""",
               [parent, origin, origin, targetId],
             );
-            if (remapWholeConversation) {
+            if (remapWholeConversation || parent != sourceParent) {
               final row = await _db
                   .customSelect(
-                    r"SELECT json_extract(extras_json,'$.subagent.lastMessage') AS id FROM conversation_rows WHERE id=?",
+                    r"""SELECT json_extract(extras_json,'$.subagent.lastMessage') AS lastMessage,
+                      json_extract(extras_json,'$.subagent.originalReport.lastMessage') AS original,
+                      json_extract(extras_json,'$.subagent.resumeReport.lastMessage') AS resumed,
+                      json_extract(extras_json,'$.subagent.resume.message') AS anchor
+                    FROM conversation_rows WHERE id=?""",
                     variables: [Variable<String>(targetId)],
                   )
                   .getSingle();
-              if (messageIdMap[row.data['id']] case final String last) {
+              for (final (key, path) in const [
+                ('lastMessage', r'$.subagent.lastMessage'),
+                ('original', r'$.subagent.originalReport.lastMessage'),
+                ('resumed', r'$.subagent.resumeReport.lastMessage'),
+              ]) {
+                final last = messageIdMap[row.data[key]];
+                if (last == null || last == row.data[key]) continue;
                 await _db.customStatement(
-                  r"UPDATE conversation_rows SET extras_json=json_set(extras_json,'$.subagent.lastMessage',?) WHERE id=?",
-                  [last, targetId],
+                  'UPDATE conversation_rows SET extras_json=json_set(extras_json,?,?) WHERE id=?',
+                  [path, last, targetId],
+                );
+              }
+              if (mappedIds[row.data['anchor']] case final String anchor) {
+                await _db.customStatement(
+                  r"""UPDATE conversation_rows SET extras_json=json_set(extras_json,
+                    '$.subagent.resume.message',?,
+                    '$.subagent.resume.group',(SELECT COALESCE(group_id,id) FROM message_rows WHERE id=?))
+                    WHERE id=?""",
+                  [anchor, anchor, targetId],
                 );
               }
             }
@@ -7715,7 +7744,21 @@ WHERE g.conversation_id=? AND g.anchor_order>?
       '0, reasoning_start_at, reasoning_finished_at, translation, '
       'reasoning_segments_json, target_group, version, prompt_tokens, '
       'completion_tokens, cached_tokens, duration_ms, message_order, updated_at, '
-      'sender_id, extras_json FROM mapped JOIN merge_source.message_rows m '
+      'sender_id, '
+      "CASE WHEN m.extras_json IS NULL OR m.extras_json IN ('','{}') "
+      "THEN json_set('{}','\$.memoryOrigin',json_object('unknown',1)) "
+      "WHEN json_valid(m.extras_json)=0 OR json_type(m.extras_json)<>'object' "
+      'THEN m.extras_json '
+      "WHEN json_type(m.extras_json,'\$.memoryOrigin')='object' "
+      "AND (("
+      "json_type(m.extras_json,'\$.memoryOrigin.messageId')='text' "
+      "AND length(json_extract(m.extras_json,'\$.memoryOrigin.messageId'))>0 "
+      "AND json_type(m.extras_json,'\$.memoryOrigin.conversationId')='text' "
+      "AND length(json_extract(m.extras_json,'\$.memoryOrigin.conversationId'))>0"
+      ") OR json_extract(m.extras_json,'\$.memoryOrigin.unknown')=1) "
+      'THEN m.extras_json '
+      "ELSE json_set(m.extras_json,'\$.memoryOrigin',json_object('unknown',1)) END "
+      'FROM mapped JOIN merge_source.message_rows m '
       'ON m.id = mapped.original',
       copyArgs,
     );
@@ -9930,6 +9973,38 @@ FROM json_each(?2) s WHERE NOT EXISTS (
     return jsonEncode(extras);
   }
 
+  /// A copied message keeps its original root; copies of copies never create
+  /// a new root. Unknown formats are preserved untouched, and existing valid
+  /// markers win over the local row identity.
+  String _stampCopiedMemoryOrigin(String raw, MessageRow message) {
+    Map<String, dynamic>? extras;
+    if (raw.isEmpty || raw == '{}') {
+      extras = <String, dynamic>{};
+    } else {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) return raw;
+        extras = decoded.map((key, value) => MapEntry(key.toString(), value));
+      } catch (_) {
+        return raw;
+      }
+    }
+    final existing = extras['memoryOrigin'];
+    if (existing is Map &&
+        existing['messageId'] is String &&
+        (existing['messageId'] as String).isNotEmpty &&
+        existing['conversationId'] is String &&
+        (existing['conversationId'] as String).isNotEmpty) {
+      return raw;
+    }
+    if (existing is Map && existing['unknown'] == 1) return raw;
+    extras['memoryOrigin'] = {
+      'messageId': message.id,
+      'conversationId': message.conversationId,
+    };
+    return jsonEncode(extras);
+  }
+
   String _encodeTokenExtras(
     String existing, {
     int? reasoningTokens,
@@ -10041,6 +10116,33 @@ FROM json_each(?2) s WHERE NOT EXISTS (
       assistantId: assistantId,
       dropInvisibleRelated: true,
     );
+  }
+
+  /// R1 projection only: explicit, active instructions saved by this assistant.
+  /// Missing source must not inherit MemoryEntry.fromPayload's legacy default.
+  Future<List<MemoryEntry>> readManualInstructions(String assistantId) async {
+    final rows = await _db
+        .customSelect(
+          r'''
+          SELECT payload FROM memory_entry_rows
+          WHERE scope = 'assistant' AND assistant_id = ?
+            AND type = 'instruction' AND status = 'active'
+            AND length(CAST(payload AS BLOB)) <= 8192
+            AND CASE WHEN json_valid(payload)
+              THEN json_extract(payload, '$.source') = 'manual'
+              ELSE 0 END
+          ORDER BY entry_updated_at DESC, id ASC LIMIT 16;
+          ''',
+          variables: [Variable<String>(assistantId)],
+          readsFrom: {_db.memoryEntryRows},
+        )
+        .get();
+    return [
+      for (final row in rows)
+        MemoryEntry.fromPayload(
+          jsonDecode(row.read<String>('payload')) as Map<String, dynamic>,
+        ),
+    ];
   }
 
   /// Counts active visible memories by [MemoryType] for [assistantId].

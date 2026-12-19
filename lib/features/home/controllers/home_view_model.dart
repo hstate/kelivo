@@ -29,6 +29,7 @@ import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/logging/flutter_logger.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
+import '../services/memory_pipeline_access.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../core/services/memory/memory_trace.dart';
 import '../../../core/utils/token_estimator.dart';
@@ -551,12 +552,34 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   void _onStreamFinished(String conversationId) {
+    _wakeIsolatedWriter();
     onStreamFinished?.call(conversationId);
   }
 
+  void _wakeIsolatedWriter() {
+    try {
+      _contextProvider.read<MemoryPipelineService?>()?.wakeWriter();
+    } catch (_) {
+      // Missing or disposed test hosts must not affect chat completion.
+    }
+  }
+
   Future<void> _onAssistantMessageFinished(ChatMessage message) async {
+    var isolated = false;
+    try {
+      final pipeline = readMemoryPipelineSafely(_contextProvider);
+      if (pipeline?.usesIsolatedWriter ?? false) {
+        isolated = true;
+        final generatedBy = _chatActions.takeGenerationAssistantId(message.id);
+        if (generatedBy != null) {
+          pipeline!.observeWriterCompletion(message, generatedBy);
+        }
+      }
+    } catch (_) {
+      // The persisted assistant reply is independent of memory state.
+    }
     await onAssistantMessageFinished?.call(message);
-    _onMaybeOrganizeMemory(message.conversationId);
+    if (!isolated) _onMaybeOrganizeMemory(message.conversationId);
   }
 
   /// Schedule background memory organize after a successful finalize (§12.1).

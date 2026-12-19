@@ -187,6 +187,8 @@ class MediaCapabilities {
   const MediaCapabilities({
     required this.aspectRatios,
     this.maxPerRequest = 1,
+    this.variableImageCount = false,
+    this.layerCounts = const [],
     this.requestTimeout,
     this.customImageEndpoint = false,
     this.protocolFrameRoles,
@@ -243,6 +245,8 @@ class MediaCapabilities {
     bool? supportsNegativePrompt,
   }) : aspectRatios = aspectRatios ?? base.aspectRatios,
        maxPerRequest = base.maxPerRequest,
+       variableImageCount = base.variableImageCount,
+       layerCounts = base.layerCounts,
        requestTimeout = base.requestTimeout,
        customImageEndpoint = base.customImageEndpoint,
        protocolFrameRoles = base.protocolFrameRoles,
@@ -281,6 +285,17 @@ class MediaCapabilities {
 
   final List<String> aspectRatios;
   final int maxPerRequest;
+
+  /// The model chooses the output count. Keep every returned image and
+  /// count it towards the batch target before sending another request.
+  final bool variableImageCount;
+
+  /// Suggested layer counts for a single reference, independent of batch size.
+  final List<String> layerCounts;
+  bool get supportsLayers =>
+      layerCounts.isNotEmpty &&
+      maxReferenceImages > 0 &&
+      formats.contains('png');
   final Duration? requestTimeout;
   // OpenAI-compatible relays can accept additional images, n, and optional
   // JSON parameters even when an unlisted model has conservative defaults.
