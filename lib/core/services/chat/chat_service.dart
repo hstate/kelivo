@@ -166,6 +166,10 @@ class ChatService extends ChangeNotifier {
   bool _assetCleanupClosing = false;
   String? _currentConversationId;
   final Map<String, List<ChatMessage>> _messagesCache = {};
+
+  bool get hasTemporaryGeneration => _temporaryConversationIds.any(
+    (id) => _messagesCache[id]?.any((message) => message.isStreaming) ?? false,
+  );
   final _removedImageRevisions = StreamController<Set<String>>.broadcast(
     sync: true,
   );
@@ -532,6 +536,11 @@ class ChatService extends ChangeNotifier {
   }
 
   String? get currentConversationId => _currentConversationId;
+
+  /// Temporary chat ids kept only in memory (including temporary forks).
+  /// Search and other model-facing scopes must exclude them explicitly.
+  Set<String> get temporaryConversationIds =>
+      Set<String>.unmodifiable(_temporaryConversationIds);
 
   bool isTemporaryConversation(String? id) {
     return id != null &&

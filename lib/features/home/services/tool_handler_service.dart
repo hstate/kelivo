@@ -32,6 +32,7 @@ import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/browser/browser_tools_service.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
+import 'memory_pipeline_access.dart';
 import '../../../core/services/memory/memory_tools.dart';
 import '../../../core/services/search/search_tool_service.dart';
 import '../../../core/services/search/web_fetch_service.dart';
@@ -360,8 +361,10 @@ class ToolHandlerService {
       }
     }
 
-    // Memory tools (§10.1)
-    if (settings.legacyMemoryMode) {
+    // Memory tools (§10.1). The isolated engine must never expose legacy
+    // create/edit/delete templates even if the old mode flag is toggled.
+    final isolatedMemory = isolatedMemoryWriterEnabled(contextProvider);
+    if (settings.legacyMemoryMode && !isolatedMemory) {
       if (assistant?.enableMemory == true && supportsTools) {
         toolDefs.addAll(
           MemoryTools.legacyDefinitions(settings.resolvedMemoryPromptLang),
@@ -372,7 +375,8 @@ class ToolHandlerService {
         MemoryTools.buildDefinitions(
           lang: settings.resolvedMemoryPromptLang,
           assistant: assistant,
-          allowMemoryWrites: !_isTemporaryConversation(conversationId),
+          allowMemoryWrites:
+              !isolatedMemory && !_isTemporaryConversation(conversationId),
         ),
       );
     }
@@ -1116,6 +1120,18 @@ class ToolHandlerService {
     required bool Function() canUseUserProfile,
   }) async {
     final settings = contextProvider.read<SettingsProvider>();
+    final isolatedPipeline = readMemoryPipelineSafely(contextProvider);
+    if (isolatedPipeline?.usesIsolatedWriter == true &&
+        (MemoryTools.allToolNames.contains(name) ||
+            MemoryTools.legacyToolNames.contains(name))) {
+      if (assistant == null) return null;
+      return isolatedPipeline!.memoryEngine?.handleTool(
+        name: name,
+        args: args,
+        assistantId: assistant.id,
+        conversationId: conversationId,
+      );
+    }
     if (settings.legacyMemoryMode) {
       if (MemoryTools.allToolNames.contains(name)) return null;
       return _handleLegacyMemoryToolCall(name, args, assistant);

@@ -368,6 +368,7 @@ class ChatApiService {
     required ProviderConfig config,
     required String modelId,
     required List<Map<String, dynamic>> messages,
+    Future<List<Map<String, dynamic>>> Function()? resolveDispatchMessages,
     List<String>? userImagePaths,
     ReasoningRequest reasoning = ReasoningRequest.auto,
     double? temperature,
@@ -558,6 +559,7 @@ class ChatApiService {
               config: config,
               modelId: modelId,
               messages: safeMessages,
+              resolveDispatchMessages: resolveDispatchMessages,
               userImagePaths: safeUserImagePaths,
               reasoning: reasoning,
               temperature: temperature,
@@ -709,6 +711,7 @@ class ChatApiService {
     String? serviceTier,
     required String modelId,
     required List<Map<String, dynamic>> messages,
+    Future<List<Map<String, dynamic>>> Function()? resolveDispatchMessages,
     List<String>? userImagePaths,
     ReasoningRequest reasoning = ReasoningRequest.auto,
     double? temperature,
@@ -728,6 +731,14 @@ class ChatApiService {
     required CodexTurnState? codexTurnState,
     required StreamRoundRunner retryRound,
   }) async* {
+    if (sessionToken.isCancelled) {
+      throw http.ClientException('cancelled');
+    }
+    // Re-evaluate access, provenance and current request content for every
+    // actual attempt, including transport retries after a backoff.
+    final dispatchMessages = resolveDispatchMessages == null
+        ? messages
+        : _sanitizeMessages(await resolveDispatchMessages());
     if (sessionToken.isCancelled) {
       throw http.ClientException('cancelled');
     }
@@ -757,7 +768,7 @@ class ChatApiService {
           client,
           config,
           modelId,
-          messages,
+          dispatchMessages,
           userImagePaths: userImagePaths,
           extraHeaders: extraHeaders,
         );
@@ -767,7 +778,7 @@ class ChatApiService {
             client,
             config,
             modelId,
-            messages,
+            dispatchMessages,
             conversationId: conversationId,
             serviceTier: serviceTier,
             userImagePaths: userImagePaths,
@@ -789,7 +800,7 @@ class ChatApiService {
             client,
             config,
             modelId,
-            messages,
+            dispatchMessages,
             conversationId: conversationId,
             serviceTier: serviceTier,
             userImagePaths: userImagePaths,
@@ -812,7 +823,7 @@ class ChatApiService {
           client,
           config,
           modelId,
-          messages,
+          dispatchMessages,
           userImagePaths: userImagePaths,
           reasoning: reasoning,
           temperature: temperature,
@@ -836,7 +847,7 @@ class ChatApiService {
             client: client,
             config: config,
             modelId: modelId,
-            messages: messages,
+            messages: dispatchMessages,
             userImagePaths: userImagePaths,
             reasoning: reasoning,
             temperature: temperature,
@@ -855,7 +866,7 @@ class ChatApiService {
             client,
             config,
             modelId,
-            messages,
+            dispatchMessages,
             userImagePaths: userImagePaths,
             reasoning: reasoning,
             temperature: temperature,
@@ -874,7 +885,7 @@ class ChatApiService {
             client,
             config,
             modelId,
-            messages,
+            dispatchMessages,
             userImagePaths: userImagePaths,
             reasoning: reasoning,
             temperature: temperature,

@@ -118,6 +118,17 @@ final class BackupPortability {
           ChatStorageMetaKeys.pendingImageCopies,
         ],
       );
+      // v2 memory runtime state must not travel in a backup or be restored:
+      // task rows carry run tokens and pending windows; rebuild drafts and
+      // dirty/generation markers are device-local scheduling state. User
+      // corrections, exclusions, clear boundaries, facts and claims remain.
+      await database.customStatement(
+        'DELETE FROM chat_storage_meta_rows WHERE '
+        "key GLOB 'memory.writer.v1.task.*' OR "
+        "key GLOB 'memory.engine.v1.claimdraft.*' OR "
+        "key GLOB 'memory.engine.v1.claimrebuild.*' OR "
+        "key GLOB 'memory.engine.v1.generation.*';",
+      );
       if (!scope.includes(BackupCategory.creations)) {
         await MediaRepository(database).clear();
       } else {

@@ -1169,6 +1169,7 @@ class MyApp extends StatelessWidget {
           create: (ctx) {
             final memoryV2 = ctx.read<MemoryProviderV2>();
             return MemoryPipelineService(
+              useIsolatedWriter: true,
               chatService: ctx.read<ChatService>(),
               repository: memoryV2.repository,
               chatRepository: memoryV2.chatRepository,
@@ -1177,6 +1178,7 @@ class MyApp extends StatelessWidget {
               memoryV2: () => ctx.read<MemoryProviderV2>(),
             );
           },
+          dispose: (_, service) => service.dispose(),
         ),
         ChangeNotifierProvider(
           create: (ctx) {

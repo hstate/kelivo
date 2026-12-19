@@ -9,6 +9,7 @@ import '../../../core/services/api/providers/zhipu_layout_parsing.dart';
 import '../../../core/models/context_operation.dart';
 import '../../../core/models/image_context.dart';
 import '../../../core/services/api/request_image_context.dart';
+import '../../../core/services/api/request_token_estimate.dart';
 import '../../intelligent_ui/host/ui_context_submission.dart';
 import 'package:Kelivo/core/providers/external_mounts_provider.dart';
 import 'dart:async';
@@ -40,12 +41,18 @@ import '../../../l10n/app_localizations.dart';
 import '../../../core/services/logging/context_logger.dart';
 import '../../../core/services/logging/context_log_models.dart';
 import '../../../core/services/memory/memory_block_builder.dart';
+import '../../../core/services/memory/memory_defaults_format.dart';
+import '../../../core/services/memory/memory_engine.dart';
+import '../../../core/services/memory/memory_engine_policy.dart';
+import '../../../core/services/memory/memory_pipeline.dart';
+import 'memory_pipeline_access.dart';
 import '../../../core/services/memory/memory_profile_history.dart';
 import '../../../core/services/skills/skills_service.dart';
 import '../../../core/services/workspace/workspace_runtime.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
 import '../../../core/services/workspace/workspace_tools_service.dart';
 import '../../../core/utils/multimodal_input_utils.dart';
+import '../../../core/utils/token_estimator.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../utils/kelivo_file_uri.dart';
 import '../../../utils/assistant_regex.dart';
@@ -146,6 +153,11 @@ class PreparedGeneration {
 ///
 /// UI updates are communicated through callbacks to maintain separation.
 class MessageGenerationService {
+  bool _isolatedMemoryEnabled() => isolatedMemoryWriterEnabled(contextProvider);
+
+  MemoryEngine? _memoryEngineOrNull() =>
+      readMemoryPipelineSafely(contextProvider)?.memoryEngine;
+
   MessageGenerationService({
     required this.chatService,
     required this.messageBuilderService,
@@ -187,6 +199,7 @@ class MessageGenerationService {
     DateTime? promptTime,
     bool forceResponses = false,
     bool applyMessageLimit = true,
+    bool injectIsolatedMemoryPreview = true,
     required List<ChatMessage> messages,
     required Map<String, int> versionSelections,
     required Conversation? currentConversation,
@@ -210,9 +223,11 @@ class MessageGenerationService {
       runtimeProvider = contextProvider.read<WorkspaceRuntimeProvider>();
       externalMounts = contextProvider.read<ExternalMountsProvider?>();
     } catch (_) {}
+    final isolatedMemory = _isolatedMemoryEnabled();
     messages = await profileAwareHistory(
       messages,
-      includeUserProfile: assistant?.canUseUserProfile ?? false,
+      includeUserProfile:
+          !isolatedMemory && (assistant?.canUseUserProfile ?? false),
       repository: chatService.chatRepositoryOrNull,
     );
 
@@ -309,12 +324,14 @@ class MessageGenerationService {
       conversation: promptConversation,
       promptTime: promptTime,
     );
-    await messageBuilderService.injectMemoryAndRecentChats(
-      apiMessages,
-      assistant,
-      settings: settings,
-      currentConversationId: currentConversation?.id,
-    );
+    if (!isolatedMemory) {
+      await messageBuilderService.injectMemoryAndRecentChats(
+        apiMessages,
+        assistant,
+        settings: settings,
+        currentConversationId: currentConversation?.id,
+      );
+    }
 
     final hasBuiltInSearch = messageBuilderService.hasBuiltInSearch(
       settings,
@@ -409,10 +426,11 @@ class MessageGenerationService {
           discoverWorkspaceTools &&
           ModelSpecResolver.instance.spec(cfg, modelId).supportsTool,
     );
+    final modelSpec = ModelSpecResolver.instance.spec(cfg, modelId);
     final delegationModels =
         !builtInToolsOnly &&
             Delegation.canDelegate(assistant, currentConversation) &&
-            ModelSpecResolver.instance.spec(cfg, modelId).supportsTool
+            modelSpec.supportsTool
         ? Delegation.modelChoices(settings)
         : const <String, SubagentModel>{};
     final toolDefs = builtInToolsOnly
@@ -456,6 +474,17 @@ class MessageGenerationService {
         ].join('\n'),
       );
     }
+    if (isolatedMemory && injectIsolatedMemoryPreview && assistantId != null) {
+      await _injectIsolatedMemoryPreview(
+        apiMessages,
+        assistantId: assistantId,
+        conversationId: currentConversation?.id,
+        toolDefs: toolDefs,
+        assistant: assistant,
+        spec: modelSpec,
+        kind: kind,
+      );
+    }
     return UnprocessedRequestContext(
       selectedMessages: selectedMessages,
       apiMessages: apiMessages,
@@ -483,9 +512,11 @@ class MessageGenerationService {
     final assistant = assistantId == null
         ? null
         : contextProvider.read<AssistantProvider>().getById(assistantId);
+    final isolatedMemory = _isolatedMemoryEnabled();
     messages = await profileAwareHistory(
       messages,
-      includeUserProfile: assistant?.canUseUserProfile ?? false,
+      includeUserProfile:
+          !isolatedMemory && (assistant?.canUseUserProfile ?? false),
       repository: chatService.chatRepositoryOrNull,
     );
     final conversation = chatService.getConversation(conversationId);
@@ -528,7 +559,9 @@ class MessageGenerationService {
     );
     for (final message in messages.reversed) {
       final frozen = prompts?[message.id];
-      if (frozen == null || !frozen.carriesMemorySnapshot) continue;
+      if (isolatedMemory || frozen == null || !frozen.carriesMemorySnapshot) {
+        continue;
+      }
       final split = MemoryBlockBuilder.splitInjectedPrefix(
         frozen.payload,
         includeUserProfile: assistant?.canUseUserProfile ?? false,
@@ -553,6 +586,72 @@ class MessageGenerationService {
       mcpToolNames: const {},
       images: const [],
     ).referenceText;
+  }
+
+  Future<void> _injectIsolatedMemoryPreview(
+    List<Map<String, dynamic>> apiMessages, {
+    required String assistantId,
+    required String? conversationId,
+    required List<Map<String, dynamic>> toolDefs,
+    required Assistant? assistant,
+    required ModelSpec spec,
+    required ProviderKind kind,
+  }) async {
+    final engine = _memoryEngineOrNull();
+    if (engine == null) return;
+    // The current user body is the only intent input; quoted, code and URL
+    // material is stripped by the pure relevance rules.
+    var query = '';
+    for (final message in apiMessages.reversed) {
+      if (message['role'] != 'user') continue;
+      final content = message['content'];
+      if (content is String) {
+        query = content;
+      } else if (content is List) {
+        final buffer = StringBuffer();
+        for (final part in content) {
+          if (part is Map && part['type'] == 'text' && part['text'] is String) {
+            buffer.write(part['text']);
+          }
+        }
+        query = buffer.toString();
+      }
+      break;
+    }
+    final inputTokens = estimateRequestInput({
+      'messages': apiMessages,
+      'tools': toolDefs,
+    }, kind);
+    // `estimateRequestInput` already charges image and attachment tokens via
+    // its wire projection, so media tokens are not subtracted again.
+    final budget = isolatedMemoryTokenBudget(
+      contextWindow: spec.contextWindow,
+      maxTokens: assistant?.maxTokens,
+      maxOutput: spec.maxOutput,
+      inputTokens: inputTokens,
+    );
+    if (budget <= 0) return;
+    // Defaults are fresh and read-only: no freezing, OCR or model call. The
+    // selection and its dependency cache are revalidated on every dispatch.
+    final defaults = await engine.recallInstructionDefaults(
+      assistantId,
+      MemoryEnginePurpose.preview,
+      stream: conversationId,
+      query: query,
+      budgetTokens: budget,
+      temporaryStreams: chatService.temporaryConversationIds,
+    );
+    if (defaults.isEmpty) return;
+    final suffix = MemoryEngine.formatDefaultsSuffixWithinTokenBudget(
+      defaults,
+      budget,
+    );
+    if (suffix.isEmpty) return;
+    messageBuilderService.appendToSystemMessage(
+      apiMessages,
+      suffix,
+      source: ContextSource.memorySnapshot,
+    );
   }
 
   Future<ContextAssemblyPreview> previewContextAssembly({
@@ -649,6 +748,7 @@ class MessageGenerationService {
     );
     // Reuse the send path to include the live memory snapshot and frozen user
     // prompts. Previewing must never freeze a draft, run OCR, or write extras.
+    final isolatedMemory = _isolatedMemoryEnabled();
     await messageBuilderService.processUserMessagesForApi(
       packed.apiMessages,
       settings,
@@ -657,6 +757,7 @@ class MessageGenerationService {
       sourceMessages: requestMessages,
       imageFilteredRevisions: excludedAttachments.affectedRevisions,
       previewOnly: true,
+      isolatedMemory: isolatedMemory,
       nativePdfInput: ModelSpecResolver.instance
           .spec(packed.cfg, modelId)
           .supportsPdfInput,
@@ -859,9 +960,14 @@ class MessageGenerationService {
       imageSettings.excluded,
     );
     final requestMessages = excludedAttachments.messages;
+    final isolatedMemory = _isolatedMemoryEnabled();
     final packed = await assembleUnprocessedRequestContext(
       messages: requestMessages,
       discoverWorkspaceTools: true,
+      // The isolated dispatch path rebuilds its own request and revalidates
+      // memory at send time; unsupported requests degrade to clean chat
+      // without a stale preview block.
+      injectIsolatedMemoryPreview: false,
       imageFilteredRevisions: excludedAttachments.affectedRevisions,
       versionSelections: versionSelections,
       currentConversation: currentConversation,
@@ -934,6 +1040,7 @@ class MessageGenerationService {
             sourceMessages: requestMessages,
             imageFilteredRevisions: excludedAttachments.affectedRevisions,
             sandboxDataFiles: sandboxDataFiles,
+            isolatedMemory: isolatedMemory,
             nativePdfInput: nativePdfInput,
             workspaceAttachments: localAttachments,
             useWorkspaceForDocuments: hasWorkspaceFileTools,

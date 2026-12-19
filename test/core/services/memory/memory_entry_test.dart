@@ -57,6 +57,23 @@ void main() {
       final id = MemoryEntry.newId();
       expect(id, matches(RegExp(r'^mem_[0-9a-f]{8}$')));
     });
+
+    test('missing source stays unknown and is not promoted to manual', () {
+      final entry = MemoryEntry.fromPayload({
+        'id': 'mem_00000001',
+        'scope': 'assistant',
+        'assistantId': 'a1',
+        'type': 'instruction',
+        'status': 'active',
+        'content': 'legacy without source',
+        'relatedIds': const <String>[],
+        'createdAt': 1,
+        'updatedAt': 1,
+      });
+      expect(entry.sourceKnown, isFalse);
+      expect(entry.toPayload().containsKey('source'), isFalse);
+      expect(entry.copyWith(content: 'edited').sourceKnown, isFalse);
+    });
   });
 
   group('UserProfileField', () {
