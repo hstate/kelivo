@@ -1352,6 +1352,20 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
               ],
           ];
           final text = item.text.replaceAll(RegExp(r'\s+'), ' ');
+          if (item.kind != MemoryWriterCandidateKind.forgetRequest &&
+              !writerIdentitySupportedBySources(text, [
+                for (final alias in item.sources) sources[alias]!.text,
+              ])) {
+            await putReviewCandidate(
+              assistantId: task.assistant,
+              kind: item.kind.name,
+              statement: text,
+              replaces: item.replaces,
+              reason: 'identity_unverified',
+              now: DateTime.fromMillisecondsSinceEpoch(nowMs, isUtc: true),
+            );
+            continue;
+          }
           String kind = item.kind.name;
           var oldFacts = const <String, Map<String, dynamic>>{};
           var oldClaims = const <String, Map<String, dynamic>>{};
