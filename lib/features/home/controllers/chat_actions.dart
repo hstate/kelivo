@@ -2996,8 +2996,12 @@ class ChatActions {
             modelId: ctx.modelId,
             assistantId: assistantId,
             messagesOverride: messages,
+            includeIsolatedMemory: false,
           );
-          return preview.apiMessages;
+          return [
+            for (final message in preview.baseApiMessages)
+              Map<String, dynamic>.of(message),
+          ];
         }
 
         Future<int?> estimateFixed() async {

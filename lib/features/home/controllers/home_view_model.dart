@@ -1525,6 +1525,7 @@ class HomeViewModel extends ChangeNotifier {
             // Coverage is recorded from this selection, so never trim it again.
             applyMessageLimit: false,
             forceResponses: true,
+            includeIsolatedMemory: false,
             promptTime: referenceTime,
           );
       final scope = nativeCompactionScope(config);

@@ -619,6 +619,7 @@ class MessageGenerationService {
     DateTime? promptTime,
     bool forceResponses = false,
     bool applyMessageLimit = true,
+    bool includeIsolatedMemory = true,
     required String conversationId,
     required String providerKey,
     required String modelId,
@@ -629,6 +630,7 @@ class MessageGenerationService {
     promptTime: promptTime,
     forceResponses: forceResponses,
     applyMessageLimit: applyMessageLimit,
+    includeIsolatedMemory: includeIsolatedMemory,
     conversationId: conversationId,
     providerKey: providerKey,
     modelId: modelId,
@@ -646,6 +648,7 @@ class MessageGenerationService {
     List<ChatMessage>? messagesOverride,
   }) => _contextAssembly(
     fixedContextStart: fixedContextStart,
+    includeIsolatedMemory: false,
     conversationId: conversationId,
     providerKey: providerKey,
     modelId: modelId,
@@ -659,6 +662,7 @@ class MessageGenerationService {
     DateTime? promptTime,
     bool forceResponses = false,
     bool applyMessageLimit = true,
+    bool includeIsolatedMemory = true,
     required String conversationId,
     required String providerKey,
     required String modelId,
@@ -749,7 +753,14 @@ class MessageGenerationService {
         ),
       );
     }
-    if (isolatedMemory && assistantId != null) {
+    // Keep the clean host request separate from the preview-only memory
+    // block. Compaction replacements and history rebuilds must consume this
+    // list, never the displayed preview with an unmarked memory body.
+    final baseApiMessages = [
+      for (final message in packed.apiMessages)
+        Map<String, dynamic>.of(message),
+    ];
+    if (isolatedMemory && includeIsolatedMemory && assistantId != null) {
       // Same host request, same estimator and same selector as the send path,
       // applied once the request has finished changing, so the preview shows
       // the block that fits the request that will be sent.
@@ -771,6 +782,7 @@ class MessageGenerationService {
     return ContextAssemblyPreview.fromApiMessages(
       imageContext: imageContext,
       apiMessages: packed.apiMessages,
+      baseApiMessages: baseApiMessages,
       mcpToolNames: {
         for (final tool in packed.toolDefs)
           if (tool['function'] case {'name': final String name})
