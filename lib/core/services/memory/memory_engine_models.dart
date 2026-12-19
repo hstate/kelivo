@@ -1,3 +1,4 @@
+import '../../models/memory_entry.dart';
 import 'memory_cognition.dart';
 import 'memory_engine_policy.dart';
 
@@ -124,6 +125,41 @@ final class MemoryEngineClaimRead {
   final bool truncated;
 }
 
+/// Bounded, content-free page of usable automatic claims for management
+/// screens. [nextCursor] is the opaque keyset cursor to pass to the next call
+/// (`null` when no claim rows remain); items are never cached across calls.
+final class MemoryEngineClaimPage {
+  const MemoryEngineClaimPage({
+    required this.items,
+    required this.nextCursor,
+    this.denied = 0,
+    this.unknown = 0,
+    this.totalScanned = 0,
+    this.rowsRead = 0,
+    this.pages = 0,
+    this.truncated = false,
+  });
+
+  final List<MemoryEngineClaim> items;
+  final String? nextCursor;
+  final int denied;
+  final int unknown;
+  final int totalScanned;
+
+  /// Bounded read telemetry for the claim read caps, not user content.
+  final int rowsRead;
+  final int pages;
+
+  /// True when this call stopped before covering every remaining row because a
+  /// scan/verification cap was reached, or because the usable limit was hit
+  /// while more claim rows exist. Unvalidated rows are never returned.
+  final bool truncated;
+
+  bool get hasMore => nextCursor != null;
+
+  static const empty = MemoryEngineClaimPage(items: [], nextCursor: null);
+}
+
 final class MemoryEngineExclusionTarget {
   const MemoryEngineExclusionTarget({
     required this.stream,
@@ -159,6 +195,20 @@ enum MemoryConsolidationOutcome {
   stale,
   failed,
   denied,
+  cancelled,
+}
+
+/// Content-free progress for a full claim rebuild. Completed batches remain
+/// durable so an interrupted rebuild can be resumed without redoing them.
+final class ClaimRebuildProgress {
+  const ClaimRebuildProgress({required this.completed, required this.total});
+
+  final int completed;
+  final int total;
+
+  bool get inProgress => total > 0 && completed < total;
+
+  static const empty = ClaimRebuildProgress(completed: 0, total: 0);
 }
 
 final class MemoryConsolidationFact {
@@ -179,12 +229,17 @@ final class MemoryConsolidationInput {
     required this.claims,
     required this.snapshot,
     required this.dirty,
+    this.truncated = false,
   });
 
   final List<MemoryConsolidationFact> facts;
   final List<MemoryEngineClaim> claims;
   final String snapshot;
   final bool dirty;
+
+  /// True when the bounded read could not cover every eligible fact or claim.
+  /// A full rebuild must not treat a partial view as the complete memory set.
+  final bool truncated;
 }
 
 final class ClaimRebuildState {
@@ -215,4 +270,131 @@ final class MemoryEngineControlResult {
   final int? revision;
   final int affected;
   final MemoryEngineExclusionImpact? impact;
+}
+
+enum MemoryWriterActivity { idle, waiting, running, blocked }
+
+/// Bounded, content-free view of the isolated writer's durable tasks for one
+/// assistant. Used by the status UI; never includes prompts or responses.
+final class MemoryWriterProgress {
+  const MemoryWriterProgress({
+    required this.activity,
+    required this.queued,
+    required this.running,
+    required this.blocked,
+    this.lastCompletedAt,
+    this.legacyFrozen = false,
+    this.legacyFreezeReason = '',
+  });
+
+  final MemoryWriterActivity activity;
+  final int queued;
+  final int running;
+  final int blocked;
+  final DateTime? lastCompletedAt;
+
+  /// True while the §12 legacy progress freeze blocks automatic learning for
+  /// this assistant. Existing legacy progress has no safe mapping to v2
+  /// source cursors, so the UI must ask the user before any future-only
+  /// start; nothing in this view changes that state. A malformed freeze
+  /// marker also reports true (fail closed).
+  final bool legacyFrozen;
+
+  /// Stable reason code when [legacyFrozen] is true (`legacy_progress`,
+  /// `legacy_auto_memory`, `legacy_state_unreadable`,
+  /// `invalid_legacy_marker`); empty otherwise. Never user-facing text.
+  final String legacyFreezeReason;
+
+  static const empty = MemoryWriterProgress(
+    activity: MemoryWriterActivity.idle,
+    queued: 0,
+    running: 0,
+    blocked: 0,
+    legacyFrozen: false,
+    legacyFreezeReason: '',
+  );
+}
+
+/// Durable journal entry for one cross-store fact correction. The target fact
+/// is parked as `pending` (never recalled) until the manual replacement is
+/// durably saved and the correction commits; a crash is resumed by idempotent
+/// operation id instead of leaving both old and new truths active.
+final class MemoryPendingFactCorrection {
+  const MemoryPendingFactCorrection({
+    required this.operationId,
+    required this.assistantId,
+    required this.factId,
+    required this.expectedRevision,
+    required this.replacement,
+    required this.replacementScope,
+    required this.replacementAssistantId,
+    required this.at,
+    required this.isInstruction,
+    this.reviewId,
+  });
+
+  final String operationId;
+  final String assistantId;
+  final String factId;
+  final int expectedRevision;
+  final String replacement;
+  final MemoryScope replacementScope;
+  final String? replacementAssistantId;
+  final DateTime at;
+  final bool isInstruction;
+  final String? reviewId;
+}
+
+/// One unverified candidate kept for user review. It is never injected as
+/// memory and never counts as evidence until the user resolves it.
+final class MemoryReviewItem {
+  const MemoryReviewItem({
+    required this.id,
+    required this.assistantId,
+    required this.kind,
+    required this.statement,
+    required this.reason,
+    required this.at,
+    this.replaces,
+    this.targetFactId,
+    this.targetRevision,
+    this.targetClaimId,
+    this.targetClaimRevision,
+  });
+
+  final String id;
+  final String assistantId;
+  final String kind;
+  final String statement;
+  final String? replaces;
+  final String reason;
+  final DateTime at;
+
+  /// When a conflict review was produced from a specific saved fact, this
+  /// identifies the exact row and expected revision so adopting the review
+  /// can retire it with compare-and-set semantics. Non-conflict reviews leave
+  /// both fields null.
+  final String? targetFactId;
+  final int? targetRevision;
+
+  /// Exact saved (or just-built) automatic claim a conflict review
+  /// contradicted, with its expected revision. Adoption archives it instead
+  /// of a fact; conflict reviews target either a fact or a claim.
+  final String? targetClaimId;
+  final int? targetClaimRevision;
+}
+
+/// One still-accessible source excerpt for the "View sources" dialog. It is
+/// read fresh on demand; titles and excerpts are never served from a cached
+/// memory snapshot.
+final class MemoryEngineSourceSnippet {
+  const MemoryEngineSourceSnippet({
+    required this.title,
+    required this.text,
+    this.at,
+  });
+
+  final String title;
+  final String text;
+  final DateTime? at;
 }

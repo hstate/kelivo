@@ -21119,4 +21119,363 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subagentSend => 'Send instructions';
+
+  @override
+  String get memoryInsightsTitle => 'What it knows about you';
+
+  @override
+  String get memoryInsightsSubtitle =>
+      'What was learned from chats and inferred conclusions are shown separately. Items disappear when their sources are no longer valid.';
+
+  @override
+  String get memoryInsightsEmpty =>
+      'Nothing has been learned for this assistant yet. With memory and automatic learning enabled, processing starts after a chat reply is saved.';
+
+  @override
+  String get memoryInsightsUnavailable =>
+      'Memory can\'t be read right now. It may be disabled, unauthorized, or temporarily unavailable.';
+
+  @override
+  String get memoryInsightsExplicitSection => 'Explicit instructions';
+
+  @override
+  String get memoryInsightsLearnedSection => 'Learned from chats';
+
+  @override
+  String get memoryInsightsClaimsSection => 'Inferred patterns';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return 'Sources: $count';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return 'From $count conversations';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return 'Based on $count facts';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return 'When: $when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return 'Exceptions: $exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => 'Corrected by you';
+
+  @override
+  String get memoryInsightsObserveBadge => 'Observation';
+
+  @override
+  String get memoryInsightsFactBadge => 'Fact';
+
+  @override
+  String get memoryInsightsCorrectionBadge => 'Correction';
+
+  @override
+  String get memoryInsightsClaimBadge => 'Inferred';
+
+  @override
+  String get memoryInsightsClaimPreference => 'Preference';
+
+  @override
+  String get memoryInsightsClaimRule => 'Rule';
+
+  @override
+  String get memoryInsightsClaimBackground => 'Confirmed background';
+
+  @override
+  String get memoryInsightsClaimProject => 'Ongoing project';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      'Saving replaces this automatic memory with a manual memory of yours. Inferences that relied on the old content stop being used.';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      'After deletion it will no longer be used in replies, and inferences that rely on it will stop being used. Chats and manual memories are not deleted.';
+
+  @override
+  String get memoryInsightsSaved => 'Saved';
+
+  @override
+  String get memoryInsightsDeleted => 'Deleted';
+
+  @override
+  String get memoryInsightsWriteConflict =>
+      'This memory changed in the meantime. The list was refreshed; review it before editing again.';
+
+  @override
+  String get memoryInsightsWriteDenied =>
+      'You don\'t have permission to change this memory right now.';
+
+  @override
+  String get memoryInsightsWriteNotFound =>
+      'This memory no longer exists. The list was refreshed.';
+
+  @override
+  String get memoryInsightsWriteFailed =>
+      'The change wasn\'t saved. Please try again.';
+
+  @override
+  String get memoryInsightsConsolidateHint =>
+      'Only organizes already saved automatic memory. It does not reread chat history.';
+
+  @override
+  String get memoryInsightsConsolidateDone => 'Inferred patterns updated';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged =>
+      'No new changes to organize. This does not reread old chats.';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial =>
+      'No saved facts to organize yet.';
+
+  @override
+  String get memoryInsightsConsolidateFailed =>
+      'Organizing didn\'t finish. Please try again later.';
+
+  @override
+  String get memoryInsightsConsolidateDenied =>
+      'Organizing isn\'t available with the current memory permissions or model.';
+
+  @override
+  String get memoryInsightsConsolidateStale =>
+      'Saved memory changed during processing. Nothing was written; try again.';
+
+  @override
+  String get memoryInsightsModelLabel => 'Memory model';
+
+  @override
+  String get memoryInsightsStatusLabel => 'Learning status';
+
+  @override
+  String get memoryInsightsStatusDisabled => 'Long-term memory is off';
+
+  @override
+  String get memoryInsightsStatusAutoOff => 'Automatic learning is off';
+
+  @override
+  String get memoryInsightsStatusRunning => 'Organizing saved memory';
+
+  @override
+  String get memoryInsightsStatusWaiting =>
+      'Continues after the chat reply is saved';
+
+  @override
+  String get memoryInsightsStatusBlocked =>
+      'A learning task is paused and needs review';
+
+  @override
+  String get memoryInsightsStatusIdle =>
+      'No conversations waiting to be processed';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return 'Last succeeded: $when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => 'View sources';
+
+  @override
+  String get memoryInsightsSourcesTitle => 'Sources for this memory';
+
+  @override
+  String get memoryInsightsSourcesEmpty => 'No sources are still accessible.';
+
+  @override
+  String get memoryInsightsSourcesPrivacy =>
+      'Only excerpts that are still accessible are shown. Each opening is checked again.';
+
+  @override
+  String get memoryInsightsClearAutomatic => 'Clear learned memory';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle => 'Clear learned memory?';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      'This deletes everything learned automatically, derived conclusions and pending learning tasks. Your manually saved memories, original chats and excluded sources are kept. This cannot be undone.';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return 'Cleared $count learned memories';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => 'Recent discussions';
+
+  @override
+  String get memoryInsightsRecentDisabled =>
+      'Recent discussion recall is off for this assistant.';
+
+  @override
+  String get memoryInsightsRecentEmpty => 'No recent discussions can be shown.';
+
+  @override
+  String get memoryInsightsRecentUntitled => 'Untitled conversation';
+
+  @override
+  String get memoryInsightsRecentRemove => 'Stop using';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle =>
+      'Stop using this recent discussion?';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      'It will no longer be used for continuity hints or source excerpts. Your chat and saved memories are kept.';
+
+  @override
+  String get memoryInsightsRecentRemoved => 'Removed from recent discussions.';
+
+  @override
+  String get memoryInsightsRebuildButton => 'Rebuild conclusions';
+
+  @override
+  String get memoryInsightsRebuildTitle => 'Rebuild inferred conclusions?';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      'This reorganizes inferred conclusions using only saved, still-valid memories. Each batch covers up to 6 facts and can call the memory model, possibly several times and at corresponding cost. Chats are not reread. Existing conclusions are replaced only after every batch succeeds. You can stop during the rebuild; finished batches are kept so you can continue later.';
+
+  @override
+  String get memoryInsightsRebuildStart => 'Start rebuild';
+
+  @override
+  String get memoryInsightsRebuildPreparing => 'Preparing rebuild…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return 'Rebuilding conclusions: $completed of $total batches completed';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => 'Stop rebuild';
+
+  @override
+  String get memoryInsightsRebuildCancelling =>
+      'Stopping after the current batch…';
+
+  @override
+  String get memoryInsightsRebuildCancelled =>
+      'Rebuild stopped. Finished batches are kept so you can continue later.';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return 'Last rebuild completed $completed of $total batches. You can continue.';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone => 'Inferred conclusions were rebuilt.';
+
+  @override
+  String get memoryInsightsRebuildFailed =>
+      'Rebuild did not finish. Existing conclusions are kept and finished batches can be continued.';
+
+  @override
+  String get memoryInsightsReviewTitle => 'Needs review';
+
+  @override
+  String get memoryInsightsReviewNotice =>
+      'These suggestions were not applied and are never used as memory.';
+
+  @override
+  String get memoryInsightsReviewUnresolved =>
+      'The earlier item this would correct could not be located uniquely.';
+
+  @override
+  String get memoryInsightsReviewProtected =>
+      'The target is protected by your manual correction.';
+
+  @override
+  String get memoryInsightsReviewMissing =>
+      'No target to correct was provided.';
+
+  @override
+  String get memoryInsightsReviewOther =>
+      'This suggestion needs your confirmation.';
+
+  @override
+  String get memoryInsightsReviewDismiss => 'Dismiss';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => 'Dismiss this suggestion?';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm =>
+      'It will be removed from review and will not be saved as memory.';
+
+  @override
+  String get memoryInsightsReviewDismissed => 'Suggestion dismissed.';
+
+  @override
+  String get memoryInsightsForgetButton => 'Forget sources';
+
+  @override
+  String get memoryInsightsForgetTitle => 'Forget and exclude these sources?';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return 'This hides $facts learned facts and $claims inferred conclusions, and excludes their source messages and copies. Chats and manual memories are kept. Unresolved targets: $unresolved.';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => 'Sources excluded from memory.';
+
+  @override
+  String get memoryInsightsForgetUnavailable =>
+      'These sources cannot be excluded right now.';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      'Messages in this unprocessed window will no longer be learned automatically. Chats and saved memories are kept.';
+
+  @override
+  String get memoryInsightsReviewAdopt => 'Save as manual memory';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact =>
+      'Saves the edited text as a manual memory for this assistant and removes this suggestion from review.';
+
+  @override
+  String get memoryInsightsReviewConflict =>
+      'This conflicts with another saved memory. It was not applied automatically; review both and choose.';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle =>
+      'Isolated memory doesn\'t support this write scope';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      'Automatic learning is paused for this assistant. Migrating to this assistant only learns from future authorized messages; it does not move old memories, rescan history, or revoke existing exclusions, and manual global write permission changes with the setting.';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => 'Migrate to this assistant';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle =>
+      'Earlier memory progress can\'t be resumed automatically';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      'This assistant\'s earlier memory progress can\'t be safely mapped to the new engine, so automatic learning is paused. No old chats were changed or deleted, and memories you already saved can still be viewed and managed here.';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      'Old messages and earlier memory progress won\'t be imported or learned again, and your old exclusions and manual memories are kept. Only new messages from now on will be learned for this assistant.';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction => 'Learn new messages only';
 }

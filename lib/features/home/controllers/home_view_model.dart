@@ -588,6 +588,7 @@ class HomeViewModel extends ChangeNotifier {
     try {
       final settings = _contextProvider.read<SettingsProvider>();
       if (settings.legacyMemoryMode) return;
+      if (!settings.memoryInjectionAllowedByGuard) return;
       final convo = _chatService.getConversation(conversationId);
       if (convo == null) return;
       final assistantProvider = _contextProvider.read<AssistantProvider>();
@@ -2031,6 +2032,13 @@ class HomeViewModel extends ChangeNotifier {
       convo.assistantId,
     );
 
+    // The isolated engine owns continuity/recall on its route. The legacy
+    // summary chain must not call a model from raw history (or feed old
+    // summaries back) while it is active.
+    if (readMemoryPipelineSafely(_contextProvider)?.usesIsolatedWriter ==
+        true) {
+      return;
+    }
     final reasoning = settings.summaryGenerationReasoningFor(assistant);
 
     final legacy = settings.legacyMemoryMode;

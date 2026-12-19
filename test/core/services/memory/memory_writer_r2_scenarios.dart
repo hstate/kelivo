@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:Kelivo/core/database/app_database.dart';
 import 'package:Kelivo/core/database/memory_writer_sqlite_store.dart';
@@ -197,6 +198,73 @@ Future<void> writerStoreScenarios(Future<AppDatabase> Function() open) async {
           !later.last['content'].toString().contains(rule),
       'later turn retains default and current language overrides it',
     );
+    // Stacking mode: the host request itself is sent, with one app-owned block
+    // added to its system context. History, media parts, tool rounds and the
+    // user's own text are neither replaced nor duplicated.
+    final hostRequest = <Map<String, dynamic>>[
+      {'role': 'system', 'content': 'host system prompt'},
+      {
+        'role': 'user',
+        'content': [
+          {'type': 'text', 'text': 'look at this image'},
+          {
+            'type': 'image_url',
+            'image_url': {'url': 'data:image/png;base64,AAAA'},
+          },
+        ],
+      },
+      {
+        'role': 'assistant',
+        'content': '',
+        'tool_calls': [
+          {
+            'id': 'c1',
+            'type': 'function',
+            'function': {'name': 'read_file', 'arguments': '{}'},
+          },
+        ],
+      },
+      {'role': 'tool', 'tool_call_id': 'c1', 'content': '{"ok":true}'},
+      {'role': 'user', 'content': 'continue'},
+    ];
+    final hostJson = jsonEncode(hostRequest);
+    final stackedRequest = stackIsolatedMemoryBlock(
+      hostRequest,
+      memoryBlock: rule,
+    );
+    verify(
+      jsonEncode(hostRequest) == hostJson,
+      'stacking never mutates the host request',
+    );
+    verify(
+      stackedRequest.length == hostRequest.length &&
+          stackedRequest.first['content'] == 'host system prompt\n\n$rule' &&
+          jsonEncode(stackedRequest.sublist(1)) ==
+              jsonEncode(hostRequest.sublist(1)),
+      'stacking keeps history, media parts and tool rounds untouched',
+    );
+    verify(
+      (stackedRequest.first['content'] as String).split(rule).length == 2,
+      'block is injected exactly once',
+    );
+    final untouchedRequest = stackIsolatedMemoryBlock(
+      hostRequest,
+      memoryBlock: '',
+    );
+    verify(
+      jsonEncode(untouchedRequest) == hostJson,
+      'no selected memory leaves the host request identical',
+    );
+    final systemlessRequest = stackIsolatedMemoryBlock([
+      {'role': 'user', 'content': 'only a user turn'},
+    ], memoryBlock: rule);
+    verify(
+      systemlessRequest.length == 2 &&
+          systemlessRequest.first['role'] == 'system' &&
+          systemlessRequest.first['content'] == rule &&
+          systemlessRequest.last['content'] == 'only a user turn',
+      'a host without system context gains one segment in front',
+    );
     verify(
       await store.readIsolatedInstruction(
             assistant: 'B',
@@ -296,11 +364,13 @@ Future<void> writerStoreScenarios(Future<AppDatabase> Function() open) async {
     };
     verify(
       await worker.step() == WriterTaskOutcome.recheck,
-      'source edit rejects already returned output without counting failure',
+      'source edit rejects already returned output with bounded retry',
     );
+    verify(await worker.step() == null, 'recheck uses retry backoff');
+    clock = clock.add(const Duration(minutes: 1));
     verify(
       await worker.step() == WriterTaskOutcome.done,
-      'recheck reads the edited authoritative source',
+      'recheck reads the edited authoritative source after backoff',
     );
     // Invalidate a previously learned source. Its old instruction must not
     // be present in the next assembled request even though the receipt remains.

@@ -16,6 +16,10 @@ final class BusinessRepository {
 
   final AppDatabase _database;
 
+  /// The exact connection this repository writes through. Restore uses it to
+  /// drop device-local memory scheduling rows in the same transaction scope.
+  AppDatabase get database => _database;
+
   late final MediaRepository mediaRepository = MediaRepository(_database);
 
   /// Used by cross-domain coordinators to fail closed unless both

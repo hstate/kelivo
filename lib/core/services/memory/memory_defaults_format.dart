@@ -59,7 +59,10 @@ int isolatedMemoryTokenBudget({
       : fallbackMemoryOutputReserve;
   final remaining = window - inputTokens - mediaTokens - reserve - safetyMargin;
   final bounded = remaining > 0 ? remaining : 0;
-  if (memoryBudgetTokens != null && memoryBudgetTokens > 0) {
+  if (memoryBudgetTokens != null) {
+    // An explicit zero/negative budget disables injection; it must not be
+    // mistaken for an absent (unlimited) preference.
+    if (memoryBudgetTokens <= 0) return 0;
     return memoryBudgetTokens < bounded ? memoryBudgetTokens : bounded;
   }
   return bounded;

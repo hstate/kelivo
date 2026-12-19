@@ -21538,4 +21538,361 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentSend => 'Отправить инструкции';
+
+  @override
+  String get memoryInsightsTitle => 'Что известно о вас';
+
+  @override
+  String get memoryInsightsSubtitle =>
+      'Выученное из диалогов и выводы показываются отдельно. Если источник перестаёт действовать, запись скрывается.';
+
+  @override
+  String get memoryInsightsEmpty =>
+      'Для этого ассистента пока нет автоматических воспоминаний. При включённой долгосрочной памяти и автообучении обработка начинается после сохранения ответа.';
+
+  @override
+  String get memoryInsightsUnavailable =>
+      'Сейчас память недоступна для чтения: она может быть отключена, не разрешена или временно недоступна.';
+
+  @override
+  String get memoryInsightsExplicitSection => 'Явные указания';
+
+  @override
+  String get memoryInsightsLearnedSection => 'Выучено из диалогов';
+
+  @override
+  String get memoryInsightsClaimsSection => 'Обобщённые выводы';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return 'Источников: $count';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return 'Из $count диалогов';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return 'На основе фактов: $count';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return 'Когда: $when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return 'Исключения: $exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => 'Исправлено вами';
+
+  @override
+  String get memoryInsightsObserveBadge => 'Наблюдение';
+
+  @override
+  String get memoryInsightsFactBadge => 'Факт';
+
+  @override
+  String get memoryInsightsCorrectionBadge => 'Исправление';
+
+  @override
+  String get memoryInsightsClaimBadge => 'Вывод системы';
+
+  @override
+  String get memoryInsightsClaimPreference => 'Склонность';
+
+  @override
+  String get memoryInsightsClaimRule => 'Правило';
+
+  @override
+  String get memoryInsightsClaimBackground => 'Подтверждённый контекст';
+
+  @override
+  String get memoryInsightsClaimProject => 'Текущий проект';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      'Сохранение заменит это автоматическое воспоминание вашим ручным. Выводы, опиравшиеся на старое содержимое, перестанут использоваться.';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      'После удаления воспоминание перестанет использоваться в ответах, а опирающиеся на него выводы — применяться. Диалоги и ручные воспоминания не удаляются.';
+
+  @override
+  String get memoryInsightsSaved => 'Сохранено';
+
+  @override
+  String get memoryInsightsDeleted => 'Удалено';
+
+  @override
+  String get memoryInsightsWriteConflict =>
+      'Это воспоминание успело измениться. Список обновлён — проверьте запись перед повторным изменением.';
+
+  @override
+  String get memoryInsightsWriteDenied =>
+      'Сейчас нет разрешения изменять это воспоминание.';
+
+  @override
+  String get memoryInsightsWriteNotFound =>
+      'Этого воспоминания больше нет. Список обновлён.';
+
+  @override
+  String get memoryInsightsWriteFailed =>
+      'Изменение не сохранено. Попробуйте ещё раз.';
+
+  @override
+  String get memoryInsightsConsolidateHint =>
+      'Упорядочивает только уже сохранённые автоматические воспоминания и не перечитывает историю переписки.';
+
+  @override
+  String get memoryInsightsConsolidateDone => 'Обобщённые выводы обновлены';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged =>
+      'Нет новых изменений для упорядочивания. старые диалоги повторно не читаются.';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial =>
+      'Пока нет сохранённых фактов для упорядочивания.';
+
+  @override
+  String get memoryInsightsConsolidateFailed =>
+      'Упорядочивание не завершено. Попробуйте позже.';
+
+  @override
+  String get memoryInsightsConsolidateDenied =>
+      'Текущие разрешения памяти или настройки модели не позволяют выполнить упорядочивание.';
+
+  @override
+  String get memoryInsightsConsolidateStale =>
+      'Сохранённые воспоминания изменились во время обработки. Ничего не записано; попробуйте снова.';
+
+  @override
+  String get memoryInsightsModelLabel => 'Модель памяти';
+
+  @override
+  String get memoryInsightsStatusLabel => 'Состояние обучения';
+
+  @override
+  String get memoryInsightsStatusDisabled => 'Долгосрочная память отключена';
+
+  @override
+  String get memoryInsightsStatusAutoOff => 'Автоматическое обучение отключено';
+
+  @override
+  String get memoryInsightsStatusRunning => 'Упорядочивание сохранённой памяти';
+
+  @override
+  String get memoryInsightsStatusWaiting => 'Продолжит после сохранения ответа';
+
+  @override
+  String get memoryInsightsStatusBlocked =>
+      'Задача обучения приостановлена и требует проверки';
+
+  @override
+  String get memoryInsightsStatusIdle => 'Нет диалогов, ожидающих обработки';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return 'Последний успех: $when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => 'Посмотреть источники';
+
+  @override
+  String get memoryInsightsSourcesTitle => 'Источники этой памяти';
+
+  @override
+  String get memoryInsightsSourcesEmpty => 'Нет доступных источников.';
+
+  @override
+  String get memoryInsightsSourcesPrivacy =>
+      'Показаны только всё ещё доступные фрагменты; при каждом открытии доступ проверяется заново.';
+
+  @override
+  String get memoryInsightsClearAutomatic => 'Очистить изученную память';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle => 'Очистить изученную память?';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      'Будут удалены всё изученное автоматически, производные выводы и ожидающие задачи обучения. Сохранённые вручную воспоминания, исходные чаты и исключённые источники останутся. Отменить нельзя.';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return 'Очищено изученных воспоминаний: $count';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => 'Недавние обсуждения';
+
+  @override
+  String get memoryInsightsRecentDisabled =>
+      'Продолжение недавних обсуждений для этого помощника отключено.';
+
+  @override
+  String get memoryInsightsRecentEmpty => 'Нет недавних обсуждений для показа.';
+
+  @override
+  String get memoryInsightsRecentUntitled => 'Беседа без названия';
+
+  @override
+  String get memoryInsightsRecentRemove => 'Не использовать';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle =>
+      'Перестать использовать это недавнее обсуждение?';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      'Оно больше не будет использоваться для подсказок о недавнем контексте и фрагментов-источников. Чат и сохранённые воспоминания сохранятся.';
+
+  @override
+  String get memoryInsightsRecentRemoved =>
+      'Обсуждение больше не используется.';
+
+  @override
+  String get memoryInsightsRebuildButton => 'Перестроить выводы';
+
+  @override
+  String get memoryInsightsRebuildTitle => 'Перестроить выведенные заключения?';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      'Будут перестроены выведенные заключения только на основе сохранённых и всё ещё действительных воспоминаний. В одном пакете до 6 фактов, поэтому модель памяти может вызываться несколько раз с соответствующей оплатой. Переписка заново не читается. Текущие заключения заменяются только после успешного завершения всех пакетов. Перестройку можно остановить; готовые пакеты сохраняются, чтобы продолжить позже.';
+
+  @override
+  String get memoryInsightsRebuildStart => 'Начать перестройку';
+
+  @override
+  String get memoryInsightsRebuildPreparing => 'Подготовка перестройки…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return 'Перестройка выводов: завершено $completed из $total пакетов';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => 'Остановить перестройку';
+
+  @override
+  String get memoryInsightsRebuildCancelling =>
+      'Остановка после текущего пакета…';
+
+  @override
+  String get memoryInsightsRebuildCancelled =>
+      'Перестройка остановлена. Готовые пакеты сохранены, чтобы продолжить позже.';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return 'В прошлой перестройке завершено $completed из $total пакетов. Можно продолжить.';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone => 'Выведенные заключения перестроены.';
+
+  @override
+  String get memoryInsightsRebuildFailed =>
+      'Перестройка не завершена. Текущие заключения сохранены, готовые пакеты можно продолжить.';
+
+  @override
+  String get memoryInsightsReviewTitle => 'Требует проверки';
+
+  @override
+  String get memoryInsightsReviewNotice =>
+      'Эти предложения не применены и никогда не используются как память.';
+
+  @override
+  String get memoryInsightsReviewUnresolved =>
+      'Не удалось однозначно найти прежний элемент, который это должно исправить.';
+
+  @override
+  String get memoryInsightsReviewProtected =>
+      'Цель защищена вашей ручной правкой.';
+
+  @override
+  String get memoryInsightsReviewMissing => 'Не указана цель для исправления.';
+
+  @override
+  String get memoryInsightsReviewOther =>
+      'Это предложение требует вашего подтверждения.';
+
+  @override
+  String get memoryInsightsReviewDismiss => 'Отклонить';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => 'Отклонить это предложение?';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm =>
+      'Оно будет удалено из списка проверки и не сохранится как память.';
+
+  @override
+  String get memoryInsightsReviewDismissed => 'Предложение отклонено.';
+
+  @override
+  String get memoryInsightsForgetButton => 'Забыть источники';
+
+  @override
+  String get memoryInsightsForgetTitle => 'Забыть и исключить эти источники?';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return 'Будут скрыты изученные факты: $facts, выведенные заключения: $claims, а исходные сообщения и копии исключены. Переписка и ручные воспоминания сохранятся. Не найдено целей: $unresolved.';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => 'Источники исключены из памяти.';
+
+  @override
+  String get memoryInsightsForgetUnavailable =>
+      'Сейчас эти источники нельзя исключить.';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      'Сообщения в этом необработанном окне больше не будут изучаться автоматически. Переписка и сохранённые воспоминания сохранятся.';
+
+  @override
+  String get memoryInsightsReviewAdopt => 'Сохранить как ручную память';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact =>
+      'Сохранённый текст станет ручной памятью этого ассистента и будет удалён из списка проверки.';
+
+  @override
+  String get memoryInsightsReviewConflict =>
+      'Это противоречит другой сохранённой памяти. Изменение не применено автоматически; проверьте оба варианта и выберите.';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle =>
+      'Изолированная память не поддерживает эту область записи';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      'Автоматическое обучение этого ассистента приостановлено. После перехода к режиму «только этот ассистент» учитываются лишь будущие разрешённые сообщения: старые воспоминания не переносятся, история не пересканируется, существующие исключения не снимаются, а право ручной глобальной записи меняется вместе с настройкой.';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => 'Перейти к этому ассистенту';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle =>
+      'Прежний прогресс памяти нельзя продолжить автоматически';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      'Предыдущий прогресс памяти этого ассистента нельзя безопасно перенести в новый движок, поэтому автоматическое обучение приостановлено. Старые чаты не изменены и не удалены, а уже сохранённые воспоминания по-прежнему можно просматривать и изменять здесь.';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      'Старые сообщения и прежний прогресс памяти не будут импортированы или изучены заново, а прежние исключения и ручные воспоминания сохранятся. Этот ассистент будет учиться только на новых сообщениях, начиная с текущего момента.';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction => 'Учить только новые сообщения';
 }

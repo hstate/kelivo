@@ -65,6 +65,7 @@ import '../services/backup/backup_secure_password_store.dart';
 import '../services/backup/backup_encryption.dart';
 import '../services/backup/backup_cancel_token.dart';
 import '../services/memory/memory_prompts.dart';
+import '../services/memory/memory_legacy_guard.dart';
 import '../services/memory/memory_trace.dart';
 import '../../theme/palettes.dart';
 import '../../theme/custom_theme.dart';
@@ -1137,70 +1138,44 @@ class SettingsProvider extends ChangeNotifier {
     _memoryTraceEnabled = prefs.getBool(_memoryTraceEnabledKey) ?? true;
     MemoryTraceRecorder.instance.setEnabled(_memoryTraceEnabled);
     _legacyMemoryMode = prefs.getBool(_legacyMemoryModeKey) ?? false;
-    _legacyMemoryPromptZh = _nonEmptyOr(
-      prefs.getString(_legacyMemoryPromptZhKey),
-      MemoryPrompts.legacyRulesZh,
-    );
-    _legacyMemoryPromptEn = _nonEmptyOr(
-      prefs.getString(_legacyMemoryPromptEnKey),
-      MemoryPrompts.legacyRulesEn,
-    );
-    _memoryRulesPromptZh = _nonEmptyOr(
-      prefs.getString(_memoryRulesPromptZhKey),
-      MemoryPrompts.rulesZh,
-    );
-    _memoryRulesPromptEn = _nonEmptyOr(
-      prefs.getString(_memoryRulesPromptEnKey),
-      MemoryPrompts.rulesEn,
-    );
-    _memoryGatePromptZh = _nonEmptyOr(
-      prefs.getString(_memoryGatePromptZhKey),
-      MemoryPrompts.gateZh,
-    );
-    _memoryGatePromptEn = _nonEmptyOr(
-      prefs.getString(_memoryGatePromptEnKey),
-      MemoryPrompts.gateEn,
-    );
-    _memoryExtractPromptZh = _nonEmptyOr(
-      prefs.getString(_memoryExtractPromptZhKey),
-      MemoryPrompts.extractZh,
-    );
-    _memoryExtractPromptEn = _nonEmptyOr(
-      prefs.getString(_memoryExtractPromptEnKey),
-      MemoryPrompts.extractEn,
-    );
-    _memorySmartAddPromptZh = _nonEmptyOr(
-      prefs.getString(_memorySmartAddPromptZhKey),
-      MemoryPrompts.smartAddZh,
-    );
-    _memorySmartAddPromptEn = _nonEmptyOr(
-      prefs.getString(_memorySmartAddPromptEnKey),
-      MemoryPrompts.smartAddEn,
-    );
-    _memorySmartAddBatchPromptZh = _nonEmptyOr(
-      prefs.getString(_memorySmartAddBatchPromptZhKey),
-      MemoryPrompts.smartAddBatchZh,
-    );
-    _memorySmartAddBatchPromptEn = _nonEmptyOr(
-      prefs.getString(_memorySmartAddBatchPromptEnKey),
-      MemoryPrompts.smartAddBatchEn,
-    );
-    _memoryProfileDistillPromptZh = _nonEmptyOr(
-      prefs.getString(_memoryProfileDistillPromptZhKey),
-      MemoryPrompts.profileDistillZh,
-    );
-    _memoryProfileDistillPromptEn = _nonEmptyOr(
-      prefs.getString(_memoryProfileDistillPromptEnKey),
-      MemoryPrompts.profileDistillEn,
-    );
-    _memoryMigratePromptZh = _nonEmptyOr(
-      prefs.getString(_memoryMigratePromptZhKey),
-      MemoryPrompts.migrateZh,
-    );
-    _memoryMigratePromptEn = _nonEmptyOr(
-      prefs.getString(_memoryMigratePromptEnKey),
-      MemoryPrompts.migrateEn,
-    );
+    _legacyMemoryPromptZh =
+        prefs.getString(_legacyMemoryPromptZhKey) ??
+        MemoryPrompts.legacyRulesZh;
+    _legacyMemoryPromptEn =
+        prefs.getString(_legacyMemoryPromptEnKey) ??
+        MemoryPrompts.legacyRulesEn;
+    _memoryRulesPromptZh =
+        prefs.getString(_memoryRulesPromptZhKey) ?? MemoryPrompts.rulesZh;
+    _memoryRulesPromptEn =
+        prefs.getString(_memoryRulesPromptEnKey) ?? MemoryPrompts.rulesEn;
+    _memoryGatePromptZh =
+        prefs.getString(_memoryGatePromptZhKey) ?? MemoryPrompts.gateZh;
+    _memoryGatePromptEn =
+        prefs.getString(_memoryGatePromptEnKey) ?? MemoryPrompts.gateEn;
+    _memoryExtractPromptZh =
+        prefs.getString(_memoryExtractPromptZhKey) ?? MemoryPrompts.extractZh;
+    _memoryExtractPromptEn =
+        prefs.getString(_memoryExtractPromptEnKey) ?? MemoryPrompts.extractEn;
+    _memorySmartAddPromptZh =
+        prefs.getString(_memorySmartAddPromptZhKey) ?? MemoryPrompts.smartAddZh;
+    _memorySmartAddPromptEn =
+        prefs.getString(_memorySmartAddPromptEnKey) ?? MemoryPrompts.smartAddEn;
+    _memorySmartAddBatchPromptZh =
+        prefs.getString(_memorySmartAddBatchPromptZhKey) ??
+        MemoryPrompts.smartAddBatchZh;
+    _memorySmartAddBatchPromptEn =
+        prefs.getString(_memorySmartAddBatchPromptEnKey) ??
+        MemoryPrompts.smartAddBatchEn;
+    _memoryProfileDistillPromptZh =
+        prefs.getString(_memoryProfileDistillPromptZhKey) ??
+        MemoryPrompts.profileDistillZh;
+    _memoryProfileDistillPromptEn =
+        prefs.getString(_memoryProfileDistillPromptEnKey) ??
+        MemoryPrompts.profileDistillEn;
+    _memoryMigratePromptZh =
+        prefs.getString(_memoryMigratePromptZhKey) ?? MemoryPrompts.migrateZh;
+    _memoryMigratePromptEn =
+        prefs.getString(_memoryMigratePromptEnKey) ?? MemoryPrompts.migrateEn;
     _memoryMigrationBatchSize =
         (prefs.getInt(_memoryMigrationBatchSizeKey) ??
                 defaultMemoryMigrationBatchSize)
@@ -3752,6 +3727,11 @@ class SettingsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    final guardListener = _memoryLegacyGuardListener;
+    if (guardListener != null) {
+      MemoryLegacyGuard.removeListener(guardListener);
+      _memoryLegacyGuardListener = null;
+    }
     unawaited(_mediaBalanceSubscription?.cancel());
     _balanceRefresh?.dispose();
     _backupEncryptionPassword = null;
@@ -5388,7 +5368,48 @@ Requirements:
   bool get memoryTraceEnabled => _memoryTraceEnabled;
 
   bool _legacyMemoryMode = false;
-  bool get legacyMemoryMode => _legacyMemoryMode;
+
+  /// T20 fallback guard: local storage holds v2 facts, claims, exclusions,
+  /// corrections or a cleared-learning boundary that the old executor cannot
+  /// honour. While true the legacy path may not be enabled, inject or write;
+  /// the chat runs without memory and no stored data is deleted.
+  bool _memoryLegacyGuardBlocked = false;
+  bool get memoryLegacyGuardBlocked => _memoryLegacyGuardBlocked;
+
+  /// Effective legacy answer for every reader. The stored preference alone
+  /// never re-enables an unsafe old path.
+  bool get legacyMemoryMode => _legacyMemoryMode && !_memoryLegacyGuardBlocked;
+
+  /// True while the stored preference asks for legacy memory but the guard
+  /// keeps it off, so the UI can explain the state instead of showing "on".
+  bool get legacyMemoryModeSuppressedByGuard =>
+      _legacyMemoryMode && _memoryLegacyGuardBlocked;
+
+  /// Whether any memory system may inject or write right now. False only while
+  /// the fallback guard keeps the whole memory feature quiet.
+  bool get memoryInjectionAllowedByGuard => !_memoryLegacyGuardBlocked;
+
+  void setMemoryLegacyGuardBlocked(bool blocked) {
+    if (_memoryLegacyGuardBlocked == blocked) return;
+    _memoryLegacyGuardBlocked = blocked;
+    notifyListeners();
+  }
+
+  /// Follows the fallback guard for this process and removes its listener on
+  /// dispose. Call once after the chat database is open, next to
+  /// [MemoryLegacyGuard.refreshRepository].
+  void Function(MemoryLegacyGuardDecision)? _memoryLegacyGuardListener;
+
+  void bindMemoryLegacyGuard() {
+    if (_memoryLegacyGuardListener != null) return;
+    final listener = _applyMemoryLegacyGuardDecision;
+    _memoryLegacyGuardListener = listener;
+    MemoryLegacyGuard.addListener(listener);
+    _applyMemoryLegacyGuardDecision(MemoryLegacyGuard.current);
+  }
+
+  void _applyMemoryLegacyGuardDecision(MemoryLegacyGuardDecision decision) =>
+      setMemoryLegacyGuardBlocked(decision.blocksLegacyMemory);
 
   String _legacyMemoryPromptZh = MemoryPrompts.legacyRulesZh;
   String get legacyMemoryPromptZh => _legacyMemoryPromptZh;
@@ -5495,6 +5516,10 @@ Requirements:
   }
 
   Future<void> setLegacyMemoryMode(bool enabled) async {
+    // T20: never turn the old executor on while v2 semantics it cannot honour
+    // exist locally. The preference is not written, so the user's stored choice
+    // survives until the blocking data is gone.
+    if (enabled && _memoryLegacyGuardBlocked) return;
     if (_legacyMemoryMode == enabled) return;
     _legacyMemoryMode = enabled;
     notifyListeners();
@@ -7560,6 +7585,7 @@ Requirements:
     copy._memoryPromptLang = _memoryPromptLang;
     copy._memoryTraceEnabled = _memoryTraceEnabled;
     copy._legacyMemoryMode = _legacyMemoryMode;
+    copy._memoryLegacyGuardBlocked = _memoryLegacyGuardBlocked;
     copy._legacyMemoryPromptZh = _legacyMemoryPromptZh;
     copy._legacyMemoryPromptEn = _legacyMemoryPromptEn;
     copy._memoryRulesPromptZh = _memoryRulesPromptZh;

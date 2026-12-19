@@ -14,6 +14,14 @@ MemoryPipelineService? readMemoryPipelineSafely(BuildContext context) {
 }
 
 /// Single decision point for whether the isolated writer/engine is active.
+///
+/// No request kind needs a separate eligibility check: the isolated route
+/// stacks one memory block onto the host's real request, so images,
+/// attachments, custom bodies, scheduled turns, tool calls and tool
+/// continuations keep their tools and history. Only a request that cannot
+/// carry the block (a temporary chat, an unowned conversation, a revoked
+/// permission, a custom body that replaces the whole message list, or no
+/// remaining budget) sends its own complete request without memory.
 bool isolatedMemoryWriterEnabled(BuildContext context) {
   try {
     return context.read<MemoryPipelineService?>()?.usesIsolatedWriter ?? false;
@@ -21,22 +29,3 @@ bool isolatedMemoryWriterEnabled(BuildContext context) {
     return false;
   }
 }
-
-/// Isolated memory currently accepts plain single-turn chat text only.
-/// Requests outside this policy keep the normal chat path but omit memory
-/// entirely (no legacy fallback and no isolated recall) until those kinds are
-/// implemented and validated.
-bool isolatedMemoryRequestSupported({
-  required bool hasAssistant,
-  required bool hasSubtask,
-  required bool scheduled,
-  required bool continuation,
-  required bool hasUserImages,
-  required bool hasCustomBody,
-}) =>
-    hasAssistant &&
-    !hasSubtask &&
-    !scheduled &&
-    !continuation &&
-    !hasUserImages &&
-    !hasCustomBody;

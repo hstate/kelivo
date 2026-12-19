@@ -41,10 +41,8 @@ import '../../../l10n/app_localizations.dart';
 import '../../../core/services/logging/context_logger.dart';
 import '../../../core/services/logging/context_log_models.dart';
 import '../../../core/services/memory/memory_block_builder.dart';
-import '../../../core/services/memory/memory_defaults_format.dart';
-import '../../../core/services/memory/memory_dispatch.dart';
-import '../../../core/services/memory/memory_engine.dart';
-import '../../../core/services/memory/memory_engine_policy.dart';
+import '../../../core/services/memory/isolated_writer_request.dart'
+    show clearIsolatedMemoryMarkers;
 import 'memory_pipeline_access.dart';
 import '../../../core/services/memory/memory_profile_history.dart';
 import '../../../core/services/skills/skills_service.dart';
@@ -154,9 +152,6 @@ class PreparedGeneration {
 class MessageGenerationService {
   bool _isolatedMemoryEnabled() => isolatedMemoryWriterEnabled(contextProvider);
 
-  MemoryEngine? _memoryEngineOrNull() =>
-      readMemoryPipelineSafely(contextProvider)?.memoryEngine;
-
   MessageGenerationService({
     required this.chatService,
     required this.messageBuilderService,
@@ -198,7 +193,6 @@ class MessageGenerationService {
     DateTime? promptTime,
     bool forceResponses = false,
     bool applyMessageLimit = true,
-    bool injectIsolatedMemoryPreview = true,
     required List<ChatMessage> messages,
     required Map<String, int> versionSelections,
     required Conversation? currentConversation,
@@ -473,17 +467,6 @@ class MessageGenerationService {
         ].join('\n'),
       );
     }
-    if (isolatedMemory && injectIsolatedMemoryPreview && assistantId != null) {
-      await _injectIsolatedMemoryPreview(
-        apiMessages,
-        assistantId: assistantId,
-        conversationId: currentConversation?.id,
-        toolDefs: toolDefs,
-        assistant: assistant,
-        spec: modelSpec,
-        kind: kind,
-      );
-    }
     return UnprocessedRequestContext(
       selectedMessages: selectedMessages,
       apiMessages: apiMessages,
@@ -587,8 +570,22 @@ class MessageGenerationService {
     ).referenceText;
   }
 
-  Future<void> _injectIsolatedMemoryPreview(
-    List<Map<String, dynamic>> apiMessages, {
+  /// Preview-time stacking for the isolated memory route (§10.3).
+  ///
+  /// Preview and the outbound resolver in `ChatApiService` call the same
+  /// pipeline selection with the host's own request, its tools and the same
+  /// whole-request estimator, so the intent input, the budget and the
+  /// selection rule cannot drift between what is shown and what is sent. The
+  /// preview keeps this block in its display copy (markers cleared before
+  /// leaving), while the actual send leaves the prepared host request clean
+  /// and applies the block only at the outbound boundary. The host keeps
+  /// every message, media part, attachment, world-book and workspace entry,
+  /// system prompt, tool definition and tool round; only this block is
+  /// added, and it is added once. An empty selection leaves the host request
+  /// untouched, which is how a temporary chat, a revoked permission or a
+  /// request without remaining budget keeps working without memory.
+  Future<void> _stackIsolatedMemory(
+    List<Map<String, dynamic>> hostMessages, {
     required String assistantId,
     required String? conversationId,
     required List<Map<String, dynamic>> toolDefs,
@@ -596,42 +593,25 @@ class MessageGenerationService {
     required ModelSpec spec,
     required ProviderKind kind,
   }) async {
-    final engine = _memoryEngineOrNull();
-    if (engine == null) return;
-    // The current user body is the only intent input; quoted, code and URL
-    // material is stripped by the pure relevance rules. This is the same
-    // selector used by the last-mile isolated dispatch.
-    final query = memoryDispatchQuery(apiMessages);
-    final inputTokens = estimateRequestInput({
-      'messages': apiMessages,
-      'tools': toolDefs,
-    }, kind);
-    // `estimateRequestInput` already charges image and attachment tokens via
-    // its wire projection, so media tokens are not subtracted again.
-    final budget = isolatedMemoryTokenBudget(
+    final pipeline = readMemoryPipelineSafely(contextProvider);
+    if (pipeline == null || !pipeline.usesIsolatedWriter) return;
+    // Defaults are fresh and read-only: no freezing, OCR or model call, and
+    // the selection cache is revalidated on every call.
+    final stacked = await pipeline.stackIsolatedMemoryOntoHostRequest(
+      stream: conversationId ?? '',
+      assistant: assistantId,
+      hostMessages: hostMessages,
+      hostTools: toolDefs,
+      estimateInputTokens: (messages, tools) =>
+          estimateRequestInput({'messages': messages, 'tools': tools}, kind),
       contextWindow: spec.contextWindow,
       maxTokens: assistant?.maxTokens,
       maxOutput: spec.maxOutput,
-      inputTokens: inputTokens,
     );
-    if (budget <= 0) return;
-    // Defaults are fresh and read-only: no freezing, OCR or model call. The
-    // selection and its dependency cache are revalidated on every dispatch.
-    final suffix = await selectMemoryDispatchSuffix(
-      engine: engine,
-      assistantId: assistantId,
-      stream: conversationId,
-      query: query,
-      budgetTokens: budget,
-      temporaryStreams: chatService.temporaryConversationIds,
-      purpose: MemoryEnginePurpose.preview,
-    );
-    if (suffix.isEmpty) return;
-    messageBuilderService.appendToSystemMessage(
-      apiMessages,
-      suffix,
-      source: ContextSource.memorySnapshot,
-    );
+    if (stacked == null) return;
+    hostMessages
+      ..clear()
+      ..addAll(stacked);
   }
 
   Future<ContextAssemblyPreview> previewContextAssembly({
@@ -768,6 +748,24 @@ class MessageGenerationService {
           GenerateImageTool.acceptsReferences,
         ),
       );
+    }
+    if (isolatedMemory && assistantId != null) {
+      // Same host request, same estimator and same selector as the send path,
+      // applied once the request has finished changing, so the preview shows
+      // the block that fits the request that will be sent.
+      await _stackIsolatedMemory(
+        packed.apiMessages,
+        assistantId: assistantId,
+        conversationId: conversationId,
+        toolDefs: packed.toolDefs,
+        assistant: assistant,
+        spec: ModelSpecResolver.instance.spec(packed.cfg, modelId),
+        kind: ProviderConfig.classify(
+          providerKey,
+          explicitType: packed.cfg.providerType,
+        ),
+      );
+      clearIsolatedMemoryMarkers(packed.apiMessages);
     }
     final imagePreview = await imageContext?.preview();
     return ContextAssemblyPreview.fromApiMessages(
@@ -941,13 +939,12 @@ class MessageGenerationService {
     );
     final requestMessages = excludedAttachments.messages;
     final isolatedMemory = _isolatedMemoryEnabled();
+    // The isolated route stacks its block onto this same request at the last
+    // mile and revalidates it there, so only the preview assembly injects a
+    // block, after every host-side transformation of this request.
     final packed = await assembleUnprocessedRequestContext(
       messages: requestMessages,
       discoverWorkspaceTools: true,
-      // The isolated dispatch path rebuilds its own request and revalidates
-      // memory at send time; unsupported requests degrade to clean chat
-      // without a stale preview block.
-      injectIsolatedMemoryPreview: false,
       imageFilteredRevisions: excludedAttachments.affectedRevisions,
       versionSelections: versionSelections,
       currentConversation: currentConversation,
@@ -1070,6 +1067,9 @@ class MessageGenerationService {
     }
 
     if (ContextLogger.enabled) {
+      // The isolated memory block is chosen at the outbound boundary
+      // (`ChatApiService`'s per-attempt resolver), so prepared host messages
+      // and their diagnostic log snapshot never carry memory text.
       final providerName = cfg.name.trim();
       ContextLogger.logPrepared(
         apiMessages: apiMessages,

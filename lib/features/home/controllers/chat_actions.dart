@@ -47,6 +47,9 @@ import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/models/reasoning_request.dart';
 import '../../../core/services/api/chat_api_service.dart';
+import '../../../core/services/api/request_token_estimate.dart';
+import '../../../core/services/memory/isolated_writer_request.dart';
+import '../services/memory_pipeline_access.dart';
 import '../../../core/services/api/providers/openai/responses_history.dart';
 import '../../../core/services/api/providers/claude/claude_history.dart';
 import '../../../core/services/api/reasoning/reasoning_selection.dart';
@@ -56,8 +59,6 @@ import '../../../core/services/api/stream/stream_chunk.dart';
 import '../../../core/services/api/stream/stream_chunk_handler.dart';
 import '../../../core/services/api/tool_call_cancellation.dart';
 import '../../../core/services/chat/chat_service.dart';
-import '../../../core/services/memory/memory_pipeline.dart';
-import '../services/memory_pipeline_access.dart';
 import '../../../core/services/app_exit_flush.dart';
 import '../../../core/services/mobile_background.dart';
 import '../../../core/services/logging/flutter_logger.dart';
@@ -3201,7 +3202,6 @@ class ChatActions {
     if (_generationBlocked || isStopping(ctx.assistantMessage.conversationId)) {
       return;
     }
-    final memoryPipeline = readMemoryPipelineSafely(contextProvider);
     final profileOwner = ctx.assistant;
     final profileAssistants =
         profileOwner?.canUseUserProfile == true &&
@@ -3434,67 +3434,34 @@ class ChatActions {
         state.stopWatchingProfileAccess = () =>
             profileAssistants.removeListener(onAssistantChanged);
       }
-      final isolatedWriter = memoryPipeline?.usesIsolatedWriter ?? false;
-      PreparedIsolatedTurn? isolatedResolver;
-      if (isolatedWriter &&
-          isolatedMemoryRequestSupported(
-            hasAssistant: assistant != null,
-            hasSubtask: subtask != null,
-            scheduled: ctx.scheduled,
-            continuation: ctx.isContinuation,
-            hasUserImages: ctx.userImagePaths.isNotEmpty,
-            hasCustomBody: customBody(
-              ctx.config,
-              ctx.modelId,
-              assistantBody: ctx.extraBody,
-            ).isNotEmpty,
-          )) {
-        try {
-          final requestRevision = chatService.contextRevision(conversationId);
-          final memorySpec = ModelSpecResolver.instance.spec(
-            ctx.config,
-            ctx.modelId,
-          );
-          final memoryKind = ProviderConfig.classify(
-            ctx.providerKey,
-            explicitType: ctx.config.providerType,
-          );
-          final resolver = await memoryPipeline!.prepareIsolatedWriterTurn(
-            stream: conversationId,
-            assistant: assistant.id,
-            activeReply: state.messageId,
-            contextWindow: memorySpec.contextWindow,
-            maxTokens: assistant.maxTokens,
-            maxOutput: memorySpec.maxOutput,
-            estimateInputTokens: (messages) =>
-                estimateRequestInput({'messages': messages}, memoryKind),
-          );
-          isolatedResolver = () {
-            if (chatService.contextRevision(conversationId) !=
-                requestRevision) {
-              throw StateError('isolated_writer_input_changed');
-            }
-            return resolver();
-          };
-          if (isStopping(conversationId) ||
-              !identical(_streamingStates[state.messageId], state) ||
-              !_activeAssistantMessages.isActive(ctx.assistantMessage)) {
-            return;
-          }
-        } on StateError catch (error) {
-          // Temporary chats and conversations without durable ownership use
-          // the same clean no-memory fallback as unsupported request kinds.
-          if (error.message !=
-              'isolated_writer_requires_durable_assistant_chat') {
-            rethrow;
-          }
-          isolatedResolver = null;
-        }
-      }
-      final isolatedRequest = isolatedResolver != null;
+      // The isolated memory route never builds its own request: it stacks one
+      // app-owned block onto the clean host request that
+      // `prepareApiMessages...` assembled, so tools, media, attachments, world
+      // book, history context, image context and tool continuations all reach
+      // the provider unchanged. The dispatch callback selects the block again
+      // for every real attempt (including retries), so it uses the
+      // then-current permissions, dependencies and budget. Tool follow-ups
+      // inside one attempt share the guarded outbound client, which removes
+      // the stale block when it cannot re-run the resolver.
+      final memoryPipeline = readMemoryPipelineSafely(contextProvider);
+      final memoryAssistant = assistant;
+      final sentTools = _contextReaders.containsKey(state.messageId)
+          ? [...ctx.toolDefs, readChatContextDefinition]
+          : ctx.toolDefs;
+      final memorySpec = ModelSpecResolver.instance.spec(
+        ctx.config,
+        ctx.modelId,
+      );
+      final memoryKind = ProviderConfig.classify(
+        ctx.providerKey,
+        explicitType: ctx.config.providerType,
+      );
+      final isolatedMemoryActive =
+          memoryAssistant != null && memoryPipeline?.usesIsolatedWriter == true;
+      var memoryHostBase = const <Map<String, dynamic>>[];
       final providerStream = ChatApiService.sendMessageStream(
-        toolDeclarations: isolatedRequest ? null : state.appControlDeclarations,
-        historyContext: isolatedRequest ? null : historyContext,
+        toolDeclarations: state.appControlDeclarations,
+        historyContext: historyContext,
         attribution: UsageAttribution(
           subtask != null
               ? UsagePurpose.subagent
@@ -3506,14 +3473,68 @@ class ChatActions {
           assistantId: assistant?.id,
           messageId: state.messageId,
         ),
-        imageContext: isolatedRequest ? null : ctx.imageContext,
+        imageContext: ctx.imageContext,
         config: ctx.config,
         modelId: ctx.modelId,
-        messages: isolatedResolver == null
-            ? ctx.apiMessages
-            : await isolatedResolver(),
-        resolveDispatchMessages: isolatedResolver,
-        userImagePaths: isolatedRequest ? const [] : ctx.userImagePaths,
+        messages: ctx.apiMessages,
+        resolveDispatchMessages: isolatedMemoryActive
+            ? (safeMessages) async {
+                final stripped = stripIsolatedMemoryBlock(safeMessages);
+                memoryHostBase = stripped;
+                final owner = memoryAssistant;
+                final pipeline = memoryPipeline;
+                if (owner == null || pipeline == null) return stripped;
+                final restacked = await pipeline
+                    .stackIsolatedMemoryOntoHostRequest(
+                      stream: conversationId,
+                      assistant: owner.id,
+                      hostMessages: stripped,
+                      hostTools: sentTools ?? const [],
+                      estimateInputTokens: (messages, tools) =>
+                          estimateRequestInput({
+                            'messages': messages,
+                            'tools': tools,
+                          }, memoryKind),
+                      contextWindow: memorySpec.contextWindow,
+                      maxTokens: owner.maxTokens,
+                      maxOutput: memorySpec.maxOutput,
+                    );
+                return restacked ?? stripped;
+              }
+            : null,
+        resolveFollowUpMemoryBlock: isolatedMemoryActive
+            ? (extraInputTokens) async {
+                final owner = memoryAssistant;
+                final pipeline = memoryPipeline;
+                final hostMessages = memoryHostBase;
+                if (owner == null || pipeline == null || hostMessages.isEmpty) {
+                  return '';
+                }
+                try {
+                  final restacked = await pipeline
+                      .stackIsolatedMemoryOntoHostRequest(
+                        stream: conversationId,
+                        assistant: owner.id,
+                        hostMessages: hostMessages,
+                        hostTools: sentTools ?? const [],
+                        estimateInputTokens: (messages, tools) =>
+                            estimateRequestInput({
+                              'messages': messages,
+                              'tools': tools,
+                            }, memoryKind) +
+                            (extraInputTokens > 0 ? extraInputTokens : 0),
+                        contextWindow: memorySpec.contextWindow,
+                        maxTokens: owner.maxTokens,
+                        maxOutput: memorySpec.maxOutput,
+                      );
+                  if (restacked == null) return '';
+                  return isolatedMemoryBlocks(restacked).join('\n\n');
+                } catch (_) {
+                  return '';
+                }
+              }
+            : null,
+        userImagePaths: ctx.userImagePaths,
         reasoning: selectReasoningRequest(
           settings: ctx.settings,
           config: ctx.config,
@@ -3523,14 +3544,8 @@ class ChatActions {
         temperature: assistant?.temperature,
         topP: assistant?.topP,
         maxTokens: assistant?.maxTokens,
-        tools: isolatedRequest
-            ? null
-            : _contextReaders.containsKey(state.messageId)
-            ? [...ctx.toolDefs, readChatContextDefinition]
-            : ctx.toolDefs.isEmpty
-            ? null
-            : ctx.toolDefs,
-        onToolCall: isolatedRequest ? null : onToolCall,
+        tools: sentTools.isEmpty ? null : sentTools,
+        onToolCall: onToolCall,
         extraHeaders: ctx.extraHeaders,
         extraBody: ctx.extraBody,
         serviceTier: ctx.serviceTier,

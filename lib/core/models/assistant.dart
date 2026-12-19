@@ -173,7 +173,10 @@ class Assistant {
     this.autoOrganizeMemory = false,
     this.memoryOrganizeEveryNTurns = defaultMemoryOrganizeEveryNTurns,
     this.memorySmartAddMode = MemorySmartAddMode.batched,
-    this.memoryWriteScope = MemoryWriteScope.alwaysGlobal,
+    // §5: newly created assistants default to the conservative assistant scope;
+    // legacy rows without the field keep their historical global default in
+    // [memoryWriteScopeFromString].
+    this.memoryWriteScope = MemoryWriteScope.alwaysAssistant,
     this.allowPastConversationRecall = false,
     this.generateConversationSummary = false,
     this.recentChatsSummaryMessageCount = defaultRecentChatsSummaryMessageCount,

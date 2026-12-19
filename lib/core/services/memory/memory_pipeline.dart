@@ -18,13 +18,16 @@ import '../../providers/settings_provider.dart';
 import '../api/chat_api_service.dart';
 import '../chat/chat_service.dart';
 import 'isolated_memory_writer.dart';
-export 'isolated_memory_writer.dart' show PreparedIsolatedTurn;
+import 'legacy_memory_progress.dart';
+import 'memory_dispatch.dart';
 import 'memory_engine.dart';
+import 'memory_engine_models.dart';
 import 'memory_block_builder.dart';
 import 'memory_writer_worker.dart';
 import 'memory_extractor.dart';
 import 'memory_gatekeeper.dart';
 import 'memory_profile_distiller.dart';
+import 'memory_legacy_prompt_registry.dart';
 import 'memory_prompts.dart';
 import 'memory_repository.dart';
 import 'memory_smart_add.dart';
@@ -190,25 +193,90 @@ class MemoryPipelineService {
 
   void wakeWriter() => _writer?.wake();
 
-  Future<PreparedIsolatedTurn> prepareIsolatedWriterTurn({
+  /// Stacks at most one isolated memory block onto the host's real request
+  /// (§10.3), or returns null when no block is added. The host keeps every
+  /// message, media part, attachment, world-book entry, tool definition and
+  /// tool round; when the isolated writer is not active nothing is added.
+  Future<List<Map<String, dynamic>>?> stackIsolatedMemoryOntoHostRequest({
     required String stream,
     required String assistant,
-    required String activeReply,
+    required List<Map<String, dynamic>> hostMessages,
+    required List<Map<String, dynamic>> hostTools,
+    required MemoryHostInputTokens estimateInputTokens,
     int? contextWindow,
     int? maxTokens,
     int? maxOutput,
     int? memoryBudgetTokens,
-    int Function(List<Map<String, dynamic>> messages)? estimateInputTokens,
-  }) => _writer!.prepareTurn(
-    stream: stream,
-    assistant: assistant,
-    activeReply: activeReply,
-    contextWindow: contextWindow,
-    maxTokens: maxTokens,
-    maxOutput: maxOutput,
-    memoryBudgetTokens: memoryBudgetTokens,
-    estimateInputTokens: estimateInputTokens,
-  );
+  }) =>
+      _writer?.stackOntoHostRequest(
+        stream: stream,
+        assistant: assistant,
+        hostMessages: hostMessages,
+        hostTools: hostTools,
+        estimateInputTokens: estimateInputTokens,
+        contextWindow: contextWindow,
+        maxTokens: maxTokens,
+        maxOutput: maxOutput,
+        memoryBudgetTokens: memoryBudgetTokens,
+      ) ??
+      Future.value(null);
+
+  /// User-invoked incremental consolidation over saved isolated memory.
+  /// Returns denied when the isolated engine is not active.
+  Future<MemoryConsolidationOutcome> organizeIsolatedNow({
+    required String assistantId,
+  }) =>
+      _writer?.consolidateNow(assistantId) ??
+      Future.value(MemoryConsolidationOutcome.denied);
+
+  Future<MemoryWriterProgress> isolatedWriterProgress({
+    required String assistantId,
+  }) =>
+      _writer?.writerProgress(assistantId) ??
+      Future.value(MemoryWriterProgress.empty);
+
+  /// EXPLICIT USER ACTION ONLY — never called automatically. See
+  /// [IsolatedMemoryWriter.confirmLegacyFutureOnly]: records a future-only
+  /// start for a §12 legacy-frozen assistant after the user confirmed the
+  /// consequences; old history is never imported or relearned.
+  Future<bool> confirmIsolatedLegacyFutureOnly({required String assistantId}) =>
+      _writer?.confirmLegacyFutureOnly(assistantId) ?? Future.value(false);
+
+  /// Read-only §12 legacy migration gate for the assistant. A malformed
+  /// marker reports frozen (fail closed); this never mutates state.
+  Future<LegacyMemoryGate> isolatedLegacyMemoryGate({
+    required String assistantId,
+  }) =>
+      _writer?.legacyMemoryGate(assistantId) ??
+      Future.value(const LegacyMemoryGate.clear());
+
+  Future<int> retryIsolatedWriterTasks({required String assistantId}) =>
+      _writer?.retryBlockedWriterTasks(assistantId) ?? Future.value(0);
+
+  Future<int> skipIsolatedWriterTasks({required String assistantId}) =>
+      _writer?.skipBlockedWriterTasks(assistantId) ?? Future.value(0);
+
+  Future<int> revokeIsolatedWriterTasks({required String assistantId}) =>
+      _writer?.revokeWriterTasks(assistantId) ?? Future.value(0);
+
+  Future<ClaimRebuildProgress> isolatedClaimRebuildProgress({
+    required String assistantId,
+  }) =>
+      _writer?.claimRebuildProgress(assistantId) ??
+      Future.value(ClaimRebuildProgress.empty);
+
+  /// User-invoked full rebuild of inferred claims over saved isolated memory.
+  Future<MemoryConsolidationOutcome> rebuildIsolatedClaims({
+    required String assistantId,
+    bool Function()? isCancelled,
+    void Function(int completed, int total)? onProgress,
+  }) =>
+      _writer?.rebuildClaims(
+        assistantId,
+        isCancelled: isCancelled,
+        onProgress: onProgress,
+      ) ??
+      Future.value(MemoryConsolidationOutcome.denied);
 
   void dispose() => _writer?.dispose();
 
@@ -335,6 +403,7 @@ class MemoryPipelineService {
     void Function(String error)? onError,
   }) {
     if (usesIsolatedWriter) return;
+    if (!_settings().memoryInjectionAllowedByGuard) return;
     try {
       _enqueue(
         _PipelineJob(
@@ -361,6 +430,15 @@ class MemoryPipelineService {
           advanced: false,
           gate: null,
           error: 'isolated_writer_only',
+        ),
+      );
+    }
+    if (!_settings().memoryInjectionAllowedByGuard) {
+      return Future.value(
+        const MemoryOrganizeResult(
+          advanced: false,
+          gate: null,
+          error: 'memory_legacy_guard_blocked',
         ),
       );
     }
@@ -503,6 +581,17 @@ class MemoryPipelineService {
     _PipelineJob job,
     MemoryTraceHandle? handle,
   ) async {
+    // §12: with the isolated writer active the old Gatekeeper/Extractor route
+    // must never run, consume a window or advance `lastMemoryExtractedOrder`
+    // (which would mark old progress complete). `scheduleIfNeeded`/`runNow`
+    // already refuse new jobs; this covers a job that was queued earlier.
+    if (usesIsolatedWriter) {
+      return const MemoryOrganizeResult(
+        advanced: false,
+        gate: null,
+        error: 'isolated_writer_only',
+      );
+    }
     final settings = _settings();
     final assistants = _assistants();
     final assistant = assistants.getById(job.assistantId);
@@ -734,6 +823,50 @@ class MemoryPipelineService {
     final windowEnd = window.endOrder;
     final failureKey = '$conversationId|$watermark|$windowEnd';
     final lang = settings.resolvedMemoryPromptLang;
+    // §12.3: classify stored templates once per window and keep that exact
+    // version for the whole old executor chain. Custom text is passed
+    // verbatim only to this isolated legacy route; the v2 writer/claim prompts
+    // never read these settings.
+    final gateZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.gateZhKey,
+      settings.memoryGatePromptZh,
+    );
+    final gateEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.gateEnKey,
+      settings.memoryGatePromptEn,
+    );
+    final extractZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.extractZhKey,
+      settings.memoryExtractPromptZh,
+    );
+    final extractEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.extractEnKey,
+      settings.memoryExtractPromptEn,
+    );
+    final smartAddZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.smartAddZhKey,
+      settings.memorySmartAddPromptZh,
+    );
+    final smartAddEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.smartAddEnKey,
+      settings.memorySmartAddPromptEn,
+    );
+    final smartAddBatchZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.smartAddBatchZhKey,
+      settings.memorySmartAddBatchPromptZh,
+    );
+    final smartAddBatchEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.smartAddBatchEnKey,
+      settings.memorySmartAddBatchPromptEn,
+    );
+    final distillZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.profileDistillZhKey,
+      settings.memoryProfileDistillPromptZh,
+    );
+    final distillEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.profileDistillEnKey,
+      settings.memoryProfileDistillPromptEn,
+    );
     handle?.setWindow(
       watermark: watermark,
       startOrder: window.startOrder,
@@ -746,8 +879,8 @@ class MemoryPipelineService {
     final gatePrompt = MemoryGatekeeper.buildPrompt(
       lang: lang,
       conversation: conversationText,
-      overrideZh: settings.memoryGatePromptZh,
-      overrideEn: settings.memoryGatePromptEn,
+      overrideZh: gateZh,
+      overrideEn: gateEn,
     );
     gateStep?.appendPrompt(gatePrompt);
     final String gateRaw;
@@ -820,8 +953,8 @@ class MemoryPipelineService {
       conversation: conversationText,
       existingMemory: existingMemory,
       writeScope: assistant.memoryWriteScope,
-      overrideZh: settings.memoryExtractPromptZh,
-      overrideEn: settings.memoryExtractPromptEn,
+      overrideZh: extractZh,
+      overrideEn: extractEn,
     );
     extractStep?.appendPrompt(extractPrompt);
     final String extractRaw;
@@ -909,10 +1042,10 @@ class MemoryPipelineService {
       lang: lang,
       mode: assistant.memorySmartAddMode,
       llmCall: llmCall,
-      perItemOverrideZh: settings.memorySmartAddPromptZh,
-      perItemOverrideEn: settings.memorySmartAddPromptEn,
-      batchOverrideZh: settings.memorySmartAddBatchPromptZh,
-      batchOverrideEn: settings.memorySmartAddBatchPromptEn,
+      perItemOverrideZh: smartAddZh,
+      perItemOverrideEn: smartAddEn,
+      batchOverrideZh: smartAddBatchZh,
+      batchOverrideEn: smartAddBatchEn,
       traceStep: smartStep,
     );
     smartStep?.setParsedJson({
@@ -932,8 +1065,8 @@ class MemoryPipelineService {
           assistantId: assistant.id,
           canUseUserProfile: canUseUserProfile,
           llmCall: profileLlmCall,
-          overrideZh: settings.memoryProfileDistillPromptZh,
-          overrideEn: settings.memoryProfileDistillPromptEn,
+          overrideZh: distillZh,
+          overrideEn: distillEn,
           traceStep: distillStep,
         );
         distillStep?.finish(

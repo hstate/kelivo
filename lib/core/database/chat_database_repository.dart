@@ -2,6 +2,7 @@ import 'package:Kelivo/utils/utf16_safe_cut.dart';
 import '../models/carried_original.dart';
 import '../models/attachment_retention.dart';
 import 'compression_repository.dart';
+import 'memory_backup_merge.dart';
 import 'message_favorites_repository.dart';
 import 'message_search_index.dart';
 import 'conversation_session_copy.dart';
@@ -225,6 +226,7 @@ class BackupMergeReport {
     required this.remappedConversationIds,
     this.importedConversationIds = const <String>[],
     this.mergedMessageIds = const {},
+    this.memoryMerge,
   });
 
   final int importedConversations;
@@ -232,6 +234,10 @@ class BackupMergeReport {
   final int skippedConversations;
   final Map<String, String> remappedConversationIds;
   final Map<String, String> mergedMessageIds;
+
+  /// Durable v2 memory merge outcome produced in the same transaction.
+  /// Content-free counters/reason codes only.
+  final MemoryBackupMergeReport? memoryMerge;
 
   /// Target conversation ids newly inserted by this merge (post-remap ids).
   final List<String> importedConversationIds;
@@ -4771,6 +4777,18 @@ ORDER BY message_order
     return MemoryWriterSqliteStore(_db);
   }
 
+  /// Every local metadata key, read-only (no writer is opened).
+  ///
+  /// Used by the v2 → legacy fallback guard (T20): the old memory path may not
+  /// inject or write while local storage holds v2 exclusions, corrections or
+  /// cleared-learning boundaries it cannot honour.
+  Future<List<String>> memoryStorageKeys() async {
+    final rows = await _db
+        .customSelect('SELECT key FROM chat_storage_meta_rows;')
+        .get();
+    return [for (final row in rows) row.read<String>('key')];
+  }
+
   Future<bool> hasActiveGenerations() async =>
       await _db
           .customSelect(
@@ -7020,6 +7038,31 @@ WHERE g.conversation_id=? AND g.anchor_order>?
           );
         }
 
+        // v2 memory metadata shares `chat_storage_meta_rows` with the chats,
+        // but copying chats never copies it. Remap the message memory roots of
+        // the copies and merge the durable facts, claims, exclusions,
+        // correction markers, removed activity and cleared-learning boundaries
+        // through the conversation map that just settled, in this same
+        // transaction. Volatile scheduling state is never imported (§12.5).
+        final memoryMerge = MemoryBackupMerge(_db);
+        final memoryConversationTargets = <String, String>{
+          for (final entry in inserted.entries) entry.key: entry.value,
+          for (final entry in remapped.entries) entry.key: entry.value,
+          for (final entry in matched.entries) entry.key: entry.value.target,
+        };
+        await memoryMerge.remapMessageOrigins(
+          conversationTargets: memoryConversationTargets,
+          messageTargets: mappedIds,
+          insertedConversations: inserted,
+          skippedConversations: skippedIds,
+        );
+        final memoryMergeReport = await memoryMerge.mergeDurableState(
+          conversationTargets: memoryConversationTargets,
+          messageTargets: mappedIds,
+          skippedConversations: skippedIds,
+          now: DateTime.now().toUtc(),
+        );
+
         final foreignKeyFailures = await _db
             .customSelect('PRAGMA foreign_key_check;')
             .get();
@@ -7039,6 +7082,7 @@ WHERE g.conversation_id=? AND g.anchor_order>?
               if (mappedIds[source] case final target?) source: target,
           }),
           importedConversationIds: List.unmodifiable(importedIds),
+          memoryMerge: memoryMergeReport,
         );
       });
       while (true) {
@@ -7745,9 +7789,17 @@ WHERE g.conversation_id=? AND g.anchor_order>?
       'reasoning_segments_json, target_group, version, prompt_tokens, '
       'completion_tokens, cached_tokens, duration_ms, message_order, updated_at, '
       'sender_id, '
+      // An unmarked copy is its own memory root, exactly like an unmarked
+      // local row: stamping `unknown` would silently invalidate every v2 fact
+      // or exclusion whose remapped evidence is this copy. A valid marker is
+      // copied verbatim here and remapped after the whole conversation map is
+      // final (MemoryBackupMerge.remapMessageOrigins); a malformed marker
+      // carries no trustworthy identity and fails closed.
       "CASE WHEN m.extras_json IS NULL OR m.extras_json IN ('','{}') "
-      "THEN json_set('{}','\$.memoryOrigin',json_object('unknown',1)) "
+      "THEN '{}' "
       "WHEN json_valid(m.extras_json)=0 OR json_type(m.extras_json)<>'object' "
+      'THEN m.extras_json '
+      "WHEN json_type(m.extras_json,'\$.memoryOrigin') IS NULL "
       'THEN m.extras_json '
       "WHEN json_type(m.extras_json,'\$.memoryOrigin')='object' "
       "AND (("

@@ -13,12 +13,20 @@ void main() {
       expect(a.autoOrganizeMemory, isFalse);
       expect(a.memoryOrganizeEveryNTurns, 1);
       expect(a.memorySmartAddMode, MemorySmartAddMode.batched);
-      expect(a.memoryWriteScope, MemoryWriteScope.alwaysGlobal);
+      expect(a.memoryWriteScope, MemoryWriteScope.alwaysAssistant);
       expect(a.allowPastConversationRecall, isFalse);
       expect(a.generateConversationSummary, isFalse);
       expect(a.appendCurrentTimeToUserMessage, isFalse);
       expect(a.useIso8601TimeFormat, isFalse);
     });
+
+    test(
+      'legacy stored assistants missing a scope keep their old global default',
+      () {
+        final restored = Assistant.fromJson({'id': 'legacy', 'name': 'Legacy'});
+        expect(restored.memoryWriteScope, MemoryWriteScope.alwaysGlobal);
+      },
+    );
 
     test(
       'profile access defaults on for saved assistants and preserves an opt-out',

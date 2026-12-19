@@ -1,4 +1,5 @@
 import 'request_tool_declarations.dart';
+import '../memory/isolated_writer_request.dart';
 import 'providers/openai/native_compaction.dart';
 import 'providers/openai/responses_request.dart';
 import 'providers/openai/responses_media.dart';
@@ -368,7 +369,11 @@ class ChatApiService {
     required ProviderConfig config,
     required String modelId,
     required List<Map<String, dynamic>> messages,
-    Future<List<Map<String, dynamic>>> Function()? resolveDispatchMessages,
+    Future<List<Map<String, dynamic>>> Function(
+      List<Map<String, dynamic>> messages,
+    )?
+    resolveDispatchMessages,
+    Future<String> Function(int extraInputTokens)? resolveFollowUpMemoryBlock,
     List<String>? userImagePaths,
     ReasoningRequest reasoning = ReasoningRequest.auto,
     double? temperature,
@@ -560,6 +565,7 @@ class ChatApiService {
               modelId: modelId,
               messages: safeMessages,
               resolveDispatchMessages: resolveDispatchMessages,
+              resolveFollowUpMemoryBlock: resolveFollowUpMemoryBlock,
               userImagePaths: safeUserImagePaths,
               reasoning: reasoning,
               temperature: temperature,
@@ -711,7 +717,11 @@ class ChatApiService {
     String? serviceTier,
     required String modelId,
     required List<Map<String, dynamic>> messages,
-    Future<List<Map<String, dynamic>>> Function()? resolveDispatchMessages,
+    Future<List<Map<String, dynamic>>> Function(
+      List<Map<String, dynamic>> messages,
+    )?
+    resolveDispatchMessages,
+    Future<String> Function(int extraInputTokens)? resolveFollowUpMemoryBlock,
     List<String>? userImagePaths,
     ReasoningRequest reasoning = ReasoningRequest.auto,
     double? temperature,
@@ -735,16 +745,29 @@ class ChatApiService {
       throw http.ClientException('cancelled');
     }
     // Re-evaluate access, provenance and current request content for every
-    // actual attempt, including transport retries after a backoff.
-    final dispatchMessages = resolveDispatchMessages == null
+    // actual attempt, including transport retries after a backoff. The
+    // callback sees the already-safe host messages and can replace only the
+    // app-owned memory block; its result is sanitized again below.
+    final resolvedMessages = resolveDispatchMessages == null
         ? messages
-        : _sanitizeMessages(await resolveDispatchMessages());
+        : await resolveDispatchMessages(messages);
+    // Capture the app-owned block before the internal marker is removed, then
+    // strip it from any later HTTP round on this same client (provider tool
+    // follow-ups) when the resolver cannot run for that continuation.
+    final isolatedBlocks = isolatedMemoryBlocks(resolvedMessages);
+    final memoryStripBlocks = List<String>.of(isolatedBlocks);
+    // Keep the app-owned memory block for the provider request and remove
+    // only the internal marker field. Stripping the whole block here made
+    // preview and send disagree and dropped every isolated memory injection.
+    final dispatchMessages = _sanitizeMessages(
+      withoutIsolatedMemoryMarkers(resolvedMessages),
+    );
     if (sessionToken.isCancelled) {
       throw http.ClientException('cancelled');
     }
     final cancelToken = CancelToken();
     _bridgeCancel(sessionToken, cancelToken);
-    final client = ProviderOAuthService.instance.authenticatedClient(
+    final transport = ProviderOAuthService.instance.authenticatedClient(
       ModelRequestAttempts.wrap(
         providerHttpClient(
           config,
@@ -761,7 +784,19 @@ class ChatApiService {
       config,
       codexTurnState: codexTurnState,
       cancelToken: cancelToken,
+      sanitizeRetryBody: isolatedBlocks.isEmpty
+          ? null
+          : (body) =>
+                stripIsolatedMemoryFromRequestBody(body, memoryStripBlocks),
     );
+    final client = isolatedBlocks.isEmpty
+        ? transport
+        : IsolatedMemoryContinuationClient(
+            transport,
+            memoryBlocks: isolatedBlocks,
+            seenBlocks: memoryStripBlocks,
+            resolveFollowUpBlock: resolveFollowUpMemoryBlock,
+          );
     try {
       if (useZhipuLayoutParsing) {
         yield* sendZhipuLayoutParsingStream(

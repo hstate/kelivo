@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' show log;
+
+import 'package:crypto/crypto.dart';
 
 import '../../database/memory_writer_sqlite_store.dart';
 import '../../models/memory_entry.dart';
@@ -27,6 +30,7 @@ final class MemoryEngineRecall {
     required this.denied,
     required this.unknown,
     required this.truncated,
+    this.claimsTruncated = false,
   }) : manualInstructions = List.unmodifiable(manualInstructions),
        automaticInstructions = List.unmodifiable(automaticInstructions),
        facts = List.unmodifiable(facts),
@@ -44,6 +48,7 @@ final class MemoryEngineRecall {
   final int denied;
   final int unknown;
   final bool truncated;
+  final bool claimsTruncated;
 
   List<String> get instructions =>
       List.unmodifiable({...manualInstructions, ...automaticInstructions});
@@ -102,6 +107,33 @@ abstract interface class MemoryManualPort {
   Future<bool> removeProfileField(String key);
 }
 
+typedef MemoryOperationManualEntry = ({MemoryEntry entry, bool owned});
+
+/// Optional durable-manual operations used by cross-store corrections.
+///
+/// The production manual store and the isolated fact store live in different
+/// caches although they share SQLite. This port makes the manual side
+/// idempotent by operation id so a crash-recovery pass can find or create the
+/// exact replacement without duplicating a user's manual items, and roll back
+/// only the entry this operation created.
+abstract interface class MemoryManualOperationPort {
+  Future<MemoryOperationManualEntry> ensureOperationManual({
+    required String operationId,
+    required MemoryScope scope,
+    String? assistantId,
+    required MemoryType type,
+    required String content,
+    required MemorySource source,
+  });
+
+  Future<MemoryEntry?> findOperationManual(String operationId);
+
+  Future<bool> removeOperationManual({
+    required String operationId,
+    required MemoryEntry entry,
+  });
+}
+
 typedef MemoryHistorySearch =
     Future<String> Function({
       required String query,
@@ -153,7 +185,9 @@ final class MemoryEngine {
     this.searchHistory,
     DateTime Function()? now,
     this.policy = const MemoryEnginePolicy(),
-  }) : _now = now ?? DateTime.now;
+    bool Function()? allowMemoryWrites,
+  }) : _now = now ?? DateTime.now,
+       _allowMemoryWrites = allowMemoryWrites;
 
   final MemoryWriterSqliteStore _store;
   final MemoryManualPort manual;
@@ -162,9 +196,22 @@ final class MemoryEngine {
   final MemoryHistorySearch? searchHistory;
   final DateTime Function() _now;
   final MemoryEnginePolicy policy;
+  final bool Function()? _allowMemoryWrites;
   final Map<String, _SelectionCacheEntry> _selectionCache = {};
   int selectionCacheHits = 0;
   int selectionCacheMisses = 0;
+
+  /// Model-facing writes are only executed when the host declares them. A
+  /// null callback keeps the non-isolated default; the isolated route passes
+  /// an explicit `false` so an undeclared write tool cannot persist anything.
+  bool _toolWritesAllowed() => _allowMemoryWrites?.call() ?? true;
+
+  static const Set<String> _toolWriteNames = {
+    'memory_update',
+    'memory_edit',
+    'memory_delete',
+    'update_user_profile',
+  };
 
   MemoryAccessRequest _access({
     required MemoryEnginePermissions permissions,
@@ -267,6 +314,7 @@ final class MemoryEngine {
         permissions: permissions,
         purpose: purpose,
         policy: policy,
+        limit: autoLimit,
       );
       final profileFields = <UserProfileField>[];
       if (includeProfile) {
@@ -299,6 +347,7 @@ final class MemoryEngine {
         denied: facts.denied + claimsRead.denied + manualDenied,
         unknown: facts.unknown + claimsRead.unknown,
         truncated: facts.truncated,
+        claimsTruncated: claimsRead.truncated,
       );
     } catch (error) {
       log(
@@ -393,12 +442,15 @@ final class MemoryEngine {
     final permissions = permissionsFor(assistantId, stream);
     final now = _now();
     final sortedTemp = temporaryStreams.toList()..sort();
+    final instructionDigest = _queryDigest(result.instructions.join('\u0000'));
     final cacheKey = jsonEncode([
       assistantId,
       purpose.name,
       stream ?? '',
       _queryDigest(query),
       budgetTokens,
+      result.instructions.length,
+      instructionDigest,
       permissions.assistantId,
       permissions.memoryEnabled,
       permissions.autoLearnEnabled,
@@ -410,9 +462,18 @@ final class MemoryEngine {
       permissions.temporary,
       sortedTemp,
     ]);
+    final continuityFingerprint = permissions.historyEnabled
+        ? await _store.recentContinuityFingerprint(
+            assistantId: assistantId,
+            currentStream: stream,
+            now: now,
+            temporaryStreams: temporaryStreams,
+          )
+        : '';
     final cached = _selectionCache[cacheKey];
     if (cached != null &&
         cached.epoch == _store.mutationEpoch &&
+        cached.continuityFingerprint == continuityFingerprint &&
         (cached.earliestExpiry == null ||
             now.isBefore(cached.earliestExpiry!)) &&
         await _store.revalidateSelectionDeps(
@@ -496,6 +557,7 @@ final class MemoryEngine {
         factRevisions: factRevisions,
         claimRevisions: claimRevisions,
         continuityUpdatedAt: continuityUpdatedAt,
+        continuityFingerprint: continuityFingerprint,
         earliestExpiry: earliest,
         epoch: _store.mutationEpoch,
       );
@@ -544,26 +606,288 @@ final class MemoryEngine {
       );
       if (!replacementAccess.usable) return _deniedControl();
     }
-    final result = await _store.correctFact(
-      key: factId,
+    final factKind = await _store.activeFactKind(
       assistantId: assistantId,
-      expectedRevision: expectedRevision,
-      now: _now(),
+      factId: factId,
     );
-    if (result.status != MemoryEngineControlStatus.applied ||
-        result.affected != 1) {
-      return result;
+    if (factKind == null) {
+      return const MemoryEngineControlResult(
+        MemoryEngineControlStatus.notFound,
+      );
     }
+    if (text.isNotEmpty && manual is MemoryManualOperationPort) {
+      final operationPort = manual as MemoryManualOperationPort;
+      final begun = await _store.beginFactCorrectionOperation(
+        assistantId: assistantId,
+        key: factId,
+        expectedRevision: expectedRevision,
+        replacement: text,
+        replacementScope: replacementScope,
+        replacementAssistantId: replacementAssistant,
+        now: _now(),
+      );
+      final operationId = begun.operationId;
+      if (begun.status != MemoryEngineControlStatus.applied ||
+          operationId == null) {
+        return MemoryEngineControlResult(begun.status);
+      }
+      MemoryOperationManualEntry? ensured;
+      try {
+        ensured = await operationPort.ensureOperationManual(
+          operationId: operationId,
+          scope: replacementScope,
+          assistantId: replacementAssistant,
+          type: factKind == 'instruction'
+              ? MemoryType.instruction
+              : MemoryType.workflow,
+          content: text,
+          source: MemorySource.manual,
+        );
+        final result = await _completeCorrectionOperation(
+          operationId: operationId,
+          targetKey: factId,
+        );
+        if (result.status != MemoryEngineControlStatus.applied ||
+            result.affected != 1) {
+          if (ensured.owned) {
+            try {
+              await operationPort.removeOperationManual(
+                operationId: operationId,
+                entry: ensured.entry,
+              );
+            } catch (_) {
+              // Journal still protects the pending target; recovery reconciles.
+            }
+          }
+          try {
+            await _store.abortFactCorrectionOperation(operationId: operationId);
+          } catch (_) {
+            // Leave the fail-closed journal for the next foreground recovery.
+          }
+        }
+        return result;
+      } catch (_) {
+        if (ensured != null && ensured.owned) {
+          try {
+            await operationPort.removeOperationManual(
+              operationId: operationId,
+              entry: ensured.entry,
+            );
+          } catch (_) {
+            // Recovery uses migrationIds to reconcile without duplicating.
+          }
+        }
+        try {
+          await _store.abortFactCorrectionOperation(operationId: operationId);
+        } catch (_) {
+          // The pending fact stays hidden until recovery retries safely.
+        }
+        rethrow;
+      }
+    }
+    MemoryEntry? created;
     if (text.isNotEmpty) {
-      await manual.createManual(
+      created = await manual.createManual(
         scope: replacementScope,
         assistantId: replacementAssistant,
-        type: MemoryType.instruction,
+        type: factKind == 'instruction'
+            ? MemoryType.instruction
+            : MemoryType.workflow,
         content: text,
         source: MemorySource.manual,
       );
     }
+    MemoryEngineControlResult result;
+    try {
+      result = await _store.correctFact(
+        key: factId,
+        assistantId: assistantId,
+        expectedRevision: expectedRevision,
+        now: _now(),
+      );
+    } catch (_) {
+      if (created != null) {
+        try {
+          await manual.removeManual(
+            id: created.id,
+            expectedRevision: created.updatedAt.microsecondsSinceEpoch,
+          );
+        } catch (_) {
+          // The replacement may remain as a manual entry the user can remove.
+        }
+      }
+      rethrow;
+    }
+    if ((result.status != MemoryEngineControlStatus.applied ||
+            result.affected != 1) &&
+        created != null) {
+      try {
+        await manual.removeManual(
+          id: created.id,
+          expectedRevision: created.updatedAt.microsecondsSinceEpoch,
+        );
+      } catch (_) {
+        // Best-effort rollback; the fact itself was not changed.
+      }
+    }
     return result;
+  }
+
+  /// Complete a durable correction and treat a concurrent completion as
+  /// success. Once the first caller commits, the journal row is gone; the
+  /// target's `lastCorrectionOperation` marker proves this operation already
+  /// won, so a second recovery/adoption must not remove the manual result.
+  Future<MemoryEngineControlResult> _completeCorrectionOperation({
+    required String operationId,
+    required String targetKey,
+  }) async {
+    final result = await _store.completeFactCorrectionOperation(
+      operationId: operationId,
+      now: _now(),
+    );
+    if (result.status != MemoryEngineControlStatus.notFound) return result;
+    final revision = await _store.completedCorrectionRevision(
+      key: targetKey,
+      operationId: operationId,
+    );
+    if (revision == null) return result;
+    return MemoryEngineControlResult(
+      MemoryEngineControlStatus.applied,
+      revision: revision,
+      affected: 1,
+    );
+  }
+
+  /// Clean up operation-owned manual entries whose parked correction was
+  /// cancelled by source exclusion. Receipts contain only a content digest;
+  /// a user-edited entry has a different digest and is deliberately kept.
+  Future<void> _recoverCancelledCorrectionManuals(
+    MemoryManualOperationPort port,
+  ) async {
+    final receipts = await _store.listCancelledCorrectionOperations();
+    for (final receipt in receipts) {
+      try {
+        final operationId = receipt['operationId'] as String;
+        final assistantId = receipt['assistant'] as String;
+        final digest = receipt['replacementDigest'] as String;
+        final scope = receipt['replacementScope'] == 'global'
+            ? MemoryScope.global
+            : MemoryScope.assistant;
+        final replacementAssistant = receipt['replacementAssistantId'];
+        final permissions = permissionsFor(assistantId, null);
+        final access = policy.evaluate(
+          _access(
+            permissions: permissions,
+            purpose: MemoryEnginePurpose.toolWrite,
+            scope: MemoryEngineScope.assistant,
+            targetAssistantId: assistantId,
+          ),
+        );
+        final replacementAccess = policy.evaluate(
+          _access(
+            permissions: permissions,
+            purpose: MemoryEnginePurpose.toolWrite,
+            scope: scope == MemoryScope.global
+                ? MemoryEngineScope.global
+                : MemoryEngineScope.assistant,
+            targetAssistantId: replacementAssistant is String
+                ? replacementAssistant
+                : null,
+          ),
+        );
+        if (!access.usable || !replacementAccess.usable) continue;
+        final entry = await port.findOperationManual(operationId);
+        if (entry != null) {
+          final entryDigest = sha256
+              .convert(utf8.encode(entry.content))
+              .toString();
+          if (entryDigest == digest) {
+            await port.removeOperationManual(
+              operationId: operationId,
+              entry: entry,
+            );
+          }
+        }
+        await _store.deleteCorrectionCancellation(operationId);
+      } catch (_) {
+        // Keep the receipt for the next foreground opportunity.
+      }
+    }
+  }
+
+  /// Foreground crash recovery for durable cross-store corrections. The
+  /// target fact stayed `pending` (hidden from recall/claims) until both the
+  /// idempotent manual replacement and corrected fact commit. Revoked
+  /// permissions or write errors keep the journal and the fact hidden.
+  Future<int> recoverPendingFactCorrections() async {
+    final MemoryManualOperationPort? port = manual is MemoryManualOperationPort
+        ? manual as MemoryManualOperationPort
+        : null;
+    if (port == null) return 0;
+    await _recoverCancelledCorrectionManuals(port);
+    final pending = await _store.listPendingFactCorrections();
+    var recovered = 0;
+    for (final op in pending) {
+      try {
+        final permissions = permissionsFor(op.assistantId, null);
+        final access = policy.evaluate(
+          _access(
+            permissions: permissions,
+            purpose: MemoryEnginePurpose.toolWrite,
+            scope: MemoryEngineScope.assistant,
+            targetAssistantId: op.assistantId,
+          ),
+        );
+        if (!access.usable) continue;
+        final replacementAccess = policy.evaluate(
+          _access(
+            permissions: permissions,
+            purpose: MemoryEnginePurpose.toolWrite,
+            scope: op.replacementScope == MemoryScope.global
+                ? MemoryEngineScope.global
+                : MemoryEngineScope.assistant,
+            targetAssistantId: op.replacementAssistantId,
+          ),
+        );
+        if (!replacementAccess.usable) continue;
+        final ensured = await port.ensureOperationManual(
+          operationId: op.operationId,
+          scope: op.replacementScope,
+          assistantId: op.replacementAssistantId,
+          type: op.isInstruction ? MemoryType.instruction : MemoryType.workflow,
+          content: op.replacement,
+          source: MemorySource.manual,
+        );
+        final result = await _completeCorrectionOperation(
+          operationId: op.operationId,
+          targetKey: op.factId,
+        );
+        if (result.status == MemoryEngineControlStatus.applied) {
+          recovered++;
+          continue;
+        }
+        if (ensured.owned) {
+          try {
+            await port.removeOperationManual(
+              operationId: op.operationId,
+              entry: ensured.entry,
+            );
+          } catch (_) {
+            // Leave owned manual and journal for a later reconciliation.
+          }
+        }
+        try {
+          await _store.abortFactCorrectionOperation(
+            operationId: op.operationId,
+          );
+        } catch (_) {
+          // Journal remains fail-closed.
+        }
+      } catch (_) {
+        // Keep the journal for the next foreground opportunity.
+      }
+    }
+    return recovered;
   }
 
   Future<MemoryEngineControlResult> deleteAutomatic({
@@ -663,24 +987,16 @@ final class MemoryEngine {
     Set<String>? profileKeys,
   }) async {
     final permissions = permissionsFor(assistantId, null);
-    if (permissions.temporary || !permissions.memoryEnabled) {
+    if (permissions.temporary) {
+      return _deniedControl();
+    }
+    // Clearing saved memories still needs the memory feature's authority, but
+    // clearing the user's own shared profile fields is a data-subject action
+    // that must remain possible after they turn the profile/memory feature off.
+    if (memoryIds != null && !permissions.memoryEnabled) {
       return _deniedControl();
     }
     var affected = 0;
-    final profileAccess = profileKeys == null
-        ? null
-        : policy.evaluate(
-            _access(
-              permissions: permissions,
-              purpose: MemoryEnginePurpose.toolWrite,
-              scope: MemoryEngineScope.assistant,
-              targetAssistantId: assistantId,
-              profileDerived: true,
-            ),
-          );
-    if (profileAccess != null && !profileAccess.usable) {
-      return _deniedControl();
-    }
     if (memoryIds != null) {
       final memories = await manual.readMemories();
       final selected = <MemoryEntry>[];
@@ -706,6 +1022,11 @@ final class MemoryEngine {
         if (await manual.removeProfileField(key)) affected++;
       }
     }
+    if ((memoryIds != null || profileKeys != null) && affected == 0) {
+      return const MemoryEngineControlResult(
+        MemoryEngineControlStatus.notFound,
+      );
+    }
     return MemoryEngineControlResult(
       MemoryEngineControlStatus.applied,
       affected: affected,
@@ -717,7 +1038,7 @@ final class MemoryEngine {
     final access = policy.evaluate(
       _access(
         permissions: permissions,
-        purpose: MemoryEnginePurpose.maintenance,
+        purpose: MemoryEnginePurpose.toolWrite,
         scope: MemoryEngineScope.assistant,
         targetAssistantId: assistantId,
       ),
@@ -727,10 +1048,37 @@ final class MemoryEngine {
       assistantId: assistantId,
       now: _now(),
     );
+    // Profile fields are shared, unowned records. Clearing one assistant's
+    // automatic layer must not guess ownership or delete those shared values;
+    // clearing manual profile fields is a separate explicit user action.
+    final port = manual is MemoryManualOperationPort
+        ? manual as MemoryManualOperationPort
+        : null;
+    if (port != null) {
+      await _recoverCancelledCorrectionManuals(port);
+    }
     return MemoryEngineControlResult(
       MemoryEngineControlStatus.applied,
       affected: removed,
     );
+  }
+
+  /// Content-free progress of a full claim rebuild, revalidated against the
+  /// current maintenance permission before reading any metadata.
+  Future<ClaimRebuildProgress> claimRebuildProgress({
+    required String assistantId,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    final access = policy.evaluate(
+      _access(
+        permissions: permissions,
+        purpose: MemoryEnginePurpose.maintenance,
+        scope: MemoryEngineScope.assistant,
+        targetAssistantId: assistantId,
+      ),
+    );
+    if (!access.usable) return ClaimRebuildProgress.empty;
+    return _store.readClaimRebuildProgress(assistantId);
   }
 
   /// R4: synthesizes or rebuilds limited claims. The model is called at most
@@ -741,6 +1089,9 @@ final class MemoryEngine {
     required Future<String> Function(String prompt) generate,
     bool rebuild = false,
     bool force = false,
+    bool Function()? isCancelled,
+    FutureOr<bool> Function()? permitReady,
+    void Function(int completed, int total)? onProgress,
   }) async {
     final permissions = permissionsFor(assistantId, null);
     final access = policy.evaluate(
@@ -752,6 +1103,60 @@ final class MemoryEngine {
       ),
     );
     if (!access.usable) return MemoryConsolidationOutcome.denied;
+    bool stillAllowed() {
+      final current = permissionsFor(assistantId, null);
+      return policy
+          .evaluate(
+            _access(
+              permissions: current,
+              purpose: MemoryEnginePurpose.maintenance,
+              scope: MemoryEngineScope.assistant,
+              targetAssistantId: assistantId,
+            ),
+          )
+          .usable;
+    }
+
+    Future<({String? raw, MemoryConsolidationOutcome? aborted})>
+    generateUnderPermit({
+      required String prompt,
+      required String snapshot,
+      required List<MemoryConsolidationFact> facts,
+    }) => MemoryModelPermit.shared
+        .run<({String? raw, MemoryConsolidationOutcome? aborted})>(() async {
+          // The model call is queued behind a process-wide permit. Permission,
+          // cancellation, model configuration and source dependencies can all
+          // change while it waits, so every one is rechecked after the permit is
+          // acquired and before the model is called.
+          if (isCancelled?.call() ?? false) {
+            return (raw: null, aborted: MemoryConsolidationOutcome.cancelled);
+          }
+          if (!stillAllowed()) {
+            return (raw: null, aborted: MemoryConsolidationOutcome.denied);
+          }
+          if (permitReady != null && !await permitReady()) {
+            return (raw: null, aborted: MemoryConsolidationOutcome.denied);
+          }
+          final unchanged = await _store.consolidationDependenciesUnchanged(
+            assistantId: assistantId,
+            now: _now(),
+            permissions: permissionsFor(assistantId, null),
+            policy: policy,
+            facts: facts,
+            snapshot: snapshot,
+          );
+          if (!unchanged) {
+            return (raw: null, aborted: MemoryConsolidationOutcome.stale);
+          }
+          if (isCancelled?.call() ?? false) {
+            return (raw: null, aborted: MemoryConsolidationOutcome.cancelled);
+          }
+          if (!stillAllowed()) {
+            return (raw: null, aborted: MemoryConsolidationOutcome.denied);
+          }
+          return (raw: await generate(prompt), aborted: null);
+        });
+
     final input = await _store.readConsolidationInput(
       assistantId: assistantId,
       now: _now(),
@@ -763,6 +1168,10 @@ final class MemoryEngine {
       return MemoryConsolidationOutcome.unchanged;
     }
     if (input.facts.isEmpty) return MemoryConsolidationOutcome.noMaterial;
+    if (rebuild && input.truncated) {
+      return MemoryConsolidationOutcome.failed;
+    }
+    if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
     final existingPromptClaims = <MemoryClaimPromptClaim>[];
     final factAliasById = <String, String>{};
     for (var i = 0; i < input.facts.length; i++) {
@@ -802,10 +1211,17 @@ final class MemoryEngine {
       );
       final String raw;
       try {
-        raw = await MemoryModelPermit.shared.run(() => generate(prompt));
+        final generated = await generateUnderPermit(
+          prompt: prompt,
+          snapshot: input.snapshot,
+          facts: input.facts,
+        );
+        if (generated.aborted != null) return generated.aborted!;
+        raw = generated.raw!;
       } catch (_) {
         return MemoryConsolidationOutcome.failed;
       }
+      if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
       final parsed = parseMemoryClaimResponse(
         raw,
         allowedFactAliases: aliases.keys.toSet(),
@@ -825,26 +1241,36 @@ final class MemoryEngine {
             until: draft.until,
           ),
       ];
-      final outcome = await _store.applyIncrementalClaims(
+      return _store.applyIncrementalClaims(
         assistantId: assistantId,
         now: _now(),
         drafts: drafts,
         expectedSnapshot: input.snapshot,
+        stillAllowed: stillAllowed,
       );
-      return outcome == MemoryConsolidationOutcome.applied &&
-              parsed.status == MemoryClaimResponseStatus.empty
-          ? MemoryConsolidationOutcome.applied
-          : outcome;
     }
     const batchSize = 6;
     final totalBatches = (input.facts.length + batchSize - 1) ~/ batchSize;
+    if (isCancelled?.call() ?? false) {
+      return MemoryConsolidationOutcome.cancelled;
+    }
+    if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
     await _store.startClaimRebuild(
       assistantId: assistantId,
       snapshot: input.snapshot,
       totalBatches: totalBatches,
     );
     var state = await _store.readClaimRebuildState(assistantId);
+    int completedCount() => state.completed
+        .where((batch) => batch >= 0 && batch < totalBatches)
+        .toSet()
+        .length;
+    onProgress?.call(completedCount(), totalBatches);
     for (var batch = 0; batch < totalBatches; batch++) {
+      if (isCancelled?.call() ?? false) {
+        return MemoryConsolidationOutcome.cancelled;
+      }
+      if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
       if (state.completed.contains(batch)) continue;
       final start = batch * batchSize;
       final end = start + batchSize > input.facts.length
@@ -873,10 +1299,17 @@ final class MemoryEngine {
       );
       final String raw;
       try {
-        raw = await MemoryModelPermit.shared.run(() => generate(prompt));
+        final generated = await generateUnderPermit(
+          prompt: prompt,
+          snapshot: input.snapshot,
+          facts: slice,
+        );
+        if (generated.aborted != null) return generated.aborted!;
+        raw = generated.raw!;
       } catch (_) {
         return MemoryConsolidationOutcome.failed;
       }
+      if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
       final parsed = parseMemoryClaimResponse(
         raw,
         allowedFactAliases: aliases.keys.toSet(),
@@ -896,19 +1329,36 @@ final class MemoryEngine {
             until: draft.until,
           ),
       ];
+      if (!await _store.validateClaimRebuildDrafts(
+        assistantId: assistantId,
+        drafts: drafts,
+        now: _now(),
+      )) {
+        return MemoryConsolidationOutcome.failed;
+      }
       final written = await _store.writeClaimRebuildBatch(
         assistantId: assistantId,
         snapshot: input.snapshot,
         batch: batch,
         drafts: drafts,
+        stillAllowed: stillAllowed,
       );
-      if (!written) return MemoryConsolidationOutcome.stale;
+      if (!written) {
+        if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
+        return MemoryConsolidationOutcome.stale;
+      }
       state = await _store.readClaimRebuildState(assistantId);
+      onProgress?.call(completedCount(), totalBatches);
     }
+    if (isCancelled?.call() ?? false) {
+      return MemoryConsolidationOutcome.cancelled;
+    }
+    if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
     return _store.commitClaimRebuild(
       assistantId: assistantId,
       now: _now(),
       snapshot: input.snapshot,
+      stillAllowed: stillAllowed,
     );
   }
 
@@ -961,6 +1411,335 @@ final class MemoryEngine {
       claimKey: claimId,
       expectedRevision: expectedRevision,
       now: _now(),
+    );
+  }
+
+  /// Inert candidates awaiting an explicit user decision. They are never
+  /// returned by recall, injected into prompts or treated as evidence.
+  Future<List<MemoryReviewItem>> pendingReviews({
+    required String assistantId,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    final access = policy.evaluate(
+      _access(
+        permissions: permissions,
+        purpose: MemoryEnginePurpose.toolRead,
+        scope: MemoryEngineScope.assistant,
+        targetAssistantId: assistantId,
+      ),
+    );
+    if (!access.usable) return const [];
+    return _store.readReviewItems(assistantId: assistantId);
+  }
+
+  /// Bounded, keyset-paginated view of the assistant's usable automatic
+  /// claims for management screens. It uses the same tool-read policy as the
+  /// model-facing tools, returns only claims that still validate, and never
+  /// falls back to an unbounded scan. Pass the previous page's `nextCursor`
+  /// to continue; `null` means there are no more claim rows.
+  Future<MemoryEngineClaimPage> claimsPage({
+    required String assistantId,
+    String? cursor,
+    int limit = MemoryWriterSqliteStore.claimPageDefaultLimit,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    final access = policy.evaluate(
+      _access(
+        permissions: permissions,
+        purpose: MemoryEnginePurpose.toolRead,
+        scope: MemoryEngineScope.assistant,
+        targetAssistantId: assistantId,
+      ),
+    );
+    if (!access.usable) return MemoryEngineClaimPage.empty;
+    return _store.readEngineClaimsPage(
+      assistantId: assistantId,
+      now: _now(),
+      permissions: permissions,
+      purpose: MemoryEnginePurpose.toolRead,
+      policy: policy,
+      limit: limit,
+      cursor: cursor,
+    );
+  }
+
+  Future<MemoryEngineControlResult> dismissReview({
+    required String assistantId,
+    required String reviewId,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    final access = policy.evaluate(
+      _access(
+        permissions: permissions,
+        purpose: MemoryEnginePurpose.toolWrite,
+        scope: MemoryEngineScope.assistant,
+        targetAssistantId: assistantId,
+      ),
+    );
+    if (!access.usable) return _deniedControl();
+    final removed = await _store.dismissReviewItem(
+      assistantId: assistantId,
+      reviewId: reviewId,
+    );
+    return removed
+        ? const MemoryEngineControlResult(
+            MemoryEngineControlStatus.applied,
+            affected: 1,
+          )
+        : const MemoryEngineControlResult(MemoryEngineControlStatus.notFound);
+  }
+
+  /// Explicitly adopts an inert review suggestion as a manual memory. The
+  /// user-edited text is validated and saved before the review is resolved;
+  /// a conflict review also retires its named automatic fact with
+  /// compare-and-set in SQLite. Any non-applied or failed resolution removes
+  /// the just-created manual entry so two contradictory truths are not left
+  /// behind. `forget_request` and protected-target suggestions are never
+  /// auto-adopted here.
+  Future<MemoryEngineControlResult> adoptReview({
+    required String assistantId,
+    required String reviewId,
+    required String content,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    final access = policy.evaluate(
+      _access(
+        permissions: permissions,
+        purpose: MemoryEnginePurpose.toolWrite,
+        scope: MemoryEngineScope.assistant,
+        targetAssistantId: assistantId,
+      ),
+    );
+    if (!access.usable) return _deniedControl();
+    final text = content.trim();
+    if (text.isEmpty || text.length > 400 || !isR2WriterSafeText(text)) {
+      return _deniedControl();
+    }
+    final item = await _store.readReviewItem(
+      assistantId: assistantId,
+      reviewId: reviewId,
+    );
+    if (item == null) {
+      return const MemoryEngineControlResult(
+        MemoryEngineControlStatus.notFound,
+      );
+    }
+    if (item.kind == 'forget_request' || item.reason == 'protected_target') {
+      return _deniedControl();
+    }
+    final operationPort = manual is MemoryManualOperationPort
+        ? manual as MemoryManualOperationPort
+        : null;
+    final targetsFact =
+        item.targetFactId != null && item.targetRevision != null;
+    final targetsClaim =
+        item.targetClaimId != null && item.targetClaimRevision != null;
+    if ((item.reason == 'conflict' && targetsFact == targetsClaim) ||
+        ((targetsFact || targetsClaim) && item.reason != 'conflict')) {
+      return _deniedControl();
+    }
+    if (operationPort != null &&
+        item.reason == 'conflict' &&
+        targetsFact != targetsClaim) {
+      final begun = targetsFact
+          ? await _store.beginFactCorrectionOperation(
+              assistantId: assistantId,
+              key: item.targetFactId!,
+              expectedRevision: item.targetRevision!,
+              replacement: text,
+              replacementScope: MemoryScope.assistant,
+              replacementAssistantId: assistantId,
+              reviewId: reviewId,
+              now: _now(),
+            )
+          : await _store.beginClaimArchiveOperation(
+              assistantId: assistantId,
+              claimKey: item.targetClaimId!,
+              expectedRevision: item.targetClaimRevision!,
+              replacement: text,
+              replacementScope: MemoryScope.assistant,
+              replacementAssistantId: assistantId,
+              reviewId: reviewId,
+              now: _now(),
+            );
+      if (begun.status != MemoryEngineControlStatus.applied ||
+          begun.operationId == null) {
+        return MemoryEngineControlResult(begun.status);
+      }
+      final operationId = begun.operationId!;
+      MemoryOperationManualEntry? ensured;
+      try {
+        ensured = await operationPort.ensureOperationManual(
+          operationId: operationId,
+          scope: MemoryScope.assistant,
+          assistantId: assistantId,
+          type: item.kind == 'instruction'
+              ? MemoryType.instruction
+              : MemoryType.workflow,
+          content: text,
+          source: MemorySource.manual,
+        );
+        final result = await _completeCorrectionOperation(
+          operationId: operationId,
+          targetKey: targetsFact ? item.targetFactId! : item.targetClaimId!,
+        );
+        if (result.status != MemoryEngineControlStatus.applied ||
+            result.affected != 1) {
+          if (ensured.owned) {
+            try {
+              await operationPort.removeOperationManual(
+                operationId: operationId,
+                entry: ensured.entry,
+              );
+            } catch (_) {
+              // Recovery reconciles by operation id.
+            }
+          }
+          try {
+            await _store.abortFactCorrectionOperation(operationId: operationId);
+          } catch (_) {
+            // Pending target stays hidden until recovery.
+          }
+        }
+        return result;
+      } catch (_) {
+        if (ensured != null && ensured.owned) {
+          try {
+            await operationPort.removeOperationManual(
+              operationId: operationId,
+              entry: ensured.entry,
+            );
+          } catch (_) {
+            // Recovery reconciles by operation id.
+          }
+        }
+        try {
+          await _store.abortFactCorrectionOperation(operationId: operationId);
+        } catch (_) {
+          // Pending target stays hidden until recovery.
+        }
+        rethrow;
+      }
+    }
+    final manualType = item.kind == 'instruction'
+        ? MemoryType.instruction
+        : MemoryType.workflow;
+    MemoryOperationManualEntry? ensured;
+    MemoryEntry? created;
+    String? reviewOperationId;
+    if (operationPort != null) {
+      reviewOperationId =
+          'review-adopt:'
+          '${sha256.convert(utf8.encode('$reviewId\u0000$text'))}';
+      ensured = await operationPort.ensureOperationManual(
+        operationId: reviewOperationId,
+        scope: MemoryScope.assistant,
+        assistantId: assistantId,
+        type: manualType,
+        content: text,
+        source: MemorySource.manual,
+      );
+    } else {
+      created = await manual.createManual(
+        scope: MemoryScope.assistant,
+        assistantId: assistantId,
+        type: manualType,
+        content: text,
+        source: MemorySource.manual,
+      );
+    }
+    Future<void> rollbackManual() async {
+      try {
+        if (ensured != null && reviewOperationId != null) {
+          if (ensured.owned) {
+            await operationPort!.removeOperationManual(
+              operationId: reviewOperationId,
+              entry: ensured.entry,
+            );
+          }
+        } else if (created != null) {
+          await manual.removeManual(
+            id: created.id,
+            expectedRevision: created.updatedAt.microsecondsSinceEpoch,
+          );
+        }
+      } catch (_) {
+        // The entry remains visible as a manual memory the user can remove.
+      }
+    }
+
+    MemoryEngineControlResult result;
+    try {
+      result = await _store.resolveReview(
+        assistantId: assistantId,
+        reviewId: reviewId,
+        now: _now(),
+        operationId: reviewOperationId,
+      );
+    } catch (_) {
+      await rollbackManual();
+      rethrow;
+    }
+    if (result.status != MemoryEngineControlStatus.applied ||
+        result.affected != 1) {
+      await rollbackManual();
+    }
+    return result;
+  }
+
+  /// Read-only view of the recent discussions that may be used for
+  /// continuity. Each item is revalidated by the store when loaded.
+  Future<List<MemoryContinuityCandidate>> recentDiscussions({
+    required String assistantId,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    if (permissions.temporary || !permissions.historyEnabled) return const [];
+    return _store.readRecentContinuity(
+      assistantId: assistantId,
+      currentStream: null,
+      now: _now(),
+      permissions: permissions,
+      policy: policy,
+    );
+  }
+
+  /// Fresh source excerpts for a fact. Only still-accessible sources are
+  /// returned; deleted, edited or excluded sources are omitted, not cached.
+  Future<List<MemoryEngineSourceSnippet>> factSources({
+    required String assistantId,
+    required String factId,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    if (permissions.temporary || !permissions.historyEnabled) {
+      return const [];
+    }
+    return _store.readFactSources(
+      assistantId: assistantId,
+      factId: factId,
+      now: _now(),
+      permissions: permissions,
+      purpose: MemoryEnginePurpose.toolRead,
+      policy: policy,
+    );
+  }
+
+  /// Fresh source excerpts behind a derived claim, revalidating its facts,
+  /// source revisions and evidence gate before returning anything.
+  Future<List<MemoryEngineSourceSnippet>> claimSources({
+    required String assistantId,
+    required String claimId,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    if (permissions.temporary || !permissions.historyEnabled) {
+      return const [];
+    }
+    return _store.readClaimSources(
+      assistantId: assistantId,
+      claimId: claimId,
+      now: _now(),
+      permissions: permissions,
+      purpose: MemoryEnginePurpose.toolRead,
+      policy: policy,
     );
   }
 
@@ -1139,6 +1918,12 @@ final class MemoryEngine {
     if (permissions.temporary) {
       return _toolError('temporary_conversation', name);
     }
+    // Undeclared write tools fail closed: the isolated route does not
+    // advertise write tools, so a model that still calls one (including
+    // update_user_profile) must not persist anything.
+    if (_toolWriteNames.contains(name) && !_toolWritesAllowed()) {
+      return _toolError('memory_write_denied', name);
+    }
     switch (name) {
       case 'memory_read':
         if (!permissions.memoryEnabled) {
@@ -1197,23 +1982,32 @@ final class MemoryEngine {
         if (!UserProfileField.isValidKey(key) || value.isEmpty) {
           return _toolError('invalid_profile_field', name);
         }
+        bool profileWriteAllowed() {
+          if (!_toolWritesAllowed()) return false;
+          final current = permissionsFor(assistantId, conversationId);
+          return !current.temporary &&
+              current.assistantId == assistantId &&
+              current.memoryEnabled &&
+              current.profileEnabled;
+        }
         final access = policy.evaluate(
           _access(
             permissions: permissions,
             purpose: MemoryEnginePurpose.toolWrite,
             scope: MemoryEngineScope.assistant,
             targetAssistantId: assistantId,
+            evidenceKnown: isR2WriterSafeText(value),
             profileDerived: true,
           ),
         );
-        if (!access.usable) return _toolError('profile_write_denied', name);
+        if (!access.usable || !profileWriteAllowed()) {
+          return _toolError('profile_write_denied', name);
+        }
         await manual.writeProfileField(
           key: key,
           value: value,
           source: MemorySource.tool,
-          canWrite: () =>
-              !permissionsFor(assistantId, conversationId).temporary &&
-              permissionsFor(assistantId, conversationId).profileEnabled,
+          canWrite: profileWriteAllowed,
         );
         return jsonEncode({'updated': key});
       case 'chat_search':
@@ -1264,6 +2058,7 @@ final class _SelectionCacheEntry {
     required this.factRevisions,
     required this.claimRevisions,
     required this.continuityUpdatedAt,
+    required this.continuityFingerprint,
     required this.earliestExpiry,
     required this.epoch,
   });
@@ -1272,6 +2067,7 @@ final class _SelectionCacheEntry {
   final Map<String, int> factRevisions;
   final Map<String, int> claimRevisions;
   final Map<String, int> continuityUpdatedAt;
+  final String continuityFingerprint;
   final DateTime? earliestExpiry;
   final int epoch;
 }

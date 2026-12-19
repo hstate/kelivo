@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show compute;
 
 import '../../../utils/app_directories.dart';
+import '../memory/isolated_writer_request.dart';
 import 'context_log_models.dart';
 
 typedef _PreparedLog = ({
@@ -112,14 +113,16 @@ class ContextLogger {
           segments: segmentsFromTaggedMessage(message),
         ),
     ];
-    return ContextLogSnapshot(
-      timestamp: timestamp ?? DateTime.now(),
-      conversationId: conversationId,
-      assistantName: assistantName,
-      provider: provider,
-      model: model,
-      messages: messages,
-      totalTokens: messages.fold(0, (sum, m) => sum + m.tokens),
+    return redactMemorySnapshotBodies(
+      ContextLogSnapshot(
+        timestamp: timestamp ?? DateTime.now(),
+        conversationId: conversationId,
+        assistantName: assistantName,
+        provider: provider,
+        model: model,
+        messages: messages,
+        totalTokens: messages.fold(0, (sum, m) => sum + m.tokens),
+      ),
     );
   }
 
@@ -147,6 +150,48 @@ class ContextLogger {
     return value;
   }
 
+  /// Copies only fields the log needs. An isolated memory block is removed
+  /// here (and its trailing snapshot tag) so host prompt text and tags stay
+  /// aligned; tagged legacy snapshots are redacted as `memorySnapshot`
+  /// segments.
+  static Map<String, dynamic>? _logMessageCopy(Map<String, dynamic> message) {
+    final copy = <String, dynamic>{
+      for (final key in const [
+        'role',
+        'content',
+        'tool_calls',
+        kelivoContextSegmentsKey,
+      ])
+        if (message.containsKey(key)) key: _copyValue(message[key]),
+    };
+    final marker = message[isolatedMemoryMarkerKey];
+    if (marker is Map) {
+      final block = marker['block'];
+      if (block is String && block.isNotEmpty) {
+        final content = copy['content'];
+        if (content is String) {
+          copy['content'] = stripIsolatedMemoryText(content, [block]);
+          final tags = copy[kelivoContextSegmentsKey];
+          if (tags is List && tags.isNotEmpty) {
+            final last = tags.last;
+            if (last is Map &&
+                last['source'] == ContextSource.memorySnapshot.wireName) {
+              final remaining = tags.sublist(0, tags.length - 1);
+              if (remaining.isEmpty) {
+                copy.remove(kelivoContextSegmentsKey);
+              } else {
+                copy[kelivoContextSegmentsKey] = remaining;
+              }
+            }
+          }
+          final stripped = copy['content'];
+          if (stripped is String && stripped.trim().isEmpty) return null;
+        }
+      }
+    }
+    return copy;
+  }
+
   static void logPrepared({
     required List<Map<String, dynamic>> apiMessages,
     required String conversationId,
@@ -158,15 +203,7 @@ class ContextLogger {
     final input = (
       messages: [
         for (final message in apiMessages)
-          <String, dynamic>{
-            for (final key in const [
-              'role',
-              'content',
-              'tool_calls',
-              kelivoContextSegmentsKey,
-            ])
-              if (message.containsKey(key)) key: _copyValue(message[key]),
-          },
+          if (_logMessageCopy(message) case final copy?) copy,
       ],
       conversationId: conversationId,
       assistantName: assistantName,

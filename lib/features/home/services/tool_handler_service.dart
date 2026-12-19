@@ -31,6 +31,7 @@ import '../../../core/services/media/media_models.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/browser/browser_tools_service.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
+import '../../../core/services/memory/memory_legacy_prompt_registry.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
 import 'memory_pipeline_access.dart';
 import '../../../core/services/memory/memory_tools.dart';
@@ -362,23 +363,27 @@ class ToolHandlerService {
     }
 
     // Memory tools (§10.1). The isolated engine must never expose legacy
-    // create/edit/delete templates even if the old mode flag is toggled.
+    // create/edit/delete templates even if the old mode flag is toggled. The
+    // v2 fallback guard only silences the old executor; it must not disable
+    // the new isolated engine once v2 facts/exclusions exist.
     final isolatedMemory = isolatedMemoryWriterEnabled(contextProvider);
-    if (settings.legacyMemoryMode && !isolatedMemory) {
-      if (assistant?.enableMemory == true && supportsTools) {
+    if (settings.memoryInjectionAllowedByGuard || isolatedMemory) {
+      if (settings.legacyMemoryMode && !isolatedMemory) {
+        if (assistant?.enableMemory == true && supportsTools) {
+          toolDefs.addAll(
+            MemoryTools.legacyDefinitions(settings.resolvedMemoryPromptLang),
+          );
+        }
+      } else if (supportsTools && assistant != null) {
         toolDefs.addAll(
-          MemoryTools.legacyDefinitions(settings.resolvedMemoryPromptLang),
+          MemoryTools.buildDefinitions(
+            lang: settings.resolvedMemoryPromptLang,
+            assistant: assistant,
+            allowMemoryWrites:
+                !isolatedMemory && !_isTemporaryConversation(conversationId),
+          ),
         );
       }
-    } else if (supportsTools && assistant != null) {
-      toolDefs.addAll(
-        MemoryTools.buildDefinitions(
-          lang: settings.resolvedMemoryPromptLang,
-          assistant: assistant,
-          allowMemoryWrites:
-              !isolatedMemory && !_isTemporaryConversation(conversationId),
-        ),
-      );
     }
 
     // Local tools
@@ -691,6 +696,20 @@ class ToolHandlerService {
         return _toolError(
           error: 'tool_disabled',
           message: 'This tool is unavailable in a subtask.',
+          tool: name,
+        );
+      }
+      // The provider may return a tool name that was never advertised in the
+      // actual request (custom bodies, prompt injection, malformed provider
+      // output). Never execute memory tools that the round did not declare.
+      final declarations = RequestToolDeclarations.current;
+      if (declarations != null &&
+          (MemoryTools.allToolNames.contains(name) ||
+              MemoryTools.legacyToolNames.contains(name)) &&
+          declarations.advertisedName(name) == null) {
+        return _toolError(
+          error: 'tool_disabled',
+          message: 'This tool is not available for this request.',
           tool: name,
         );
       }
@@ -1121,10 +1140,31 @@ class ToolHandlerService {
   }) async {
     final settings = contextProvider.read<SettingsProvider>();
     final isolatedPipeline = readMemoryPipelineSafely(contextProvider);
+    if (!settings.memoryInjectionAllowedByGuard &&
+        isolatedPipeline?.usesIsolatedWriter != true) {
+      return null;
+    }
     if (isolatedPipeline?.usesIsolatedWriter == true &&
         (MemoryTools.allToolNames.contains(name) ||
             MemoryTools.legacyToolNames.contains(name))) {
-      if (assistant == null) return null;
+      if (assistant == null) {
+        return _toolError(
+          error: 'tool_disabled',
+          message: 'Memory tools are unavailable without an assistant.',
+          tool: name,
+        );
+      }
+      // The isolated v2 route currently advertises read-only memory tools.
+      // Enforce that here as well as in MemoryEngine so a model/custom body
+      // cannot reach a writer by naming an undeclared tool.
+      if (MemoryTools.writeToolNames.contains(name) ||
+          MemoryTools.legacyToolNames.contains(name)) {
+        return _toolError(
+          error: 'tool_disabled',
+          message: 'Memory writes are not enabled for this request.',
+          tool: name,
+        );
+      }
       return isolatedPipeline!.memoryEngine?.handleTool(
         name: name,
         args: args,
@@ -1193,8 +1233,14 @@ class ToolHandlerService {
       smartAdd: pipeline?.smartAdd,
       promptLang: settings.resolvedMemoryPromptLang,
       memoryLlmCall: memoryLlmCall,
-      smartAddPromptZh: settings.memorySmartAddPromptZh,
-      smartAddPromptEn: settings.memorySmartAddPromptEn,
+      smartAddPromptZh: MemoryLegacyPromptRegistry.customOverride(
+        MemoryLegacyPromptRegistry.smartAddZhKey,
+        settings.memorySmartAddPromptZh,
+      ),
+      smartAddPromptEn: MemoryLegacyPromptRegistry.customOverride(
+        MemoryLegacyPromptRegistry.smartAddEnKey,
+        settings.memorySmartAddPromptEn,
+      ),
       // Temporary chats are discarded on exit; their tool traces must not linger.
       traceRecorder: temporary ? null : pipeline?.traceRecorder,
       conversationTitle: conversationId == null

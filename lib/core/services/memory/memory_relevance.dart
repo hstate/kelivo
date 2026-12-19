@@ -586,7 +586,11 @@ MemorySelection memorySelectDefaults({
   for (final instruction in instructions) {
     add(instruction);
   }
-  if (continuityPick.items.isNotEmpty) {
+  // An explicit continuation reserves space for the matched recent decision
+  // right after constraints; ordinary continuity stays lowest priority.
+  final preferContinuity =
+      coreference && !topicChange && continuityPick.items.isNotEmpty;
+  if (preferContinuity) {
     for (final item in continuityPick.items) {
       add(item);
     }
@@ -639,6 +643,13 @@ MemorySelection memorySelectDefaults({
       ),
     );
     claimIds.add(entry.claim.id);
+  }
+  // Ordinary continuity is the lowest-priority optional background and must
+  // not take budget away from relevant constraints, facts or claims.
+  if (!preferContinuity && continuityPick.items.isNotEmpty) {
+    for (final item in continuityPick.items) {
+      add(item);
+    }
   }
   if (budgetTokens > 0) {
     final bounded = <String>[];

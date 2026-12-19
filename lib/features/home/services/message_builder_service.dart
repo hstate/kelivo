@@ -33,8 +33,11 @@ import '../../../core/services/chat/prompt_transformer.dart';
 import '../../../core/services/logging/context_log_models.dart';
 import '../../../core/services/memory/memory_block_builder.dart';
 import '../../../core/services/memory/memory_profile_history.dart';
+import '../../../core/services/memory/memory_legacy_guard.dart';
+import '../../../core/services/memory/memory_legacy_prompt_registry.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../core/services/memory/memory_snapshot.dart';
+import '../../../core/services/memory/memory_tool_replay.dart';
 import '../../../core/models/skills_binding.dart';
 import '../../../core/providers/workspace_provider.dart';
 import '../../../core/services/search/search_tool_service.dart';
@@ -605,7 +608,10 @@ class MessageBuilderService {
                 'role': 'tool',
                 'name': name,
                 'tool_call_id': id,
-                'content': toolResultContentForModel(c?.toString()),
+                'content': historyToolResultContent(
+                  name,
+                  toolResultContentForModel(c?.toString()),
+                ),
                 if (metadata != null) 'metadata': metadata,
               });
             }
@@ -1990,7 +1996,11 @@ class MessageBuilderService {
     required Assistant assistant,
     required SettingsProvider settings,
   }) async {
-    if (!assistant.enableMemory) return '';
+    if (!assistant.enableMemory ||
+        !settings.memoryInjectionAllowedByGuard ||
+        !MemoryLegacyGuard.current.memoryInjectionAllowed) {
+      return '';
+    }
     if (settings.legacyMemoryMode) return _legacyMemoryBlock(assistant.id);
     final snapshot = await currentMemorySnapshot(
       assistant: assistant,
@@ -2056,8 +2066,14 @@ class MessageBuilderService {
     required bool carriesMemorySnapshot,
     required SettingsProvider settings,
   }) {
-    if (!settings.legacyMemoryMode || !carriesMemorySnapshot) return payload;
-    return MemoryBlockBuilder.splitInjectedPrefix(payload)?.rest ?? payload;
+    if ((!settings.memoryInjectionAllowedByGuard ||
+            settings.legacyMemoryMode) &&
+        carriesMemorySnapshot) {
+      final split = MemoryBlockBuilder.splitInjectedPrefix(payload);
+      if (split == null) throw const UnverifiableMemorySnapshot();
+      return split.rest;
+    }
+    return payload;
   }
 
   /// The blocks memory injection would emit right now for [assistant], plus
@@ -2103,7 +2119,10 @@ class MessageBuilderService {
     MemoryInjectionPass? pass,
     SettingsProvider? settings,
   }) async {
-    if (_legacyMemoryMode(settings) || !assistant.enableMemory) {
+    if (_legacyMemoryMode(settings) ||
+        !(settings ?? contextProvider.read<SettingsProvider>())
+            .memoryInjectionAllowedByGuard ||
+        !assistant.enableMemory) {
       return _noMemoryPrefix;
     }
 
@@ -2238,6 +2257,8 @@ class MessageBuilderService {
   }) async {
     try {
       if (assistant == null) return;
+      final resolved = settings ?? contextProvider.read<SettingsProvider>();
+      if (!resolved.memoryInjectionAllowedByGuard) return;
       if (_legacyMemoryMode(settings)) {
         await _injectLegacyMemoryAndRecentChats(
           apiMessages,
@@ -2254,13 +2275,21 @@ class MessageBuilderService {
       final wantsRecallRules = assistant.allowPastConversationRecall;
       if (!wantsMemoryRules && !wantsRecallRules) return;
 
-      final resolved = settings ?? contextProvider.read<SettingsProvider>();
       final lang = resolved.resolvedMemoryPromptLang;
       final buf = StringBuffer();
       if (wantsMemoryRules) {
-        final rules = lang == MemoryPromptLang.zh
+        final rawRules = lang == MemoryPromptLang.zh
             ? resolved.memoryRulesPromptZh
             : resolved.memoryRulesPromptEn;
+        // §12.3: route the stored template through the origin classifier.
+        // Only byte-proven built-ins or explicitly preserved custom text can
+        // enter this legacy rules prompt; v2's writer never reads it.
+        final rules = MemoryLegacyPromptRegistry.resolve(
+          lang == MemoryPromptLang.zh
+              ? MemoryLegacyPromptRegistry.rulesZhKey
+              : MemoryLegacyPromptRegistry.rulesEnKey,
+          rawRules,
+        ).text;
         buf.write(rules.trim());
       }
       if (wantsRecallRules) {
@@ -2285,9 +2314,16 @@ class MessageBuilderService {
       final resolved = settings ?? contextProvider.read<SettingsProvider>();
       final memory = await _legacyMemoryBlock(assistant.id);
       final buf = StringBuffer(memory);
-      final template = resolved.resolvedMemoryPromptLang == MemoryPromptLang.zh
+      final lang = resolved.resolvedMemoryPromptLang;
+      final rawTemplate = lang == MemoryPromptLang.zh
           ? resolved.legacyMemoryPromptZh
           : resolved.legacyMemoryPromptEn;
+      final template = MemoryLegacyPromptRegistry.resolve(
+        lang == MemoryPromptLang.zh
+            ? MemoryLegacyPromptRegistry.legacyRulesZhKey
+            : MemoryLegacyPromptRegistry.legacyRulesEnKey,
+        rawTemplate,
+      ).text;
       buf.writeln(
         template.replaceAll(MemoryPrompts.legacyCurrentTimePlaceholder, ''),
       );

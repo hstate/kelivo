@@ -63,6 +63,7 @@ import 'features/backup/external_backup_auto_scheduler.dart';
 import 'core/providers/external_backup_auto_provider.dart';
 import 'core/services/backup/backup_secure_password_store.dart';
 import 'core/services/backup/backup_partials.dart';
+import 'core/services/memory/memory_legacy_guard.dart';
 import 'core/services/memory/memory_pipeline.dart';
 import 'core/services/memory/memory_repository.dart';
 import 'core/providers/s3_backup_provider.dart';
@@ -1025,7 +1026,13 @@ class MyApp extends StatelessWidget {
                   assistants.clearModelSelectionsForProvider,
             );
             unawaited(
-              settings.loaded.then((_) => settings.incrementAppLaunchCount()),
+              settings.loaded.then((_) async {
+                settings.incrementAppLaunchCount();
+                await MemoryLegacyGuard.refreshRepository(
+                  databaseLease.chatRepository,
+                );
+                settings.bindMemoryLegacyGuard();
+              }),
             );
             unawaited(
               ProviderOAuthService.instance.syncOutdatedModels(settings),
@@ -1169,7 +1176,6 @@ class MyApp extends StatelessWidget {
           create: (ctx) {
             final memoryV2 = ctx.read<MemoryProviderV2>();
             return MemoryPipelineService(
-              useIsolatedWriter: true,
               chatService: ctx.read<ChatService>(),
               repository: memoryV2.repository,
               chatRepository: memoryV2.chatRepository,

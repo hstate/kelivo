@@ -868,6 +868,7 @@ class ProviderOAuthService extends ChangeNotifier {
     ProviderConfig config, {
     CodexTurnState? codexTurnState,
     CancelToken? cancelToken,
+    void Function(Map<String, dynamic> body)? sanitizeRetryBody,
   }) => config.isOAuth
       ? _ProviderOAuthHttpClient(
           client,
@@ -875,6 +876,7 @@ class ProviderOAuthService extends ChangeNotifier {
           this,
           codexTurnState,
           cancelToken,
+          sanitizeRetryBody: sanitizeRetryBody,
         )
       : client;
 }
@@ -1172,13 +1174,15 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
     this.config,
     this.service,
     CodexTurnState? codexTurnState,
-    this._cancelToken,
-  ) : _sessionId = config.oauthCredentials?.sessionId,
-      _codexTurnState = codexTurnState ?? CodexTurnState();
+    this._cancelToken, {
+    this._sanitizeRetryBody,
+  }) : _sessionId = config.oauthCredentials?.sessionId,
+       _codexTurnState = codexTurnState ?? CodexTurnState();
   final http.Client inner;
   ProviderConfig config;
   final ProviderOAuthService service;
   final CancelToken? _cancelToken;
+  final void Function(Map<String, dynamic> body)? _sanitizeRetryBody;
   final String? _sessionId;
   final CodexTurnState _codexTurnState;
   final String _claudeConversationId = const Uuid().v4();
@@ -1248,7 +1252,7 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
     final codexVersion = config.oauthProvider == OAuthProvider.chatgpt
         ? await service._currentCodexVersion()
         : null;
-    http.Request build() {
+    http.Request build(int attempt) {
       // Recheck immediately before every send, including after refresh awaits.
       _checkSession();
       final result =
@@ -1314,6 +1318,7 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
         final payload = prepared != null
             ? Map<String, dynamic>.of(prepared)
             : (jsonDecode(utf8.decode(body)) as Map).cast<String, dynamic>();
+        if (attempt > 0) _sanitizeRetryBody?.call(payload);
         if (codexResponses) {
           applyCodexRequest(
             payload,
@@ -1372,12 +1377,15 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
 
     var refreshed = false;
     var retriedClaudeVersion = false;
+    var attempt = 0;
     while (true) {
       final requestVersion = claudeCodeVersion;
       final requestConfig = config;
       http.StreamedResponse response;
       try {
-        response = await inner.send(build());
+        final built = build(attempt);
+        attempt++;
+        response = await inner.send(built);
       } on ProviderHttpException catch (error) {
         // Request logging may read a failed response before send returns.
         if (isClaude && error.statusCode == 401) {

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:Kelivo/core/services/logging/context_log_models.dart';
 import 'package:Kelivo/core/services/logging/context_logger.dart';
+import 'package:Kelivo/core/services/memory/isolated_writer_request.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -161,4 +162,99 @@ void main() {
       expect(snapshots.last.messages.single.segments.single.text, 'next');
     },
   );
+
+  test('memory snapshot bodies are never written to context logs', () async {
+    const secret = '私有记忆正文 private-memory-secret';
+    await ContextLogger.setEnabled(true);
+    ContextLogger.logPrepared(
+      apiMessages: [
+        {
+          'role': 'user',
+          'content': '$secret用户问题',
+          kelivoContextSegmentsKey: [
+            ContextSegmentTags.item(
+              source: ContextSource.memorySnapshot,
+              length: secret.length,
+            ),
+            ContextSegmentTags.item(
+              source: ContextSource.chatHistory,
+              length: '用户问题'.length,
+            ),
+          ],
+        },
+      ],
+      conversationId: 'tagged',
+      assistantName: 'A',
+      provider: 'p',
+      model: 'm',
+    );
+    final stacked = stackIsolatedMemoryBlock([
+      {'role': 'system', 'content': 'host system prompt'},
+    ], memoryBlock: secret);
+    ContextLogger.logPrepared(
+      apiMessages: stacked,
+      conversationId: 'stacked',
+      assistantName: 'A',
+      provider: 'p',
+      model: 'm',
+    );
+    await ContextLogger.setEnabled(false);
+
+    final logFile = File(
+      '${tempDir.path}/logs/${ContextLogger.activeFileName}',
+    );
+    final raw = await logFile.readAsString();
+    expect(raw, isNot(contains(secret)));
+    expect(raw, contains('用户问题'));
+
+    final snapshots = (await logFile.readAsLines())
+        .map(
+          (line) => ContextLogSnapshot.fromJson(
+            jsonDecode(line) as Map<String, dynamic>,
+          ),
+        )
+        .toList();
+    final tagged = snapshots.firstWhere((s) => s.conversationId == 'tagged');
+    final memorySegment = tagged.messages.single.segments.firstWhere(
+      (s) => s.source == ContextSource.memorySnapshot,
+    );
+    expect(memorySegment.text, contains('omitted'));
+    expect(memorySegment.tokens, greaterThan(0));
+
+    final untaggedLog = snapshots.firstWhere(
+      (s) => s.conversationId == 'stacked',
+    );
+    expect(raw, contains('host system prompt'));
+    expect(
+      untaggedLog.messages.single.segments.single.text,
+      'host system prompt',
+    );
+  });
+
+  test('legacy memory body inside memory rules is redacted', () {
+    const content =
+        '## Memories\n<memories>\n<record><content>旧记忆秘密</content></record>\n</memories>\nrules';
+    final snapshot = ContextLogger.buildSnapshot(
+      apiMessages: [
+        {
+          'role': 'system',
+          'content': content,
+          kelivoContextSegmentsKey: [
+            ContextSegmentTags.item(
+              source: ContextSource.memoryRules,
+              length: content.length,
+            ),
+          ],
+        },
+      ],
+      conversationId: 'legacy',
+      assistantName: 'A',
+      provider: 'p',
+      model: 'm',
+    );
+    final text = snapshot.messages.single.segments.single.text;
+    expect(text, isNot(contains('旧记忆秘密')));
+    expect(text, contains('omitted'));
+    expect(text, contains('rules'));
+  });
 }

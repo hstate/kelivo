@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import 'package:Kelivo/core/database/app_database.dart';
+import 'package:Kelivo/core/database/backup_portability.dart';
 import 'package:Kelivo/core/database/business_data.dart';
 import 'package:Kelivo/core/database/business_repository.dart';
 import 'package:Kelivo/core/database/business_preferences.dart';
@@ -24,6 +25,7 @@ import 'package:Kelivo/core/models/media_creation.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/backup/backup_cancel_token.dart';
+import 'package:Kelivo/core/services/backup/backup_staging.dart';
 import 'package:Kelivo/core/services/backup/backup_task_progress.dart';
 import 'package:Kelivo/core/services/backup/data_sync.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
@@ -519,6 +521,71 @@ void main() {
       } finally {
         await database.close();
       }
+    },
+  );
+
+  test(
+    'a backup taken while a cross-store correction is parked fails closed and '
+    'publishes no archive',
+    () async {
+      const parkedFact = 'memory.writer.v1.fact.YXNzaXN0YW50LTE.cGFya2Vk';
+      const journal = 'memory_correction_op_v1.op-parked';
+      await source.customStatement(
+        'INSERT OR REPLACE INTO chat_storage_meta_rows(key,value) VALUES (?,?)',
+        [
+          parkedFact,
+          jsonEncode({
+            'v': 1,
+            'assistant': 'assistant-1',
+            'kind': 'fact',
+            'text': 'parked fact',
+            'refs': const <Object?>[],
+            'status': 'pending',
+            'pendingOperation': 'op-parked',
+            'revision': 2,
+          }),
+        ],
+      );
+      await source.customStatement(
+        'INSERT OR REPLACE INTO chat_storage_meta_rows(key,value) VALUES (?,?)',
+        [
+          journal,
+          jsonEncode({'v': 1}),
+        ],
+      );
+
+      await expectLater(
+        exporter.prepareBackupFile(const WebDavConfig()),
+        throwsA(isA<BackupCorrectionStateException>()),
+      );
+
+      // The refusal happens before anything is packed, so no archive is left
+      // behind under the staging root: nothing was published, partially or
+      // otherwise.
+      final stagingRoot = await BackupStaging.resolveRoot();
+      final archives = <String>[];
+      if (await stagingRoot.exists()) {
+        await for (final entity in stagingRoot.list(recursive: true)) {
+          if (entity is File && entity.path.endsWith('.zip')) {
+            archives.add(entity.path);
+          }
+        }
+      }
+      expect(archives, isEmpty);
+
+      // Sanitization only ever touches the disposable copy; the live database
+      // keeps the parked target and its journal untouched.
+      final rows = await source
+          .customSelect(
+            'SELECT key FROM chat_storage_meta_rows WHERE '
+            "key GLOB 'memory_correction_*' OR "
+            "key GLOB 'memory.writer.v1.fact.*'",
+          )
+          .get();
+      expect(
+        rows.map((row) => row.read<String>('key')),
+        containsAll([parkedFact, journal]),
+      );
     },
   );
 

@@ -36412,6 +36412,600 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send instructions'**
   String get subagentSend;
+
+  /// Heading of the isolated memory section in assistant memory settings that shows what was learned automatically about the user.
+  ///
+  /// In en, this message translates to:
+  /// **'What it knows about you'**
+  String get memoryInsightsTitle;
+
+  /// Subtitle below the learned-memory heading; explains that learned facts and inferred conclusions are shown separately and hidden when their sources become invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'What was learned from chats and inferred conclusions are shown separately. Items disappear when their sources are no longer valid.'**
+  String get memoryInsightsSubtitle;
+
+  /// Empty state in the learned-memory section explaining that no automatic memory is available yet and when learning starts.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been learned for this assistant yet. With memory and automatic learning enabled, processing starts after a chat reply is saved.'**
+  String get memoryInsightsEmpty;
+
+  /// Status shown when the isolated memory engine cannot be read because memory is disabled, unauthorized, or temporarily unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory can\'t be read right now. It may be disabled, unauthorized, or temporarily unavailable.'**
+  String get memoryInsightsUnavailable;
+
+  /// Section label and badge for explicit user instructions remembered by the isolated memory engine.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit instructions'**
+  String get memoryInsightsExplicitSection;
+
+  /// Section label for facts learned from chats that are not explicit instructions or inferred patterns.
+  ///
+  /// In en, this message translates to:
+  /// **'Learned from chats'**
+  String get memoryInsightsLearnedSection;
+
+  /// Section label for conclusions inferred from multiple saved facts by the memory engine.
+  ///
+  /// In en, this message translates to:
+  /// **'Inferred patterns'**
+  String get memoryInsightsClaimsSection;
+
+  /// Metadata line showing how many message sources support a remembered fact; {count} is the source count.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources: {count}'**
+  String memoryInsightsSourceCount(int count);
+
+  /// Metadata line showing how many root conversations support a remembered fact; {count} is the conversation count.
+  ///
+  /// In en, this message translates to:
+  /// **'From {count} conversations'**
+  String memoryInsightsRootCount(int count);
+
+  /// Metadata line showing how many saved facts an inferred claim is based on; {count} is the fact count.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on {count} facts'**
+  String memoryInsightsRefCount(int count);
+
+  /// Line showing the condition under which an inferred memory claim applies; {when} is the condition text.
+  ///
+  /// In en, this message translates to:
+  /// **'When: {when}'**
+  String memoryInsightsWhen(String when);
+
+  /// Line showing exceptions to an inferred memory claim; {exceptions} is the semicolon-separated exception list.
+  ///
+  /// In en, this message translates to:
+  /// **'Exceptions: {exceptions}'**
+  String memoryInsightsExcept(String exceptions);
+
+  /// Badge on an inferred claim indicating that the user corrected or edited it.
+  ///
+  /// In en, this message translates to:
+  /// **'Corrected by you'**
+  String get memoryInsightsEditedBadge;
+
+  /// Badge on a single context-limited observation learned from a chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Observation'**
+  String get memoryInsightsObserveBadge;
+
+  /// Badge on a fact learned from chats.
+  ///
+  /// In en, this message translates to:
+  /// **'Fact'**
+  String get memoryInsightsFactBadge;
+
+  /// Badge on a correction item learned from the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Correction'**
+  String get memoryInsightsCorrectionBadge;
+
+  /// Badge on an automatically inferred pattern to distinguish it from explicit or directly learned facts.
+  ///
+  /// In en, this message translates to:
+  /// **'Inferred'**
+  String get memoryInsightsClaimBadge;
+
+  /// Label for the preference claim type in the learned-memory list.
+  ///
+  /// In en, this message translates to:
+  /// **'Preference'**
+  String get memoryInsightsClaimPreference;
+
+  /// Label for the rule claim type in the learned-memory list.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule'**
+  String get memoryInsightsClaimRule;
+
+  /// Label for the confirmed-background claim type in the learned-memory list.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed background'**
+  String get memoryInsightsClaimBackground;
+
+  /// Label for the ongoing-project claim type in the learned-memory list.
+  ///
+  /// In en, this message translates to:
+  /// **'Ongoing project'**
+  String get memoryInsightsClaimProject;
+
+  /// Warning shown in the edit dialog for automatic memory explaining that saving replaces it with a manual memory and invalidates dependent inferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving replaces this automatic memory with a manual memory of yours. Inferences that relied on the old content stop being used.'**
+  String get memoryInsightsEditImpact;
+
+  /// Confirmation text for deleting an automatic memory; explains that dependent inferences stop being used but chats and manual memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'After deletion it will no longer be used in replies, and inferences that rely on it will stop being used. Chats and manual memories are not deleted.'**
+  String get memoryInsightsDeleteImpact;
+
+  /// Snackbar confirming that a memory edit was saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get memoryInsightsSaved;
+
+  /// Snackbar confirming that a memory item was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get memoryInsightsDeleted;
+
+  /// Snackbar shown when a memory edit conflicts with a newer revision and the list is refreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'This memory changed in the meantime. The list was refreshed; review it before editing again.'**
+  String get memoryInsightsWriteConflict;
+
+  /// Snackbar shown when the user lacks permission to change a memory item.
+  ///
+  /// In en, this message translates to:
+  /// **'You don\'t have permission to change this memory right now.'**
+  String get memoryInsightsWriteDenied;
+
+  /// Snackbar shown when a memory item was already removed and the list is refreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'This memory no longer exists. The list was refreshed.'**
+  String get memoryInsightsWriteNotFound;
+
+  /// Snackbar shown when editing or deleting a memory item failed for an unexpected reason.
+  ///
+  /// In en, this message translates to:
+  /// **'The change wasn\'t saved. Please try again.'**
+  String get memoryInsightsWriteFailed;
+
+  /// Tooltip for the organize button in isolated memory mode; explains that only already saved automatic memory is organized and history is not reread.
+  ///
+  /// In en, this message translates to:
+  /// **'Only organizes already saved automatic memory. It does not reread chat history.'**
+  String get memoryInsightsConsolidateHint;
+
+  /// Snackbar after manual incremental consolidation successfully updated inferred patterns.
+  ///
+  /// In en, this message translates to:
+  /// **'Inferred patterns updated'**
+  String get memoryInsightsConsolidateDone;
+
+  /// Snackbar when manual consolidation found no dirty saved memory and therefore did not call the model or reread chats.
+  ///
+  /// In en, this message translates to:
+  /// **'No new changes to organize. This does not reread old chats.'**
+  String get memoryInsightsConsolidateUnchanged;
+
+  /// Snackbar when manual consolidation has no saved facts available to organize.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved facts to organize yet.'**
+  String get memoryInsightsConsolidateNoMaterial;
+
+  /// Snackbar when manual consolidation did not complete because the model call or output validation failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizing didn\'t finish. Please try again later.'**
+  String get memoryInsightsConsolidateFailed;
+
+  /// Snackbar when manual consolidation is denied by current memory permissions, automatic-learning settings, or unavailable model configuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizing isn\'t available with the current memory permissions or model.'**
+  String get memoryInsightsConsolidateDenied;
+
+  /// Snackbar when saved memory changed during consolidation and the batch was discarded without writing.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved memory changed during processing. Nothing was written; try again.'**
+  String get memoryInsightsConsolidateStale;
+
+  /// Label in the isolated memory status card for the configured memory-processing model.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory model'**
+  String get memoryInsightsModelLabel;
+
+  /// Label in the isolated memory status card for the current automatic learning state.
+  ///
+  /// In en, this message translates to:
+  /// **'Learning status'**
+  String get memoryInsightsStatusLabel;
+
+  /// Learning status shown when the assistant has long-term memory disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Long-term memory is off'**
+  String get memoryInsightsStatusDisabled;
+
+  /// Learning status shown when long-term memory is enabled but automatic learning is off.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic learning is off'**
+  String get memoryInsightsStatusAutoOff;
+
+  /// Learning status shown while the isolated writer is processing a saved conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizing saved memory'**
+  String get memoryInsightsStatusRunning;
+
+  /// Learning status shown when one or more saved replies are queued for background learning.
+  ///
+  /// In en, this message translates to:
+  /// **'Continues after the chat reply is saved'**
+  String get memoryInsightsStatusWaiting;
+
+  /// Learning status shown when a learning task is blocked after repeated failures and needs attention.
+  ///
+  /// In en, this message translates to:
+  /// **'A learning task is paused and needs review'**
+  String get memoryInsightsStatusBlocked;
+
+  /// Learning status shown when automatic learning is available and no conversation is waiting.
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations waiting to be processed'**
+  String get memoryInsightsStatusIdle;
+
+  /// Line in the learning status card showing when a background learning window last completed; {when} is a localized date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Last succeeded: {when}'**
+  String memoryInsightsStatusLastCompleted(String when);
+
+  /// Button on an isolated learned memory item that opens the list of currently accessible source excerpts.
+  ///
+  /// In en, this message translates to:
+  /// **'View sources'**
+  String get memoryInsightsSourcesButton;
+
+  /// Title of the dialog listing the currently accessible conversation excerpts behind a memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources for this memory'**
+  String get memoryInsightsSourcesTitle;
+
+  /// Empty-state message when no source behind a memory is still accessible, without revealing old titles or cached excerpts.
+  ///
+  /// In en, this message translates to:
+  /// **'No sources are still accessible.'**
+  String get memoryInsightsSourcesEmpty;
+
+  /// Privacy note in the source dialog explaining that only still-accessible excerpts are shown and access is rechecked every time it opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Only excerpts that are still accessible are shown. Each opening is checked again.'**
+  String get memoryInsightsSourcesPrivacy;
+
+  /// Button in the isolated memory section that starts clearing automatically learned memories after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear learned memory'**
+  String get memoryInsightsClearAutomatic;
+
+  /// Confirmation dialog title before clearing automatically learned memories.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear learned memory?'**
+  String get memoryInsightsClearAutomaticTitle;
+
+  /// Confirmation body explaining that clearing learned memory deletes automatic facts, derived conclusions and pending tasks, keeps manual memories, chats and exclusions, and cannot be undone.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes everything learned automatically, derived conclusions and pending learning tasks. Your manually saved memories, original chats and excluded sources are kept. This cannot be undone.'**
+  String get memoryInsightsClearAutomaticConfirm;
+
+  /// Success snackbar after clearing automatically learned memories; {count} is the number of removed automatic facts.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared {count} learned memories'**
+  String memoryInsightsClearAutomaticDone(int count);
+
+  /// Section title for recent discussions that may be used for continuity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent discussions'**
+  String get memoryInsightsRecentTitle;
+
+  /// Message shown when recent discussion recall is disabled for the assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent discussion recall is off for this assistant.'**
+  String get memoryInsightsRecentDisabled;
+
+  /// Empty-state message when there are no recent discussions to show.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent discussions can be shown.'**
+  String get memoryInsightsRecentEmpty;
+
+  /// Fallback title for a recent discussion whose conversation title is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled conversation'**
+  String get memoryInsightsRecentUntitled;
+
+  /// Button that stops using one recent discussion for continuity.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop using'**
+  String get memoryInsightsRecentRemove;
+
+  /// Confirmation dialog title before removing a recent discussion from use.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop using this recent discussion?'**
+  String get memoryInsightsRecentRemoveTitle;
+
+  /// Confirmation dialog body explaining that the chat and saved memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'It will no longer be used for continuity hints or source excerpts. Your chat and saved memories are kept.'**
+  String get memoryInsightsRecentRemoveConfirm;
+
+  /// Snackbar shown after a recent discussion is removed from use.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from recent discussions.'**
+  String get memoryInsightsRecentRemoved;
+
+  /// Button that starts a full rebuild of inferred conclusions after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild conclusions'**
+  String get memoryInsightsRebuildButton;
+
+  /// Confirmation dialog title before rebuilding inferred conclusions.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild inferred conclusions?'**
+  String get memoryInsightsRebuildTitle;
+
+  /// Confirmation body explaining scope, batch size, possible model cost, that chats are not reread, replacement only after all batches succeed, and that rebuild can be stopped and continued.
+  ///
+  /// In en, this message translates to:
+  /// **'This reorganizes inferred conclusions using only saved, still-valid memories. Each batch covers up to 6 facts and can call the memory model, possibly several times and at corresponding cost. Chats are not reread. Existing conclusions are replaced only after every batch succeeds. You can stop during the rebuild; finished batches are kept so you can continue later.'**
+  String get memoryInsightsRebuildConfirm;
+
+  /// Confirmation button that starts the full rebuild of inferred conclusions.
+  ///
+  /// In en, this message translates to:
+  /// **'Start rebuild'**
+  String get memoryInsightsRebuildStart;
+
+  /// Status shown while a full rebuild is preparing before the first batch finishes.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing rebuild…'**
+  String get memoryInsightsRebuildPreparing;
+
+  /// Status shown during a full rebuild; {completed} and {total} are batch counts.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuilding conclusions: {completed} of {total} batches completed'**
+  String memoryInsightsRebuildProgress(int completed, int total);
+
+  /// Button that requests stopping the current full rebuild after the in-flight batch.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop rebuild'**
+  String get memoryInsightsRebuildCancel;
+
+  /// Status shown after stopping the rebuild was requested.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping after the current batch…'**
+  String get memoryInsightsRebuildCancelling;
+
+  /// Snackbar shown after a full rebuild was stopped with finished batches kept.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild stopped. Finished batches are kept so you can continue later.'**
+  String get memoryInsightsRebuildCancelled;
+
+  /// Status showing how many batches a previous rebuild finished and that it can continue; {completed} and {total} are batch counts.
+  ///
+  /// In en, this message translates to:
+  /// **'Last rebuild completed {completed} of {total} batches. You can continue.'**
+  String memoryInsightsRebuildResume(int completed, int total);
+
+  /// Snackbar shown after a full rebuild completed and replaced inferred conclusions.
+  ///
+  /// In en, this message translates to:
+  /// **'Inferred conclusions were rebuilt.'**
+  String get memoryInsightsRebuildDone;
+
+  /// Snackbar shown when a full rebuild did not finish; existing conclusions stay and finished batches remain.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild did not finish. Existing conclusions are kept and finished batches can be continued.'**
+  String get memoryInsightsRebuildFailed;
+
+  /// Section title for unverified suggestions that need the user to review them.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs review'**
+  String get memoryInsightsReviewTitle;
+
+  /// Explanation that suggestions in the review section are not applied and are never used as memory.
+  ///
+  /// In en, this message translates to:
+  /// **'These suggestions were not applied and are never used as memory.'**
+  String get memoryInsightsReviewNotice;
+
+  /// Reason shown when a correction cannot uniquely locate the earlier memory it targets.
+  ///
+  /// In en, this message translates to:
+  /// **'The earlier item this would correct could not be located uniquely.'**
+  String get memoryInsightsReviewUnresolved;
+
+  /// Reason shown when a correction targets a manually protected memory.
+  ///
+  /// In en, this message translates to:
+  /// **'The target is protected by your manual correction.'**
+  String get memoryInsightsReviewProtected;
+
+  /// Reason shown when a correction candidate has no target.
+  ///
+  /// In en, this message translates to:
+  /// **'No target to correct was provided.'**
+  String get memoryInsightsReviewMissing;
+
+  /// Fallback review reason when the specific reason is unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This suggestion needs your confirmation.'**
+  String get memoryInsightsReviewOther;
+
+  /// Button that dismisses one unverified suggestion without saving it.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get memoryInsightsReviewDismiss;
+
+  /// Confirmation dialog title before dismissing an unverified suggestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss this suggestion?'**
+  String get memoryInsightsReviewDismissTitle;
+
+  /// Confirmation body explaining that dismissing a suggestion removes it from review and never saves it as memory.
+  ///
+  /// In en, this message translates to:
+  /// **'It will be removed from review and will not be saved as memory.'**
+  String get memoryInsightsReviewDismissConfirm;
+
+  /// Snackbar shown after a review suggestion is dismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestion dismissed.'**
+  String get memoryInsightsReviewDismissed;
+
+  /// Button that starts forgetting and excluding the source messages behind a learned fact.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget sources'**
+  String get memoryInsightsForgetButton;
+
+  /// Confirmation dialog title before excluding source messages from memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget and exclude these sources?'**
+  String get memoryInsightsForgetTitle;
+
+  /// Confirmation body showing affected fact count {facts}, inferred claim count {claims} and unresolved target count {unresolved}, and that chats/manual memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'This hides {facts} learned facts and {claims} inferred conclusions, and excludes their source messages and copies. Chats and manual memories are kept. Unresolved targets: {unresolved}.'**
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved);
+
+  /// Snackbar shown after source messages are excluded from memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources excluded from memory.'**
+  String get memoryInsightsForgetDone;
+
+  /// Snackbar shown when the source targets cannot be excluded right now.
+  ///
+  /// In en, this message translates to:
+  /// **'These sources cannot be excluded right now.'**
+  String get memoryInsightsForgetUnavailable;
+
+  /// Confirmation body before skipping a blocked learning window; explains that chats and saved memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages in this unprocessed window will no longer be learned automatically. Chats and saved memories are kept.'**
+  String get memoryInsightsSkipTaskConfirm;
+
+  /// Button that adopts an unverified suggestion as a manual memory after optional editing.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as manual memory'**
+  String get memoryInsightsReviewAdopt;
+
+  /// Warning in the review adoption dialog explaining that edited text is saved as a manual memory and removed from review.
+  ///
+  /// In en, this message translates to:
+  /// **'Saves the edited text as a manual memory for this assistant and removes this suggestion from review.'**
+  String get memoryInsightsReviewAdoptImpact;
+
+  /// Review reason shown when a new candidate conflicts with an already saved memory and was not applied.
+  ///
+  /// In en, this message translates to:
+  /// **'This conflicts with another saved memory. It was not applied automatically; review both and choose.'**
+  String get memoryInsightsReviewConflict;
+
+  /// Title of the warning shown when an assistant uses a legacy write scope unsupported by the isolated memory engine.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolated memory doesn\'t support this write scope'**
+  String get memoryInsightsScopeUnsupportedTitle;
+
+  /// Body explaining that isolated automatic learning is paused and exactly what an explicit migration to assistant-only scope changes.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic learning is paused for this assistant. Migrating to this assistant only learns from future authorized messages; it does not move old memories, rescan history, or revoke existing exclusions, and manual global write permission changes with the setting.'**
+  String get memoryInsightsScopeUnsupportedBody;
+
+  /// Action that explicitly migrates an assistant to the assistant-only memory write scope after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Migrate to this assistant'**
+  String get memoryInsightsScopeMigrateAction;
+
+  /// Title of the warning shown when the isolated memory writer froze automatic learning because earlier memory progress has no safe mapping, and title of the confirmation dialog for starting from future turns only.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier memory progress can\'t be resumed automatically'**
+  String get memoryInsightsLegacyFreezeTitle;
+
+  /// Body of that warning: earlier memory progress cannot be mapped safely, isolated automatic learning is paused, old chats were neither changed nor deleted and saved memories can still be viewed and managed.
+  ///
+  /// In en, this message translates to:
+  /// **'This assistant\'s earlier memory progress can\'t be safely mapped to the new engine, so automatic learning is paused. No old chats were changed or deleted, and memories you already saved can still be viewed and managed here.'**
+  String get memoryInsightsLegacyFreezeBody;
+
+  /// Confirmation dialog body explaining that old messages and earlier memory progress are not imported or relearned, old exclusions and manual memories are kept, and only new messages from now on are learned.
+  ///
+  /// In en, this message translates to:
+  /// **'Old messages and earlier memory progress won\'t be imported or learned again, and your old exclusions and manual memories are kept. Only new messages from now on will be learned for this assistant.'**
+  String get memoryInsightsLegacyFreezeConfirm;
+
+  /// Action that explicitly confirms a future-only learning start for a legacy-frozen assistant; used on the warning and as the confirmation dialog button.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn new messages only'**
+  String get memoryInsightsLegacyFreezeAction;
 }
 
 class _AppLocalizationsDelegate

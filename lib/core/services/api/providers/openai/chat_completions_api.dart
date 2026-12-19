@@ -25,6 +25,7 @@ import '../../builtin_tools.dart';
 import '../../native_input_attachments.dart';
 import '../../tool_result_content.dart';
 import '../../generation/tool_loop_runner.dart';
+import '../../../memory/isolated_writer_request.dart';
 import '../../reasoning/reasoning_dialects.dart';
 import '../../stream/sse_decode_loop.dart';
 import '../../stream/sse_framing.dart';
@@ -885,8 +886,15 @@ Stream<StreamChunk> runOpenAIChatCompletionsToolFollowUps({
   var completionBytes = approxCompletionBytes;
   var round = streamRound;
   ChatCompletionsStreamDecoder? lastRound;
+  // Follow-ups cannot re-run the memory resolver. Drop any app-owned block
+  // still marked on the captured payload; outbound dispatch also removes
+  // stale blocks after their marker was stripped.
+  final followUpMessages =
+      messages.any((m) => m.containsKey(isolatedMemoryMarkerKey))
+      ? stripIsolatedMemoryBlock(messages)
+      : messages;
   var currentMessages = [
-    for (final message in messages) copyChatCompletionMessage(message),
+    for (final message in followUpMessages) copyChatCompletionMessage(message),
   ];
 
   String assistantContent() =>
@@ -928,7 +936,7 @@ Stream<StreamChunk> runOpenAIChatCompletionsToolFollowUps({
           canImageInput: canImageInput,
           allowRemoteImages: allowRemoteImages,
           reasoningReplay: spec.reasoning.replay,
-          currentToolMessagesStart: messages.length,
+          currentToolMessagesStart: followUpMessages.length,
           replayField: spec.reasoning.replayField,
           skipImageParsing: skipImageParsing,
         ),
@@ -1073,8 +1081,12 @@ Stream<StreamChunk> runOpenAIChatCompletionsNonStreamToolFollowUps({
   for (final chunk in citationsDecoder.decodeCitations(lastObj)) {
     yield chunk;
   }
+  final followUpMessages =
+      messages.any((m) => m.containsKey(isolatedMemoryMarkerKey))
+      ? stripIsolatedMemoryBlock(messages)
+      : messages;
   var currentMessages = [
-    for (final message in messages) copyChatCompletionMessage(message),
+    for (final message in followUpMessages) copyChatCompletionMessage(message),
   ];
   var round = 0;
   Stream<StreamChunk> emitToolRoundOutput() async* {
@@ -1144,7 +1156,7 @@ Stream<StreamChunk> runOpenAIChatCompletionsNonStreamToolFollowUps({
         canImageInput: canImageInput,
         allowRemoteImages: allowRemoteImages,
         reasoningReplay: spec.reasoning.replay,
-        currentToolMessagesStart: messages.length,
+        currentToolMessagesStart: followUpMessages.length,
         replayField: spec.reasoning.replayField,
         skipImageParsing: skipImageParsing,
       );

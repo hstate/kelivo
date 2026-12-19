@@ -7,7 +7,8 @@ import 'memory_repository.dart';
 /// Production adapter over the existing authoritative memory/profile stores.
 /// No new copy of manual data is created, and reads are only exposed through
 /// MemoryEngine to model-facing callers.
-final class RepositoryMemoryManualPort implements MemoryManualPort {
+final class RepositoryMemoryManualPort
+    implements MemoryManualPort, MemoryManualOperationPort {
   RepositoryMemoryManualPort({
     required this.memories,
     required this.chatRepository,
@@ -15,6 +16,33 @@ final class RepositoryMemoryManualPort implements MemoryManualPort {
 
   final MemoryRepository memories;
   final ChatDatabaseRepository chatRepository;
+
+  @override
+  Future<MemoryOperationManualEntry> ensureOperationManual({
+    required String operationId,
+    required MemoryScope scope,
+    String? assistantId,
+    required MemoryType type,
+    required String content,
+    required MemorySource source,
+  }) => memories.ensureOperationManual(
+    operationId: operationId,
+    scope: scope,
+    assistantId: assistantId,
+    type: type,
+    content: content,
+    source: source,
+  );
+
+  @override
+  Future<MemoryEntry?> findOperationManual(String operationId) =>
+      memories.findOperationManual(operationId);
+
+  @override
+  Future<bool> removeOperationManual({
+    required String operationId,
+    required MemoryEntry entry,
+  }) => memories.removeOperationManual(operationId: operationId, entry: entry);
 
   @override
   Future<List<MemoryEntry>> readMemories() => memories.readAll();

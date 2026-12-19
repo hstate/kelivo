@@ -263,13 +263,13 @@ class DioHttpClient extends http.BaseClient {
       } else if (bodyBytes.isNotEmpty) {
         final decoded = RequestLogger.safeDecodeUtf8(bodyBytes);
         // Elide first: a multi-MB image request drops to a few KB, which
-        // brings it back under redactBody's JSON-parsing size limit.
+        // brings it back under redactBody's JSON-parsing size limit. The
+        // formatter masks credentials and drops injected memory elements
+        // last, so no memory text reaches the file.
         final bodyText = decoded.isNotEmpty
-            ? LogRedactor.redactBody(RequestLogger.elidePayloads(decoded))
+            ? RequestLogger.formatBodyForLog(decoded)
             : 'base64:${base64Encode(bodyBytes)}';
-        RequestLogger.logLine(
-          '[REQ $reqId] body=${RequestLogger.escape(bodyText)}',
-        );
+        RequestLogger.logLine('[REQ $reqId] body=$bodyText');
       }
     }
 
@@ -450,8 +450,13 @@ class DioHttpClient extends http.BaseClient {
         final bytes = await _readLimited(controller.stream, maxErrorBodyBytes);
         final text = RequestLogger.safeDecodeUtf8(bytes);
         if (text.isNotEmpty) {
+          // A rejected request can be echoed back verbatim, memory blocks
+          // included, so response bodies get the same memory redaction.
+          final bodyText = LogRedactor.redactMemoryBlocks(
+            LogRedactor.redactBody(RequestLogger.elidePayloads(text)),
+          );
           RequestLogger.logLine(
-            '[RES $reqId] body=${RequestLogger.escape(LogRedactor.redactBody(RequestLogger.elidePayloads(text)))}',
+            '[RES $reqId] body=${RequestLogger.escape(bodyText)}',
           );
         }
         RequestLogger.logLine('[RES $reqId] done');
@@ -490,8 +495,13 @@ class DioHttpClient extends http.BaseClient {
         }
         final data = e.response?.data;
         if (data != null && data is! ResponseBody && !media) {
+          final bodyText = LogRedactor.redactMemoryBlocks(
+            LogRedactor.redactBody(
+              RequestLogger.elidePayloads(data.toString()),
+            ),
+          );
           RequestLogger.logLine(
-            '[RES $reqId] body=${RequestLogger.escape(LogRedactor.redactBody(RequestLogger.elidePayloads(data.toString())))}',
+            '[RES $reqId] body=${RequestLogger.escape(bodyText)}',
           );
         }
       }

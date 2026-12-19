@@ -20462,4 +20462,346 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get subagentSend => '지시 보내기';
+
+  @override
+  String get memoryInsightsTitle => '당신에 대해 알고 있는 것';
+
+  @override
+  String get memoryInsightsSubtitle =>
+      '대화에서 학습한 내용과 추론한 결론을 구분해 표시합니다. 출처가 유효하지 않으면 자동으로 숨겨집니다.';
+
+  @override
+  String get memoryInsightsEmpty =>
+      '이 어시스턴트에 표시할 자동 기억이 아직 없습니다. 장기 기억과 자동 학습을 켜면 답장이 저장된 뒤 권한에 따라 학습합니다.';
+
+  @override
+  String get memoryInsightsUnavailable =>
+      '지금은 기억을 읽을 수 없습니다. 꺼져 있거나 권한이 없거나 일시적으로 사용할 수 없을 수 있습니다.';
+
+  @override
+  String get memoryInsightsExplicitSection => '직접 요청한 내용';
+
+  @override
+  String get memoryInsightsLearnedSection => '대화에서 학습한 내용';
+
+  @override
+  String get memoryInsightsClaimsSection => '추론된 경향';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return '출처 $count개';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return '$count개 대화에서';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return '$count개 사실 근거';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return '적용: $when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return '예외: $exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => '직접 수정함';
+
+  @override
+  String get memoryInsightsObserveBadge => '관찰';
+
+  @override
+  String get memoryInsightsFactBadge => '사실';
+
+  @override
+  String get memoryInsightsCorrectionBadge => '정정';
+
+  @override
+  String get memoryInsightsClaimBadge => '시스템 추론';
+
+  @override
+  String get memoryInsightsClaimPreference => '선호 경향';
+
+  @override
+  String get memoryInsightsClaimRule => '규칙';
+
+  @override
+  String get memoryInsightsClaimBackground => '확인된 배경';
+
+  @override
+  String get memoryInsightsClaimProject => '진행 중인 일';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      '저장하면 이 자동 기억이 내 수동 기억으로 대체됩니다. 이전 내용에 의존한 추론 결론은 더 이상 사용되지 않습니다.';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      '삭제하면 답변에 더 이상 사용되지 않고, 이를 근거로 한 추론 결론도 사용이 중단됩니다. 원래 대화나 수동 기억은 삭제되지 않습니다.';
+
+  @override
+  String get memoryInsightsSaved => '저장됨';
+
+  @override
+  String get memoryInsightsDeleted => '삭제됨';
+
+  @override
+  String get memoryInsightsWriteConflict =>
+      '이 기억이 그사이 변경되었습니다. 목록을 새로 불러왔으니 다시 확인한 뒤 수정하세요.';
+
+  @override
+  String get memoryInsightsWriteDenied => '지금은 이 기억을 수정할 권한이 없습니다.';
+
+  @override
+  String get memoryInsightsWriteNotFound =>
+      '이 기억은 더 이상 존재하지 않습니다. 목록을 새로 불러왔습니다.';
+
+  @override
+  String get memoryInsightsWriteFailed => '변경 사항이 저장되지 않았습니다. 다시 시도하세요.';
+
+  @override
+  String get memoryInsightsConsolidateHint =>
+      '이미 저장된 자동 기억만 정리합니다. 전체 대화를 다시 읽지 않습니다.';
+
+  @override
+  String get memoryInsightsConsolidateDone => '추론된 경향을 업데이트했습니다';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged =>
+      '정리할 새 변경 사항이 없습니다. 이 작업은 이전 대화를 다시 읽지 않습니다.';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial => '아직 정리할 저장된 사실이 없습니다.';
+
+  @override
+  String get memoryInsightsConsolidateFailed => '정리가 끝나지 않았습니다. 잠시 후 다시 시도하세요.';
+
+  @override
+  String get memoryInsightsConsolidateDenied =>
+      '현재 기억 권한 또는 모델 설정으로는 정리할 수 없습니다.';
+
+  @override
+  String get memoryInsightsConsolidateStale =>
+      '처리 중에 저장된 기억이 변경되었습니다. 이번에는 아무것도 기록하지 않았으니 다시 시도하세요.';
+
+  @override
+  String get memoryInsightsModelLabel => '기억 모델';
+
+  @override
+  String get memoryInsightsStatusLabel => '학습 상태';
+
+  @override
+  String get memoryInsightsStatusDisabled => '장기 기억이 꺼져 있습니다';
+
+  @override
+  String get memoryInsightsStatusAutoOff => '자동 학습이 꺼져 있습니다';
+
+  @override
+  String get memoryInsightsStatusRunning => '저장된 기억을 정리하는 중';
+
+  @override
+  String get memoryInsightsStatusWaiting => '답장이 저장되면 이어서 학습합니다';
+
+  @override
+  String get memoryInsightsStatusBlocked => '일시 중지된 학습 작업이 있어 확인 후 다시 시도해야 합니다';
+
+  @override
+  String get memoryInsightsStatusIdle => '현재 처리 대기 중인 대화가 없습니다';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return '마지막 성공: $when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => '근거 보기';
+
+  @override
+  String get memoryInsightsSourcesTitle => '이 기억의 근거';
+
+  @override
+  String get memoryInsightsSourcesEmpty => '아직 접근할 수 있는 근거가 없습니다.';
+
+  @override
+  String get memoryInsightsSourcesPrivacy =>
+      '현재 접근할 수 있는 대화 발췌만 표시하며 열 때마다 다시 확인합니다.';
+
+  @override
+  String get memoryInsightsClearAutomatic => '학습된 기억 지우기';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle => '학습된 기억을 지울까요?';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      '자동으로 학습한 내용, 추론된 결론, 대기 중인 학습 작업을 모두 삭제합니다. 직접 저장한 기억, 원래 대화, 제외한 근거는 유지됩니다. 되돌릴 수 없습니다.';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return '학습된 기억 $count개를 지웠습니다';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => '최근 대화';
+
+  @override
+  String get memoryInsightsRecentDisabled => '이 도우미에서는 최근 대화 이어가기가 꺼져 있습니다.';
+
+  @override
+  String get memoryInsightsRecentEmpty => '표시할 수 있는 최근 대화가 없습니다.';
+
+  @override
+  String get memoryInsightsRecentUntitled => '제목 없는 대화';
+
+  @override
+  String get memoryInsightsRecentRemove => '사용 중지';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle => '이 최근 대화를 더 이상 사용하지 않을까요?';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      '최근 대화 이어가기 안내와 근거 발췌에 더 이상 사용되지 않습니다. 대화와 저장된 기억은 유지됩니다.';
+
+  @override
+  String get memoryInsightsRecentRemoved => '최근 대화에서 제외했습니다.';
+
+  @override
+  String get memoryInsightsRebuildButton => '추론 결론 재구성';
+
+  @override
+  String get memoryInsightsRebuildTitle => '추론 결론을 다시 구성할까요?';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      '저장되어 아직 유효한 기억만으로 추론 결론을 다시 정리합니다. 각 배치는 최대 6개의 사실을 다루며 메모리 모델을 여러 번 호출해 그에 따른 비용이 발생할 수 있습니다. 대화 내용을 다시 읽지는 않습니다. 기존 결론은 모든 배치가 성공한 뒤에만 교체됩니다. 진행 중 중지할 수 있으며 완료된 배치는 보관되어 나중에 이어서 할 수 있습니다.';
+
+  @override
+  String get memoryInsightsRebuildStart => '재구성 시작';
+
+  @override
+  String get memoryInsightsRebuildPreparing => '재구성 준비 중…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return '추론 결론 재구성 중: $total개 배치 중 $completed개 완료';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => '재구성 중지';
+
+  @override
+  String get memoryInsightsRebuildCancelling => '현재 배치가 끝나면 중지합니다…';
+
+  @override
+  String get memoryInsightsRebuildCancelled =>
+      '재구성을 중지했습니다. 완료된 배치는 보관되어 나중에 이어서 할 수 있습니다.';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return '지난 재구성에서 $total개 배치 중 $completed개를 완료했습니다. 이어서 할 수 있습니다.';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone => '추론 결론을 다시 구성했습니다.';
+
+  @override
+  String get memoryInsightsRebuildFailed =>
+      '재구성이 끝나지 않았습니다. 기존 결론은 유지되며 완료된 배치부터 이어서 할 수 있습니다.';
+
+  @override
+  String get memoryInsightsReviewTitle => '확인 필요';
+
+  @override
+  String get memoryInsightsReviewNotice => '이 제안들은 적용되지 않았으며 기억으로 사용되지 않습니다.';
+
+  @override
+  String get memoryInsightsReviewUnresolved =>
+      '이 제안이 바로잡으려는 기존 항목을 하나로 특정할 수 없습니다.';
+
+  @override
+  String get memoryInsightsReviewProtected => '대상이 사용자의 수동 수정으로 보호되어 있습니다.';
+
+  @override
+  String get memoryInsightsReviewMissing => '수정할 대상이 제공되지 않았습니다.';
+
+  @override
+  String get memoryInsightsReviewOther => '이 제안은 사용자의 확인이 필요합니다.';
+
+  @override
+  String get memoryInsightsReviewDismiss => '무시';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => '이 제안을 무시할까요?';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm =>
+      '검토 목록에서 제거되며 기억으로 저장되지 않습니다.';
+
+  @override
+  String get memoryInsightsReviewDismissed => '제안을 무시했습니다.';
+
+  @override
+  String get memoryInsightsForgetButton => '출처 잊기';
+
+  @override
+  String get memoryInsightsForgetTitle => '이 출처들을 잊고 제외할까요?';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return '학습된 사실 $facts개와 추론 결론 $claims개를 숨기고 원본 메시지와 사본을 제외합니다. 대화와 수동 기억은 유지됩니다. 찾을 수 없는 대상: $unresolved.';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => '출처를 기억에서 제외했습니다.';
+
+  @override
+  String get memoryInsightsForgetUnavailable => '지금은 이 출처들을 제외할 수 없습니다.';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      '이 미처리 구간의 메시지는 더 이상 자동으로 학습되지 않습니다. 대화와 저장된 기억은 유지됩니다.';
+
+  @override
+  String get memoryInsightsReviewAdopt => '수동 기억으로 저장';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact =>
+      '수정한 내용을 이 어시스턴트의 수동 기억으로 저장하고 확인 목록에서 제거합니다.';
+
+  @override
+  String get memoryInsightsReviewConflict =>
+      '다른 저장된 기억과 충돌합니다. 자동으로 적용되지 않았으니 확인 후 선택하세요.';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle => '격리 기억은 이 쓰기 범위를 지원하지 않습니다';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      '이 어시스턴트의 자동 학습이 일시 중지되었습니다. \'이 어시스턴트만\'으로 이전하면 이후 권한이 부여된 새 메시지만 학습합니다. 기존 기억을 옮기거나 과거 기록을 다시 훑지 않으며 기존 제외를 취소하지 않고, 수동 전역 쓰기 권한도 설정에 따라 바뀝니다.';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => '이 어시스턴트만으로 이전';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle => '이전 기억 진행 상태를 자동으로 이어갈 수 없습니다';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      '이 어시스턴트의 이전 기억 진행 상태를 새 엔진에 안전하게 대응시킬 수 없어 자동 학습이 일시 중지되었습니다. 기존 대화는 수정되거나 삭제되지 않았으며, 이미 저장된 기억은 여기에서 계속 보고 관리할 수 있습니다.';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      '이전 메시지와 기존 기억 진행 상태는 가져오거나 다시 학습하지 않으며, 기존 제외와 수동 기억은 그대로 유지됩니다. 이 어시스턴트는 지금부터의 새 메시지만 학습합니다.';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction => '이후 새 메시지만 학습';
 }

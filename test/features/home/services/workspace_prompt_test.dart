@@ -68,7 +68,6 @@ class _PackedGenerationService extends MessageGenerationService {
     DateTime? promptTime,
     bool forceResponses = false,
     bool applyMessageLimit = true,
-    bool injectIsolatedMemoryPreview = true,
     required List<ChatMessage> messages,
     required Map<String, int> versionSelections,
     required Conversation? currentConversation,

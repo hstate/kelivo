@@ -145,9 +145,23 @@ MemoryClaimReject validateMemoryClaimDraft(
     evidence.add(item);
   }
   if (draft.type == MemoryClaimType.rule) {
-    if (!evidence.any((item) => item.kind == 'instruction')) {
+    final instructions = evidence.where((item) => item.kind == 'instruction');
+    if (instructions.isEmpty) {
       return MemoryClaimReject.missingRuleEvidence;
     }
+    // A rule is only as good as the instruction event behind it: every cited
+    // instruction must carry a real source identity (root stream + normalized
+    // source text). Missing identity is rejected instead of being silently
+    // treated as several independent observations.
+    var identified = false;
+    for (final item in instructions) {
+      for (final root in item.roots) {
+        if (root.rootStream.isNotEmpty && root.normalizedSource.isNotEmpty) {
+          identified = true;
+        }
+      }
+    }
+    if (!identified) return MemoryClaimReject.missingRuleEvidence;
     return MemoryClaimReject.none;
   }
   if (isSensitiveClaimText('$statement ${draft.when}')) {
@@ -157,10 +171,14 @@ MemoryClaimReject validateMemoryClaimDraft(
   final events = <String>{};
   for (final item in evidence) {
     for (final root in item.roots) {
-      roots.add(root.rootStream);
-      if (root.normalizedSource.isNotEmpty) {
-        events.add(root.normalizedSource);
+      if (root.rootStream.isEmpty || root.normalizedSource.isEmpty) {
+        // Missing event identity never counts toward the 3-observation gate.
+        continue;
       }
+      roots.add(root.rootStream);
+      // Identical wording across different roots is one repeated event, not
+      // several independent observations.
+      events.add(root.normalizedSource);
     }
   }
   if (roots.length < memoryClaimMinIndependentRoots ||

@@ -19822,6 +19822,333 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subagentSend => '发送要求';
+
+  @override
+  String get memoryInsightsTitle => '关于我的了解';
+
+  @override
+  String get memoryInsightsSubtitle => '从对话学到的内容和归纳结论分开显示；来源失效后会自动隐藏。';
+
+  @override
+  String get memoryInsightsEmpty =>
+      '这个助手还没有可显示的自动记忆。开启长期记忆和自动学习后，对话完成时会按你的授权学习。';
+
+  @override
+  String get memoryInsightsUnavailable => '当前无法读取记忆，可能未开启、未授权或暂时不可用。';
+
+  @override
+  String get memoryInsightsExplicitSection => '你明确要求的';
+
+  @override
+  String get memoryInsightsLearnedSection => '从对话学到的';
+
+  @override
+  String get memoryInsightsClaimsSection => '归纳结论';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return '来源 $count 条';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return '涉及 $count 个对话';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return '引用 $count 条事实';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return '适用：$when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return '例外：$exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => '你纠正过';
+
+  @override
+  String get memoryInsightsObserveBadge => '观察';
+
+  @override
+  String get memoryInsightsFactBadge => '对话事实';
+
+  @override
+  String get memoryInsightsCorrectionBadge => '更正';
+
+  @override
+  String get memoryInsightsClaimBadge => '系统推断';
+
+  @override
+  String get memoryInsightsClaimPreference => '倾向';
+
+  @override
+  String get memoryInsightsClaimRule => '规则';
+
+  @override
+  String get memoryInsightsClaimBackground => '已证实的背景';
+
+  @override
+  String get memoryInsightsClaimProject => '在做的事';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      '保存后会替换这条自动记忆，并保存为你的手动记忆；依赖旧内容的归纳结论将不再使用。';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      '删除后不会再用于回答，依赖它的归纳结论也会停止使用。不会删除原聊天或手动记忆。';
+
+  @override
+  String get memoryInsightsSaved => '已保存';
+
+  @override
+  String get memoryInsightsDeleted => '已删除';
+
+  @override
+  String get memoryInsightsWriteConflict => '这条记忆已经发生变化，列表已刷新，请确认后再修改。';
+
+  @override
+  String get memoryInsightsWriteDenied => '当前没有权限修改这条记忆。';
+
+  @override
+  String get memoryInsightsWriteNotFound => '这条记忆已不存在，列表已刷新。';
+
+  @override
+  String get memoryInsightsWriteFailed => '没有保存成功，请重试。';
+
+  @override
+  String get memoryInsightsConsolidateHint => '只整理已保存的自动记忆，不会重新读取全部聊天。';
+
+  @override
+  String get memoryInsightsConsolidateDone => '归纳结论已更新';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged => '没有需要整理的新变化；整理不会重新读取历史聊天。';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial => '还没有可整理的已保存事实。';
+
+  @override
+  String get memoryInsightsConsolidateFailed => '整理没有完成，请稍后再试。';
+
+  @override
+  String get memoryInsightsConsolidateDenied => '当前记忆权限或模型设置不允许整理。';
+
+  @override
+  String get memoryInsightsConsolidateStale => '处理期间已保存记忆发生变化，本次未写入，请重试。';
+
+  @override
+  String get memoryInsightsModelLabel => '记忆模型';
+
+  @override
+  String get memoryInsightsStatusLabel => '学习状态';
+
+  @override
+  String get memoryInsightsStatusDisabled => '长期记忆已关闭';
+
+  @override
+  String get memoryInsightsStatusAutoOff => '自动学习已关闭';
+
+  @override
+  String get memoryInsightsStatusRunning => '正在整理已保存的记忆';
+
+  @override
+  String get memoryInsightsStatusWaiting => '对话回复保存后会继续学习';
+
+  @override
+  String get memoryInsightsStatusBlocked => '有学习任务已暂停，需要检查后再试';
+
+  @override
+  String get memoryInsightsStatusIdle => '当前没有待处理的对话';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return '上次成功：$when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => '查看依据';
+
+  @override
+  String get memoryInsightsSourcesTitle => '这条记忆的来源';
+
+  @override
+  String get memoryInsightsSourcesEmpty => '没有仍可访问的来源。';
+
+  @override
+  String get memoryInsightsSourcesPrivacy => '只显示当前仍可访问的对话片段，每次打开都会重新校验。';
+
+  @override
+  String get memoryInsightsClearAutomatic => '清空自动记忆';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle => '清空自动记忆？';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      '将删除所有自动学到的内容、归纳结论和待处理学习任务；手动保存的记忆、原聊天记录和已排除的来源会保留。此操作无法撤销。';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return '已清空 $count 条自动记忆';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => '近期讨论';
+
+  @override
+  String get memoryInsightsRecentDisabled => '此助手已关闭近期讨论的延续。';
+
+  @override
+  String get memoryInsightsRecentEmpty => '近期没有可显示的讨论。';
+
+  @override
+  String get memoryInsightsRecentUntitled => '未命名对话';
+
+  @override
+  String get memoryInsightsRecentRemove => '不再使用';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle => '不再使用这段近期讨论？';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      '它将不再用于近期连续性提示和依据展示，聊天记录和已保存的记忆会保留。';
+
+  @override
+  String get memoryInsightsRecentRemoved => '已不再使用这段近期讨论。';
+
+  @override
+  String get memoryInsightsRebuildButton => '重建归纳结论';
+
+  @override
+  String get memoryInsightsRebuildTitle => '重建归纳结论？';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      '将只根据已保存且仍有效的记忆重新整理归纳结论。每批最多 6 条事实，可能会调用记忆模型多次并产生相应费用；不会重新读取聊天记录。只有全部批次成功后才替换现有结论。过程中可停止，已完成批次会保留，之后可继续。';
+
+  @override
+  String get memoryInsightsRebuildStart => '开始重建';
+
+  @override
+  String get memoryInsightsRebuildPreparing => '正在准备重建…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return '正在重建归纳结论：已完成 $completed / $total 批';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => '停止重建';
+
+  @override
+  String get memoryInsightsRebuildCancelling => '当前批次结束后停止…';
+
+  @override
+  String get memoryInsightsRebuildCancelled => '已停止重建，已完成批次会保留，之后可继续。';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return '上次重建已完成 $completed / $total 批，可继续。';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone => '归纳结论已重建完成。';
+
+  @override
+  String get memoryInsightsRebuildFailed => '重建未完成，现有结论仍保留，已完成批次可继续。';
+
+  @override
+  String get memoryInsightsReviewTitle => '待核实';
+
+  @override
+  String get memoryInsightsReviewNotice => '这些建议尚未应用，也不会被当作记忆使用。';
+
+  @override
+  String get memoryInsightsReviewUnresolved => '无法唯一定位它要更正的旧内容。';
+
+  @override
+  String get memoryInsightsReviewProtected => '目标受你的手动更正保护。';
+
+  @override
+  String get memoryInsightsReviewMissing => '没有提供要更正的目标。';
+
+  @override
+  String get memoryInsightsReviewOther => '这条建议需要你的确认。';
+
+  @override
+  String get memoryInsightsReviewDismiss => '忽略';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => '忽略这条建议？';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm => '它会从待核实中移除，不会保存为记忆。';
+
+  @override
+  String get memoryInsightsReviewDismissed => '已忽略这条建议。';
+
+  @override
+  String get memoryInsightsForgetButton => '遗忘并排除来源';
+
+  @override
+  String get memoryInsightsForgetTitle => '遗忘并排除这些来源？';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return '这会隐藏 $facts 条已学事实和 $claims 条归纳结论，并排除它们的来源消息及副本；聊天和手动记忆会保留。无法定位的目标：$unresolved。';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => '已遗忘并排除这些来源。';
+
+  @override
+  String get memoryInsightsForgetUnavailable => '当前无法排除这些来源。';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      '这个未处理窗口中的消息将不再自动学习；聊天和已保存的记忆会保留。';
+
+  @override
+  String get memoryInsightsReviewAdopt => '保存为手动记忆';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact => '编辑后的内容会保存为这个助手的手动记忆，并从待核实中移除。';
+
+  @override
+  String get memoryInsightsReviewConflict => '这与其他已保存记忆冲突，未自动应用；请核实后选择。';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle => '隔离记忆暂不支持此写入范围';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      '此助手的自动学习已暂停。迁移到“仅本助手”后只会处理以后获授权的新消息：不会搬运旧记忆、补扫历史或撤销已有排除，手动全局写入权限也会随设置改变。';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => '迁移到仅本助手';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle => '旧的记忆进度无法自动衔接';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      '此助手以前的记忆进度无法安全映射到新引擎，因此自动学习已暂停。旧聊天没有被修改或删除，已保存的记忆仍可在这里查看和管理。';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      '旧消息和以前的记忆进度不会被导入或重新学习，已有的排除和手动记忆会保留。此助手只会学习从现在开始的新消息。';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction => '只学习之后的新消息';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -39642,6 +39969,333 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get subagentSend => '发送要求';
+
+  @override
+  String get memoryInsightsTitle => '关于我的了解';
+
+  @override
+  String get memoryInsightsSubtitle => '从对话学到的内容和归纳结论分开显示；来源失效后会自动隐藏。';
+
+  @override
+  String get memoryInsightsEmpty =>
+      '这个助手还没有可显示的自动记忆。开启长期记忆和自动学习后，对话完成时会按你的授权学习。';
+
+  @override
+  String get memoryInsightsUnavailable => '当前无法读取记忆，可能未开启、未授权或暂时不可用。';
+
+  @override
+  String get memoryInsightsExplicitSection => '你明确要求的';
+
+  @override
+  String get memoryInsightsLearnedSection => '从对话学到的';
+
+  @override
+  String get memoryInsightsClaimsSection => '归纳结论';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return '来源 $count 条';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return '涉及 $count 个对话';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return '引用 $count 条事实';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return '适用：$when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return '例外：$exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => '你纠正过';
+
+  @override
+  String get memoryInsightsObserveBadge => '观察';
+
+  @override
+  String get memoryInsightsFactBadge => '对话事实';
+
+  @override
+  String get memoryInsightsCorrectionBadge => '更正';
+
+  @override
+  String get memoryInsightsClaimBadge => '系统推断';
+
+  @override
+  String get memoryInsightsClaimPreference => '倾向';
+
+  @override
+  String get memoryInsightsClaimRule => '规则';
+
+  @override
+  String get memoryInsightsClaimBackground => '已证实的背景';
+
+  @override
+  String get memoryInsightsClaimProject => '在做的事';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      '保存后会替换这条自动记忆，并保存为你的手动记忆；依赖旧内容的归纳结论将不再使用。';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      '删除后不会再用于回答，依赖它的归纳结论也会停止使用。不会删除原聊天或手动记忆。';
+
+  @override
+  String get memoryInsightsSaved => '已保存';
+
+  @override
+  String get memoryInsightsDeleted => '已删除';
+
+  @override
+  String get memoryInsightsWriteConflict => '这条记忆已经发生变化，列表已刷新，请确认后再修改。';
+
+  @override
+  String get memoryInsightsWriteDenied => '当前没有权限修改这条记忆。';
+
+  @override
+  String get memoryInsightsWriteNotFound => '这条记忆已不存在，列表已刷新。';
+
+  @override
+  String get memoryInsightsWriteFailed => '没有保存成功，请重试。';
+
+  @override
+  String get memoryInsightsConsolidateHint => '只整理已保存的自动记忆，不会重新读取全部聊天。';
+
+  @override
+  String get memoryInsightsConsolidateDone => '归纳结论已更新';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged => '没有需要整理的新变化；整理不会重新读取历史聊天。';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial => '还没有可整理的已保存事实。';
+
+  @override
+  String get memoryInsightsConsolidateFailed => '整理没有完成，请稍后再试。';
+
+  @override
+  String get memoryInsightsConsolidateDenied => '当前记忆权限或模型设置不允许整理。';
+
+  @override
+  String get memoryInsightsConsolidateStale => '处理期间已保存记忆发生变化，本次未写入，请重试。';
+
+  @override
+  String get memoryInsightsModelLabel => '记忆模型';
+
+  @override
+  String get memoryInsightsStatusLabel => '学习状态';
+
+  @override
+  String get memoryInsightsStatusDisabled => '长期记忆已关闭';
+
+  @override
+  String get memoryInsightsStatusAutoOff => '自动学习已关闭';
+
+  @override
+  String get memoryInsightsStatusRunning => '正在整理已保存的记忆';
+
+  @override
+  String get memoryInsightsStatusWaiting => '对话回复保存后会继续学习';
+
+  @override
+  String get memoryInsightsStatusBlocked => '有学习任务已暂停，需要检查后再试';
+
+  @override
+  String get memoryInsightsStatusIdle => '当前没有待处理的对话';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return '上次成功：$when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => '查看依据';
+
+  @override
+  String get memoryInsightsSourcesTitle => '这条记忆的来源';
+
+  @override
+  String get memoryInsightsSourcesEmpty => '没有仍可访问的来源。';
+
+  @override
+  String get memoryInsightsSourcesPrivacy => '只显示当前仍可访问的对话片段，每次打开都会重新校验。';
+
+  @override
+  String get memoryInsightsClearAutomatic => '清空自动记忆';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle => '清空自动记忆？';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      '将删除所有自动学到的内容、归纳结论和待处理学习任务；手动保存的记忆、原聊天记录和已排除的来源会保留。此操作无法撤销。';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return '已清空 $count 条自动记忆';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => '近期讨论';
+
+  @override
+  String get memoryInsightsRecentDisabled => '此助手已关闭近期讨论的延续。';
+
+  @override
+  String get memoryInsightsRecentEmpty => '近期没有可显示的讨论。';
+
+  @override
+  String get memoryInsightsRecentUntitled => '未命名对话';
+
+  @override
+  String get memoryInsightsRecentRemove => '不再使用';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle => '不再使用这段近期讨论？';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      '它将不再用于近期连续性提示和依据展示，聊天记录和已保存的记忆会保留。';
+
+  @override
+  String get memoryInsightsRecentRemoved => '已不再使用这段近期讨论。';
+
+  @override
+  String get memoryInsightsRebuildButton => '重建归纳结论';
+
+  @override
+  String get memoryInsightsRebuildTitle => '重建归纳结论？';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      '将只根据已保存且仍有效的记忆重新整理归纳结论。每批最多 6 条事实，可能会调用记忆模型多次并产生相应费用；不会重新读取聊天记录。只有全部批次成功后才替换现有结论。过程中可停止，已完成批次会保留，之后可继续。';
+
+  @override
+  String get memoryInsightsRebuildStart => '开始重建';
+
+  @override
+  String get memoryInsightsRebuildPreparing => '正在准备重建…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return '正在重建归纳结论：已完成 $completed / $total 批';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => '停止重建';
+
+  @override
+  String get memoryInsightsRebuildCancelling => '当前批次结束后停止…';
+
+  @override
+  String get memoryInsightsRebuildCancelled => '已停止重建，已完成批次会保留，之后可继续。';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return '上次重建已完成 $completed / $total 批，可继续。';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone => '归纳结论已重建完成。';
+
+  @override
+  String get memoryInsightsRebuildFailed => '重建未完成，现有结论仍保留，已完成批次可继续。';
+
+  @override
+  String get memoryInsightsReviewTitle => '待核实';
+
+  @override
+  String get memoryInsightsReviewNotice => '这些建议尚未应用，也不会被当作记忆使用。';
+
+  @override
+  String get memoryInsightsReviewUnresolved => '无法唯一定位它要更正的旧内容。';
+
+  @override
+  String get memoryInsightsReviewProtected => '目标受你的手动更正保护。';
+
+  @override
+  String get memoryInsightsReviewMissing => '没有提供要更正的目标。';
+
+  @override
+  String get memoryInsightsReviewOther => '这条建议需要你的确认。';
+
+  @override
+  String get memoryInsightsReviewDismiss => '忽略';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => '忽略这条建议？';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm => '它会从待核实中移除，不会保存为记忆。';
+
+  @override
+  String get memoryInsightsReviewDismissed => '已忽略这条建议。';
+
+  @override
+  String get memoryInsightsForgetButton => '遗忘并排除来源';
+
+  @override
+  String get memoryInsightsForgetTitle => '遗忘并排除这些来源？';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return '这会隐藏 $facts 条已学事实和 $claims 条归纳结论，并排除它们的来源消息及副本；聊天和手动记忆会保留。无法定位的目标：$unresolved。';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => '已遗忘并排除这些来源。';
+
+  @override
+  String get memoryInsightsForgetUnavailable => '当前无法排除这些来源。';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      '这个未处理窗口中的消息将不再自动学习；聊天和已保存的记忆会保留。';
+
+  @override
+  String get memoryInsightsReviewAdopt => '保存为手动记忆';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact => '编辑后的内容会保存为这个助手的手动记忆，并从待核实中移除。';
+
+  @override
+  String get memoryInsightsReviewConflict => '这与其他已保存记忆冲突，未自动应用；请核实后选择。';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle => '隔离记忆暂不支持此写入范围';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      '此助手的自动学习已暂停。迁移到“仅本助手”后只会处理以后获授权的新消息：不会搬运旧记忆、补扫历史或撤销已有排除，手动全局写入权限也会随设置改变。';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => '迁移到仅本助手';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle => '旧的记忆进度无法自动衔接';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      '此助手以前的记忆进度无法安全映射到新引擎，因此自动学习已暂停。旧聊天没有被修改或删除，已保存的记忆仍可在这里查看和管理。';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      '旧消息和以前的记忆进度不会被导入或重新学习，已有的排除和手动记忆会保留。此助手只会学习从现在开始的新消息。';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction => '只学习之后的新消息';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -59588,4 +60242,331 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get subagentSend => '傳送指示';
+
+  @override
+  String get memoryInsightsTitle => '關於我的了解';
+
+  @override
+  String get memoryInsightsSubtitle => '從對話學到的內容和歸納結論分開顯示；來源失效後會自動隱藏。';
+
+  @override
+  String get memoryInsightsEmpty =>
+      '這個助手還沒有可顯示的自動記憶。開啟長期記憶和自動學習後，對話完成時會按你的授權學習。';
+
+  @override
+  String get memoryInsightsUnavailable => '目前無法讀取記憶，可能未開啟、未授權或暫時無法使用。';
+
+  @override
+  String get memoryInsightsExplicitSection => '你明確要求的';
+
+  @override
+  String get memoryInsightsLearnedSection => '從對話學到的';
+
+  @override
+  String get memoryInsightsClaimsSection => '歸納結論';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return '來源 $count 條';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return '涉及 $count 個對話';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return '引用 $count 條事實';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return '適用：$when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return '例外：$exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => '你糾正過';
+
+  @override
+  String get memoryInsightsObserveBadge => '觀察';
+
+  @override
+  String get memoryInsightsFactBadge => '對話事實';
+
+  @override
+  String get memoryInsightsCorrectionBadge => '更正';
+
+  @override
+  String get memoryInsightsClaimBadge => '系統推斷';
+
+  @override
+  String get memoryInsightsClaimPreference => '傾向';
+
+  @override
+  String get memoryInsightsClaimRule => '規則';
+
+  @override
+  String get memoryInsightsClaimBackground => '已證實的背景';
+
+  @override
+  String get memoryInsightsClaimProject => '在做的事';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      '儲存後會替換這條自動記憶，並儲存為你的手動記憶；依賴舊內容的歸納結論將不再使用。';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      '刪除後不會再用於回答，依賴它的歸納結論也會停止使用。不會刪除原聊天或手動記憶。';
+
+  @override
+  String get memoryInsightsSaved => '已儲存';
+
+  @override
+  String get memoryInsightsDeleted => '已刪除';
+
+  @override
+  String get memoryInsightsWriteConflict => '這條記憶已經發生變化，列表已重新整理，請確認後再修改。';
+
+  @override
+  String get memoryInsightsWriteDenied => '目前沒有權限修改這條記憶。';
+
+  @override
+  String get memoryInsightsWriteNotFound => '這條記憶已不存在，列表已重新整理。';
+
+  @override
+  String get memoryInsightsWriteFailed => '沒有儲存成功，請重試。';
+
+  @override
+  String get memoryInsightsConsolidateHint => '只整理已儲存的自動記憶，不會重新讀取全部聊天。';
+
+  @override
+  String get memoryInsightsConsolidateDone => '歸納結論已更新';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged => '沒有需要整理的新變化；整理不會重新讀取歷史聊天。';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial => '還沒有可整理的已儲存事實。';
+
+  @override
+  String get memoryInsightsConsolidateFailed => '整理沒有完成，請稍後再試。';
+
+  @override
+  String get memoryInsightsConsolidateDenied => '目前記憶權限或模型設定不允許整理。';
+
+  @override
+  String get memoryInsightsConsolidateStale => '處理期間已儲存記憶發生變化，本次未寫入，請重試。';
+
+  @override
+  String get memoryInsightsModelLabel => '記憶模型';
+
+  @override
+  String get memoryInsightsStatusLabel => '學習狀態';
+
+  @override
+  String get memoryInsightsStatusDisabled => '長期記憶已關閉';
+
+  @override
+  String get memoryInsightsStatusAutoOff => '自動學習已關閉';
+
+  @override
+  String get memoryInsightsStatusRunning => '正在整理已儲存的記憶';
+
+  @override
+  String get memoryInsightsStatusWaiting => '對話回覆儲存後會繼續學習';
+
+  @override
+  String get memoryInsightsStatusBlocked => '有學習任務已暫停，需要檢查後再試';
+
+  @override
+  String get memoryInsightsStatusIdle => '目前沒有待處理的對話';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return '上次成功：$when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => '查看依據';
+
+  @override
+  String get memoryInsightsSourcesTitle => '這條記憶的來源';
+
+  @override
+  String get memoryInsightsSourcesEmpty => '沒有仍可存取的來源。';
+
+  @override
+  String get memoryInsightsSourcesPrivacy => '只顯示目前仍可存取的對話片段，每次開啟都會重新驗證。';
+
+  @override
+  String get memoryInsightsClearAutomatic => '清空自動記憶';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle => '清空自動記憶？';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      '將刪除所有自動學到的內容、歸納結論與待處理學習任務；手動儲存的記憶、原聊天記錄與已排除的來源會保留。此操作無法復原。';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return '已清空 $count 條自動記憶';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => '近期討論';
+
+  @override
+  String get memoryInsightsRecentDisabled => '此助手已關閉近期討論的延續。';
+
+  @override
+  String get memoryInsightsRecentEmpty => '近期沒有可顯示的討論。';
+
+  @override
+  String get memoryInsightsRecentUntitled => '未命名對話';
+
+  @override
+  String get memoryInsightsRecentRemove => '不再使用';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle => '不再使用這段近期討論？';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      '它將不再用於近期連續性提示和依據顯示，聊天記錄和已儲存的記憶會保留。';
+
+  @override
+  String get memoryInsightsRecentRemoved => '已不再使用這段近期討論。';
+
+  @override
+  String get memoryInsightsRebuildButton => '重建歸納結論';
+
+  @override
+  String get memoryInsightsRebuildTitle => '重建歸納結論？';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      '將只根據已儲存且仍有效的記憶重新整理歸納結論。每批最多 6 條事實，可能會呼叫記憶模型多次並產生相應費用；不會重新讀取聊天記錄。只有全部批次成功後才替換現有結論。過程中可停止，已完成批次會保留，之後可繼續。';
+
+  @override
+  String get memoryInsightsRebuildStart => '開始重建';
+
+  @override
+  String get memoryInsightsRebuildPreparing => '正在準備重建…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return '正在重建歸納結論：已完成 $completed / $total 批';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => '停止重建';
+
+  @override
+  String get memoryInsightsRebuildCancelling => '目前批次結束後停止…';
+
+  @override
+  String get memoryInsightsRebuildCancelled => '已停止重建，已完成批次會保留，之後可繼續。';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return '上次重建已完成 $completed / $total 批，可繼續。';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone => '歸納結論已重建完成。';
+
+  @override
+  String get memoryInsightsRebuildFailed => '重建未完成，現有結論仍保留，已完成批次可繼續。';
+
+  @override
+  String get memoryInsightsReviewTitle => '待核實';
+
+  @override
+  String get memoryInsightsReviewNotice => '這些建議尚未套用，也不會被當作記憶使用。';
+
+  @override
+  String get memoryInsightsReviewUnresolved => '無法唯一定位它要更正的舊內容。';
+
+  @override
+  String get memoryInsightsReviewProtected => '目標受你的手動更正保護。';
+
+  @override
+  String get memoryInsightsReviewMissing => '沒有提供要更正的目標。';
+
+  @override
+  String get memoryInsightsReviewOther => '這條建議需要你的確認。';
+
+  @override
+  String get memoryInsightsReviewDismiss => '忽略';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => '忽略這條建議？';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm => '它會從待核實中移除，不會儲存為記憶。';
+
+  @override
+  String get memoryInsightsReviewDismissed => '已忽略這條建議。';
+
+  @override
+  String get memoryInsightsForgetButton => '遺忘並排除來源';
+
+  @override
+  String get memoryInsightsForgetTitle => '遺忘並排除這些來源？';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return '這會隱藏 $facts 條已學事實和 $claims 條歸納結論，並排除它們的來源訊息及副本；聊天和手動記憶會保留。無法定位的目標：$unresolved。';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => '已遺忘並排除這些來源。';
+
+  @override
+  String get memoryInsightsForgetUnavailable => '目前無法排除這些來源。';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      '這個未處理視窗中的訊息將不再自動學習；聊天和已儲存的記憶會保留。';
+
+  @override
+  String get memoryInsightsReviewAdopt => '儲存為手動記憶';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact => '編輯後的內容會儲存為這個助手的手動記憶，並從待核實中移除。';
+
+  @override
+  String get memoryInsightsReviewConflict => '這與其他已儲存記憶衝突，未自動套用；請核實後選擇。';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle => '隔離記憶暫不支援此寫入範圍';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      '此助手的自動學習已暫停。遷移到「僅本助手」後只會處理以後獲授權的新訊息：不會搬運舊記憶、補掃歷史或撤銷已有排除，手動全域寫入權限也會隨設定改變。';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => '遷移到僅本助手';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle => '舊的記憶進度無法自動銜接';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      '此助手以前的記憶進度無法安全對應到新引擎，因此自動學習已暫停。舊聊天沒有被修改或刪除，已儲存的記憶仍可在這裡檢視與管理。';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      '舊訊息和以前的記憶進度不會被匯入或重新學習，已有的排除和手動記憶會保留。此助手只會學習從現在開始的新訊息。';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction => '只學習之後的新訊息';
 }
