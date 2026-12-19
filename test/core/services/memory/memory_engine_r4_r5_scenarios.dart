@@ -9,10 +9,13 @@ import 'package:Kelivo/core/models/user_profile_field.dart';
 import 'package:Kelivo/core/services/memory/memory_claim_prompt.dart';
 import 'package:Kelivo/core/services/memory/memory_claim_response.dart';
 import 'package:Kelivo/core/services/memory/memory_cognition.dart';
+import 'package:Kelivo/core/services/memory/memory_defaults_format.dart';
+import 'package:Kelivo/core/services/memory/memory_dispatch.dart';
 import 'package:Kelivo/core/services/memory/memory_engine.dart';
 import 'package:Kelivo/core/services/memory/memory_engine_models.dart';
 import 'package:Kelivo/core/services/memory/memory_engine_policy.dart';
 import 'package:Kelivo/core/services/memory/memory_relevance.dart';
+import 'package:Kelivo/core/services/memory/isolated_writer_request.dart';
 import 'package:Kelivo/core/services/memory/memory_writer_worker.dart';
 import 'package:drift/drift.dart';
 import 'package:crypto/crypto.dart';
@@ -991,6 +994,60 @@ Future<void> memoryEngineR4Scenarios(
   verify(
     !unrelatedDefaults.any((item) => item.contains(observation)),
     'non-essential background is not injected for unrelated questions',
+  );
+  final sharedSuffix = await selectMemoryDispatchSuffix(
+    engine: engine(),
+    assistantId: 'A',
+    stream: 'a1',
+    query: '帮我在现有项目里改个小按钮',
+    budgetTokens: 400,
+    temporaryStreams: const {},
+  );
+  verify(
+    sharedSuffix.contains(observation) &&
+        estimateDefaultsTokens(sharedSuffix) <= 400,
+    'shared dispatch selector returns the relevant claim within budget',
+  );
+  verify(
+    await selectMemoryDispatchSuffix(
+          engine: engine(),
+          assistantId: 'A',
+          stream: 'a1',
+          query: '帮我在现有项目里改个小按钮',
+          budgetTokens: 0,
+          temporaryStreams: const {},
+        ) ==
+        '',
+    'zero dispatch budget omits optional memory',
+  );
+  final sharedRequest = buildIsolatedWriterRequest(
+    systemPrompt: 'assistant instructions',
+    cleanMessages: [
+      {'role': 'user', 'content': '帮我在现有项目里改个小按钮'},
+    ],
+    defaultsSuffix: sharedSuffix,
+  );
+  verify(
+    sharedRequest.first['role'] == 'system' &&
+        (sharedRequest.first['content'] as String).contains(sharedSuffix) &&
+        (sharedRequest.last['content'] as String).contains('改个小按钮'),
+    'final isolated request carries the same selected memory block',
+  );
+  verify(
+    memoryDispatchQuery([
+          {'role': 'assistant', 'content': 'older answer'},
+          {'role': 'user', 'content': 'older user'},
+          {
+            'role': 'user',
+            'content': [
+              {'type': 'text', 'text': '当前'},
+              {'type': 'image_url', 'image_url': 'ignored'},
+              {'type': 'text', 'text': '问题'},
+            ],
+          },
+        ]) ==
+        '当前问题',
+    'dispatch query uses only the latest user text parts',
   );
 
   // User correction and exception survive later synthesis attempts.

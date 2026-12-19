@@ -3451,10 +3451,23 @@ class ChatActions {
           )) {
         try {
           final requestRevision = chatService.contextRevision(conversationId);
+          final memorySpec = ModelSpecResolver.instance.spec(
+            ctx.config,
+            ctx.modelId,
+          );
+          final memoryKind = ProviderConfig.classify(
+            ctx.providerKey,
+            explicitType: ctx.config.providerType,
+          );
           final resolver = await memoryPipeline!.prepareIsolatedWriterTurn(
             stream: conversationId,
             assistant: assistant.id,
             activeReply: state.messageId,
+            contextWindow: memorySpec.contextWindow,
+            maxTokens: assistant.maxTokens,
+            maxOutput: memorySpec.maxOutput,
+            estimateInputTokens: (messages) =>
+                estimateRequestInput({'messages': messages}, memoryKind),
           );
           isolatedResolver = () {
             if (chatService.contextRevision(conversationId) !=

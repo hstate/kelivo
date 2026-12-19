@@ -194,10 +194,20 @@ class MemoryPipelineService {
     required String stream,
     required String assistant,
     required String activeReply,
+    int? contextWindow,
+    int? maxTokens,
+    int? maxOutput,
+    int? memoryBudgetTokens,
+    int Function(List<Map<String, dynamic>> messages)? estimateInputTokens,
   }) => _writer!.prepareTurn(
     stream: stream,
     assistant: assistant,
     activeReply: activeReply,
+    contextWindow: contextWindow,
+    maxTokens: maxTokens,
+    maxOutput: maxOutput,
+    memoryBudgetTokens: memoryBudgetTokens,
+    estimateInputTokens: estimateInputTokens,
   );
 
   void dispose() => _writer?.dispose();

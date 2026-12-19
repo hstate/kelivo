@@ -8,6 +8,7 @@ List<Map<String, dynamic>> buildIsolatedWriterRequest({
   String? systemPrompt,
   String? instruction,
   List<String> instructions = const [],
+  String? defaultsSuffix,
 }) {
   final lines = <String>[];
   final base = systemPrompt?.trim() ?? '';
@@ -16,7 +17,8 @@ List<Map<String, dynamic>> buildIsolatedWriterRequest({
     if (instruction != null) instruction,
     ...instructions,
   ].where((text) => text.trim().isNotEmpty).toSet().toList();
-  if (defaults.isNotEmpty) lines.add(formatDefaultsSuffix(defaults));
+  final suffix = defaultsSuffix ?? formatDefaultsSuffix(defaults);
+  if (suffix.isNotEmpty) lines.add(suffix);
   return [
     if (lines.isNotEmpty) {'role': 'system', 'content': lines.join('\n\n')},
     for (final message in cleanMessages) Map<String, dynamic>.of(message),

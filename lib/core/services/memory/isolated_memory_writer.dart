@@ -15,6 +15,8 @@ import '../chat/chat_service.dart';
 import '../subagent/delegation.dart';
 import 'isolated_writer_request.dart';
 import 'manual_memory_recall.dart';
+import 'memory_defaults_format.dart';
+import 'memory_dispatch.dart';
 import 'memory_engine.dart';
 import 'memory_engine_models.dart';
 import 'memory_engine_policy.dart';
@@ -491,6 +493,11 @@ final class IsolatedMemoryWriter {
     required String stream,
     required String assistant,
     required String activeReply,
+    int? contextWindow,
+    int? maxTokens,
+    int? maxOutput,
+    int? memoryBudgetTokens,
+    int Function(List<Map<String, dynamic>> messages)? estimateInputTokens,
   }) async {
     if (chat.isTemporaryConversation(stream) ||
         _manualAccess(stream, assistant) == null) {
@@ -527,23 +534,38 @@ final class IsolatedMemoryWriter {
           {'role': 'user', 'content': latest},
         ];
       }
-      final recalled = await engine.recall(
+      // Budget is computed against the actual clean request without memory.
+      // Both this dispatch and the preview share the same whole-item selection.
+      final systemPrompt = assistants.getById(assistant)?.systemPrompt;
+      final cleanRequest = buildIsolatedWriterRequest(
+        systemPrompt: systemPrompt,
+        cleanMessages: clean,
+      );
+      final inputTokens =
+          estimateInputTokens?.call(cleanRequest) ??
+          estimateDefaultsTokens(jsonEncode(cleanRequest));
+      final budget = isolatedMemoryTokenBudget(
+        contextWindow: contextWindow,
+        maxTokens: maxTokens,
+        maxOutput: maxOutput,
+        inputTokens: inputTokens,
+        memoryBudgetTokens: memoryBudgetTokens,
+      );
+      final suffix = await selectMemoryDispatchSuffix(
+        engine: engine,
         assistantId: assistant,
         stream: stream,
-        purpose: MemoryEnginePurpose.preview,
+        query: memoryDispatchQuery(clean),
+        budgetTokens: budget,
+        temporaryStreams: chat.temporaryConversationIds,
       );
-      final instructions =
-          recalled.status == MemoryRecallStatus.available ||
-              recalled.status == MemoryRecallStatus.empty
-          ? recalled.instructions
-          : const <String>[];
       if (_disposed || chat.contextRevision(stream) != revision) {
         throw StateError('isolated_writer_input_changed');
       }
       return buildIsolatedWriterRequest(
-        systemPrompt: assistants.getById(assistant)?.systemPrompt,
+        systemPrompt: systemPrompt,
         cleanMessages: clean,
-        instructions: instructions,
+        defaultsSuffix: suffix,
       );
     }
 

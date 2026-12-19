@@ -42,6 +42,7 @@ import '../../../core/services/logging/context_logger.dart';
 import '../../../core/services/logging/context_log_models.dart';
 import '../../../core/services/memory/memory_block_builder.dart';
 import '../../../core/services/memory/memory_defaults_format.dart';
+import '../../../core/services/memory/memory_dispatch.dart';
 import '../../../core/services/memory/memory_engine.dart';
 import '../../../core/services/memory/memory_engine_policy.dart';
 import 'memory_pipeline_access.dart';
@@ -598,24 +599,9 @@ class MessageGenerationService {
     final engine = _memoryEngineOrNull();
     if (engine == null) return;
     // The current user body is the only intent input; quoted, code and URL
-    // material is stripped by the pure relevance rules.
-    var query = '';
-    for (final message in apiMessages.reversed) {
-      if (message['role'] != 'user') continue;
-      final content = message['content'];
-      if (content is String) {
-        query = content;
-      } else if (content is List) {
-        final buffer = StringBuffer();
-        for (final part in content) {
-          if (part is Map && part['type'] == 'text' && part['text'] is String) {
-            buffer.write(part['text']);
-          }
-        }
-        query = buffer.toString();
-      }
-      break;
-    }
+    // material is stripped by the pure relevance rules. This is the same
+    // selector used by the last-mile isolated dispatch.
+    final query = memoryDispatchQuery(apiMessages);
     final inputTokens = estimateRequestInput({
       'messages': apiMessages,
       'tools': toolDefs,
@@ -631,18 +617,14 @@ class MessageGenerationService {
     if (budget <= 0) return;
     // Defaults are fresh and read-only: no freezing, OCR or model call. The
     // selection and its dependency cache are revalidated on every dispatch.
-    final defaults = await engine.recallInstructionDefaults(
-      assistantId,
-      MemoryEnginePurpose.preview,
+    final suffix = await selectMemoryDispatchSuffix(
+      engine: engine,
+      assistantId: assistantId,
       stream: conversationId,
       query: query,
       budgetTokens: budget,
       temporaryStreams: chatService.temporaryConversationIds,
-    );
-    if (defaults.isEmpty) return;
-    final suffix = MemoryEngine.formatDefaultsSuffixWithinTokenBudget(
-      defaults,
-      budget,
+      purpose: MemoryEnginePurpose.preview,
     );
     if (suffix.isEmpty) return;
     messageBuilderService.appendToSystemMessage(
