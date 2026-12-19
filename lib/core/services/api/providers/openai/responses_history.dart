@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../../../../models/model_spec.dart';
 import '../../../../providers/settings_provider.dart';
 import '../../../../utils/multimodal_input_utils.dart';
+import '../../../memory/memory_tool_replay.dart';
 import '../../../../../utils/mcp_structured_image.dart';
 import '../../chat_api_helpers.dart';
 import '../../request_image_context.dart';
@@ -218,7 +219,10 @@ List<Map<String, dynamic>>? buildResponsesHistory({
           'role': 'tool',
           'tool_call_id': callId,
           'name': call['name'],
-          'content': toolResultContentForModel(event['content'].toString()),
+          'content': historyToolResultContent(
+            (call['name'] ?? '').toString(),
+            toolResultContentForModel(event['content'].toString()),
+          ),
           if (event['metadata'] case final Map metadata)
             'metadata': <String, dynamic>{
               ...metadata.cast<String, dynamic>(),

@@ -24,6 +24,50 @@ class _MemorySettingsNavCard extends StatelessWidget {
   }
 }
 
+/// Applies one assistant memory write-scope choice. Moving from a legacy
+/// global/default scope to `alwaysAssistant` in isolated mode is an explicit
+/// migration: the user confirms what changes, all old writer progress rows are
+/// revoked first, and only future authorized completions may be learned.
+Future<void> applyMemoryWriteScopeChange(
+  BuildContext context,
+  Assistant assistant,
+  MemoryWriteScope scope,
+) async {
+  if (scope == assistant.memoryWriteScope) return;
+  final pipeline = readMemoryPipelineSafely(context);
+  final isolated = pipeline?.usesIsolatedWriter == true;
+  if (isolated &&
+      assistant.memoryWriteScope != MemoryWriteScope.alwaysAssistant &&
+      scope == MemoryWriteScope.alwaysAssistant) {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.memoryInsightsScopeUnsupportedTitle),
+        content: Text(l10n.memoryInsightsScopeUnsupportedBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.scheduledTasksCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.memoryInsightsScopeMigrateAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+  }
+  if (isolated && pipeline != null) {
+    await pipeline.revokeIsolatedWriterTasks(assistantId: assistant.id);
+    if (!context.mounted) return;
+  }
+  await context.read<AssistantProvider>().updateAssistant(
+    assistant.copyWith(memoryWriteScope: scope),
+  );
+}
+
 class _MemoryTab extends StatefulWidget {
   const _MemoryTab({required this.assistantId});
   final String assistantId;
@@ -34,6 +78,7 @@ class _MemoryTab extends StatefulWidget {
 
 class _MemoryTabState extends State<_MemoryTab> {
   bool _organizing = false;
+  int _isolatedRevision = 0;
 
   @override
   void initState() {
@@ -76,6 +121,58 @@ class _MemoryTabState extends State<_MemoryTab> {
       );
       return;
     }
+    final pipeline = context.read<MemoryPipelineService>();
+    final assistantId = widget.assistantId;
+    if (pipeline.usesIsolatedWriter) {
+      setState(() => _organizing = true);
+      try {
+        final outcome = await pipeline.organizeIsolatedNow(
+          assistantId: assistantId,
+        );
+        if (!mounted) return;
+        final message = switch (outcome) {
+          MemoryConsolidationOutcome.applied =>
+            l10n.memoryInsightsConsolidateDone,
+          MemoryConsolidationOutcome.unchanged =>
+            l10n.memoryInsightsConsolidateUnchanged,
+          MemoryConsolidationOutcome.noMaterial =>
+            l10n.memoryInsightsConsolidateNoMaterial,
+          MemoryConsolidationOutcome.stale =>
+            l10n.memoryInsightsConsolidateStale,
+          MemoryConsolidationOutcome.failed =>
+            l10n.memoryInsightsConsolidateFailed,
+          MemoryConsolidationOutcome.denied =>
+            l10n.memoryInsightsConsolidateDenied,
+          MemoryConsolidationOutcome.cancelled =>
+            l10n.memoryInsightsRebuildCancelled,
+        };
+        final type = switch (outcome) {
+          MemoryConsolidationOutcome.applied => NotificationType.success,
+          MemoryConsolidationOutcome.failed => NotificationType.error,
+          MemoryConsolidationOutcome.stale => NotificationType.warning,
+          MemoryConsolidationOutcome.cancelled => NotificationType.warning,
+          _ => NotificationType.info,
+        };
+        showAppSnackBar(context, message: message, type: type);
+        if (outcome == MemoryConsolidationOutcome.applied ||
+            outcome == MemoryConsolidationOutcome.stale) {
+          setState(() => _isolatedRevision++);
+        }
+      } catch (_) {
+        // Consolidation can fail in the pipeline, the store or the model call;
+        // report it here instead of letting the exception escape the tap.
+        if (mounted) {
+          showAppSnackBar(
+            context,
+            message: l10n.memoryInsightsConsolidateFailed,
+            type: NotificationType.error,
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _organizing = false);
+      }
+      return;
+    }
     final chat = context.read<ChatService>();
     final convId = chat.currentConversationId;
     final conv = convId == null ? null : chat.getConversation(convId);
@@ -89,7 +186,6 @@ class _MemoryTabState extends State<_MemoryTab> {
     }
     setState(() => _organizing = true);
     try {
-      final pipeline = context.read<MemoryPipelineService>();
       await pipeline.runNow(
         conversationId: conv.id,
         assistantId: widget.assistantId,
@@ -184,9 +280,9 @@ class _MemoryTabState extends State<_MemoryTab> {
     final conv = convId == null ? null : chat.getConversation(convId);
     final canOrganize =
         !modelMissing &&
-        conv != null &&
-        conv.assistantId == widget.assistantId &&
-        !_organizing;
+        !_organizing &&
+        (pipeline.usesIsolatedWriter ||
+            (conv != null && conv.assistantId == widget.assistantId));
 
     Widget sectionCard({
       required Widget child,
@@ -345,6 +441,63 @@ class _MemoryTabState extends State<_MemoryTab> {
 
         _MemorySettingsNavCard(onTap: _goMemorySettings),
 
+        if (pipeline.usesIsolatedWriter &&
+            a.enableMemory &&
+            a.autoOrganizeMemory &&
+            a.memoryWriteScope != MemoryWriteScope.alwaysAssistant)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SectionCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.memoryInsightsScopeUnsupportedTitle,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: AppFontWeights.emphasis,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.memoryInsightsScopeUnsupportedBody,
+                    style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => applyMemoryWriteScopeChange(
+                        context,
+                        a,
+                        MemoryWriteScope.alwaysAssistant,
+                      ),
+                      child: Text(l10n.memoryInsightsScopeMigrateAction),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        if (pipeline.usesIsolatedWriter)
+          IsolatedLearnedMemorySection(
+            key: ValueKey('${widget.assistantId}:$_isolatedRevision'),
+            assistantId: widget.assistantId,
+            memoryModelId: modelMissing ? null : settings.memoryModelId,
+            memoryEnabled: a.enableMemory,
+            // Mirrors the engine's effective `autoLearnEnabled`: automatic
+            // learning only happens when the assistant writes to its own
+            // isolated scope, so a global/default scope must not offer the
+            // rebuild action or claim automatic learning is on.
+            autoLearningEnabled:
+                a.autoOrganizeMemory &&
+                a.memoryWriteScope == MemoryWriteScope.alwaysAssistant,
+            historyEnabled: a.allowPastConversationRecall,
+          ),
+
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Row(
@@ -363,7 +516,9 @@ class _MemoryTabState extends State<_MemoryTab> {
                     ? l10n.memoryOrganizeNeedsModel
                     : (!canOrganize && !_organizing
                           ? l10n.memoryOrganizeNeedsConversation
-                          : l10n.memoryOrganizeButton),
+                          : (pipeline.usesIsolatedWriter
+                                ? l10n.memoryInsightsConsolidateHint
+                                : l10n.memoryOrganizeButton)),
                 child: _TactileRow(
                   onTap: canOrganize ? _runOrganize : null,
                   pressedScale: 0.97,
@@ -1318,11 +1473,8 @@ class _MemoryWriteScopeSection extends StatelessWidget {
     return _options(l10n).first.label;
   }
 
-  Future<void> _apply(BuildContext context, MemoryWriteScope scope) async {
-    await context.read<AssistantProvider>().updateAssistant(
-      assistant.copyWith(memoryWriteScope: scope),
-    );
-  }
+  Future<void> _apply(BuildContext context, MemoryWriteScope scope) =>
+      applyMemoryWriteScopeChange(context, assistant, scope);
 
   Future<void> _openPicker(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;

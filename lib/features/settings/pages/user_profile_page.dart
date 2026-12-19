@@ -4,7 +4,10 @@ import 'package:Kelivo/theme/app_font_weights.dart';
 
 import '../../../core/models/memory_entry.dart';
 import '../../../core/models/user_profile_field.dart';
+import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/memory_provider_v2.dart';
+import '../../../core/services/memory/memory_engine_models.dart';
+import '../../home/services/memory_pipeline_access.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/ios_form_text_field.dart';
@@ -146,9 +149,37 @@ class _UserProfileContentState extends State<UserProfileContent> {
     final value = result.value.trim();
     final mp = context.read<MemoryProviderV2>();
     if (result.cleared || value.isEmpty) {
-      if (UserProfileField.isValidKey(targetKey)) {
-        await mp.removeProfileField(targetKey);
+      if (!UserProfileField.isValidKey(targetKey)) return;
+      final pipeline = readMemoryPipelineSafely(context);
+      if (pipeline?.usesIsolatedWriter == true) {
+        // Go through the engine so a queued automatic profile write cannot
+        // land after this user clear. Direct repository deletes bypass that
+        // ordering barrier.
+        final assistantId = context
+            .read<AssistantProvider>()
+            .currentAssistantId;
+        final outcome = assistantId == null
+            ? null
+            : await pipeline!.memoryEngine?.clearManual(
+                assistantId: assistantId,
+                profileKeys: {targetKey},
+              );
+        if (!mounted) return;
+        if (outcome?.status == MemoryEngineControlStatus.applied ||
+            outcome?.status == MemoryEngineControlStatus.notFound) {
+          await mp.reloadCurrentScope();
+          return;
+        }
+        showAppSnackBar(
+          context,
+          message: outcome?.status == MemoryEngineControlStatus.denied
+              ? l10n.memoryInsightsWriteDenied
+              : l10n.memoryInsightsWriteFailed,
+          type: NotificationType.error,
+        );
+        return;
       }
+      await mp.removeProfileField(targetKey);
       return;
     }
     if (!UserProfileField.isValidKey(targetKey)) {

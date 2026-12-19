@@ -82,10 +82,11 @@ class ContextAssemblyPreview {
     this.searchText = '',
     this.referenceText = '',
     this.apiMessages = const [],
+    List<Map<String, dynamic>>? baseApiMessages,
     this.mcpTools = const [],
     this.requestTools,
     this.imageContext,
-  });
+  }) : baseApiMessages = baseApiMessages ?? apiMessages;
 
   final RequestImageContext? imageContext;
   final String systemText;
@@ -99,7 +100,14 @@ class ContextAssemblyPreview {
   final String workspaceText;
   final String searchText;
   final String referenceText;
+
+  /// Preview payload, including the preview-only isolated memory block when
+  /// available. Never use this as the base for compression or resend.
   final List<Map<String, dynamic>> apiMessages;
+
+  /// Clean host messages before any preview-only memory block was stacked.
+  /// Compaction/replacement bases must come from this list.
+  final List<Map<String, dynamic>> baseApiMessages;
   final List<Map<String, dynamic>> mcpTools;
   final List<Map<String, dynamic>>? requestTools;
 
@@ -125,6 +133,7 @@ class ContextAssemblyPreview {
     required Set<String> mcpToolNames,
     required List<ContextImageRef> images,
     RequestImageContext? imageContext,
+    List<Map<String, dynamic>>? baseApiMessages,
   }) {
     final text = <ContextSource, StringBuffer>{};
     final references = <String>{};
@@ -194,6 +203,7 @@ class ContextAssemblyPreview {
         mcpToolNames.contains((tool['function'] as Map?)?['name']);
     return ContextAssemblyPreview(
       apiMessages: apiMessages,
+      baseApiMessages: baseApiMessages ?? apiMessages,
       referenceText: references.join('\n\n'),
       systemText: content([ContextSource.systemPrompt]),
       injectionsText: content([ContextSource.instructionInjection]),

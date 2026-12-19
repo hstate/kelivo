@@ -31,7 +31,9 @@ import '../../../core/services/media/media_models.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/browser/browser_tools_service.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
+import '../../../core/services/memory/memory_legacy_prompt_registry.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
+import 'memory_pipeline_access.dart';
 import '../../../core/services/memory/memory_tools.dart';
 import '../../../core/services/search/search_tool_service.dart';
 import '../../../core/services/search/web_fetch_service.dart';
@@ -360,21 +362,26 @@ class ToolHandlerService {
       }
     }
 
-    // Memory tools (§10.1)
-    if (settings.legacyMemoryMode) {
-      if (assistant?.enableMemory == true && supportsTools) {
+    // Memory tools (§10). Personal Preview RC1 exposes no model-invoked memory
+    // or history search tools while the isolated Writer engine is active. The
+    // legacy route keeps its existing declarations and behavior unchanged.
+    final isolatedMemory = isolatedMemoryWriterEnabled(contextProvider);
+    if (!isolatedMemory && settings.memoryInjectionAllowedByGuard) {
+      if (settings.legacyMemoryMode) {
+        if (assistant?.enableMemory == true && supportsTools) {
+          toolDefs.addAll(
+            MemoryTools.legacyDefinitions(settings.resolvedMemoryPromptLang),
+          );
+        }
+      } else if (supportsTools && assistant != null) {
         toolDefs.addAll(
-          MemoryTools.legacyDefinitions(settings.resolvedMemoryPromptLang),
+          MemoryTools.buildDefinitions(
+            lang: settings.resolvedMemoryPromptLang,
+            assistant: assistant,
+            allowMemoryWrites: !_isTemporaryConversation(conversationId),
+          ),
         );
       }
-    } else if (supportsTools && assistant != null) {
-      toolDefs.addAll(
-        MemoryTools.buildDefinitions(
-          lang: settings.resolvedMemoryPromptLang,
-          assistant: assistant,
-          allowMemoryWrites: !_isTemporaryConversation(conversationId),
-        ),
-      );
     }
 
     // Local tools
@@ -390,11 +397,7 @@ class ToolHandlerService {
       LocalToolsService.buildToolDefinitions(
         assistant: assistant,
         supportsTools: supportsTools,
-        imageReferenceLimit: imageModel?.capabilities
-            .referenceLimits(const {})
-            .max,
-        minimumImageReferences:
-            imageModel?.capabilities.referenceLimits(const {}).min ?? 0,
+        imageCapabilities: imageModel?.capabilities,
       ).where(
         (definition) =>
             (definition['function'] as Map)['name'] !=
@@ -452,14 +455,24 @@ class ToolHandlerService {
         assistant!,
         contextProvider.read<AssistantProvider>().assistants,
       );
-      toolDefs.add(
-        Delegation.definition(
-          roster.keys,
-          models: delegationModels ?? Delegation.modelChoices(settings).keys,
-        ),
-      );
+      if (roster.isNotEmpty) {
+        toolDefs.add(
+          Delegation.definition(
+            roster.keys,
+            models: delegationModels ?? Delegation.modelChoices(settings).keys,
+          ),
+        );
+      }
     }
 
+    if (isolatedMemory) {
+      toolDefs.removeWhere((tool) {
+        final name = (tool['function'] as Map?)?['name'];
+        return name is String &&
+            (MemoryTools.allToolNames.contains(name) ||
+                MemoryTools.legacyToolNames.contains(name));
+      });
+    }
     final overrides = settings.toolSchemaOverrides;
     if (overrides.isEmpty) return toolDefs;
     return ToolSchemaOverrides.apply(toolDefs, overrides);
@@ -692,6 +705,20 @@ class ToolHandlerService {
           tool: name,
         );
       }
+      // The provider may return a tool name that was never advertised in the
+      // actual request (custom bodies, prompt injection, malformed provider
+      // output). Never execute memory tools that the round did not declare.
+      final declarations = RequestToolDeclarations.current;
+      if (declarations != null &&
+          (MemoryTools.allToolNames.contains(name) ||
+              MemoryTools.legacyToolNames.contains(name)) &&
+          declarations.advertisedName(name) == null) {
+        return _toolError(
+          error: 'tool_disabled',
+          message: 'This tool is not available for this request.',
+          tool: name,
+        );
+      }
       final permission = permissionFor(name, toolCallId);
       Future<Object?> execute() async {
         try {
@@ -818,6 +845,7 @@ class ToolHandlerService {
             }
             Future<ClientToolResult> run() => imageGeneration.run(
               args,
+              defaults: assistant?.imageToolDefaults ?? const {},
               conversationId: conversationId,
               context: imageContext,
               enabled: enabled,
@@ -1117,6 +1145,23 @@ class ToolHandlerService {
     required bool Function() canUseUserProfile,
   }) async {
     final settings = contextProvider.read<SettingsProvider>();
+    final isolatedPipeline = readMemoryPipelineSafely(contextProvider);
+    if (!settings.memoryInjectionAllowedByGuard &&
+        isolatedPipeline?.usesIsolatedWriter != true) {
+      return null;
+    }
+    if (isolatedPipeline?.usesIsolatedWriter == true &&
+        (MemoryTools.allToolNames.contains(name) ||
+            MemoryTools.legacyToolNames.contains(name))) {
+      // RC1 personal preview deliberately exposes no model-invoked memory or
+      // history search tools. Reject direct, retried and externally supplied
+      // calls before any engine path can return private data.
+      return _toolError(
+        error: 'tool_disabled',
+        message: 'Memory tools are unavailable in this preview build.',
+        tool: name,
+      );
+    }
     if (settings.legacyMemoryMode) {
       if (MemoryTools.allToolNames.contains(name)) return null;
       return _handleLegacyMemoryToolCall(name, args, assistant);
@@ -1178,8 +1223,14 @@ class ToolHandlerService {
       smartAdd: pipeline?.smartAdd,
       promptLang: settings.resolvedMemoryPromptLang,
       memoryLlmCall: memoryLlmCall,
-      smartAddPromptZh: settings.memorySmartAddPromptZh,
-      smartAddPromptEn: settings.memorySmartAddPromptEn,
+      smartAddPromptZh: MemoryLegacyPromptRegistry.customOverride(
+        MemoryLegacyPromptRegistry.smartAddZhKey,
+        settings.memorySmartAddPromptZh,
+      ),
+      smartAddPromptEn: MemoryLegacyPromptRegistry.customOverride(
+        MemoryLegacyPromptRegistry.smartAddEnKey,
+        settings.memorySmartAddPromptEn,
+      ),
       // Temporary chats are discarded on exit; their tool traces must not linger.
       traceRecorder: temporary ? null : pipeline?.traceRecorder,
       conversationTitle: conversationId == null

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../core/models/message_part.dart';
+import '../../../core/services/memory/memory_tool_replay.dart';
 import '../../../utils/mcp_structured_image.dart';
 
 /// The completed tool rounds and the remaining assistant output of one reply.
@@ -53,7 +54,10 @@ AssistantToolHistory buildAssistantToolHistory(List<MessagePart> parts) {
           'role': 'tool',
           'tool_call_id': tool['id'],
           'name': tool['name'],
-          'content': toolResultContentForModel(tool['content'].toString()),
+          'content': historyToolResultContent(
+            tool['name'].toString(),
+            toolResultContentForModel(tool['content'].toString()),
+          ),
           if (tool['metadata'] != null) 'metadata': tool['metadata'],
         });
       }

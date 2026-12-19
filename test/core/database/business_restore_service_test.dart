@@ -307,4 +307,113 @@ END;
 
     expect(await service.exportSettings(), before);
   });
+
+  test(
+    'settings-only restore leaves local memory runtime state untouched while a cleanup failure is reported, not swallowed',
+    () async {
+      await database.customStatement(
+        'INSERT INTO chat_storage_meta_rows (key, value) VALUES (?, ?);',
+        ['memory.engine.v1.claimdirty.c3R1', '{"v":1}'],
+      );
+      await database.customStatement(
+        'INSERT INTO chat_storage_meta_rows (key, value) VALUES (?, ?);',
+        [
+          'memory.writer.v1.fact.c3R1.parked',
+          '{"v":1,"status":"pending","pendingOperation":"op"}',
+        ],
+      );
+      await database.customStatement('''
+CREATE TRIGGER fail_runtime_cleanup
+BEFORE DELETE ON chat_storage_meta_rows
+BEGIN
+  SELECT RAISE(ABORT, 'injected_cleanup_failure');
+END;
+''');
+
+      // Settings-only restore must not even attempt runtime cleanup.
+      await service.overwrite({'theme_mode_v1': 'dark'});
+      final metaAfterSettings = await database
+          .customSelect('SELECT key FROM chat_storage_meta_rows ORDER BY key;')
+          .get();
+      expect(metaAfterSettings.map((row) => row.read<String>('key')), [
+        'memory.engine.v1.claimdirty.c3R1',
+        'memory.writer.v1.fact.c3R1.parked',
+      ]);
+
+      // An explicit memory-state cleanup failure surfaces to the caller.
+      await expectLater(
+        service.overwrite({
+          'theme_mode_v1': 'light',
+        }, memoryStateReplaced: true),
+        throwsA(anything),
+      );
+    },
+  );
+
+  for (final merge in [false, true]) {
+    test(
+      '${merge ? 'merge' : 'overwrite'} rolls the business commit back when the full memory-state cleanup fails',
+      () async {
+        await service.overwrite({
+          'assistants_v1': jsonEncode([
+            {'id': 'old', 'name': 'Old'},
+          ]),
+          'theme_mode_v1': 'light',
+        });
+        final before = await service.exportSettings();
+        final failing = BusinessRestoreService(
+          repository,
+          clearMemoryRuntimeState: (_) async =>
+              throw StateError('injected_memory_runtime_cleanup_failure'),
+        );
+        final incoming = <String, Object?>{
+          'assistants_v1': jsonEncode([
+            {'id': 'new', 'name': 'New'},
+          ]),
+          'theme_mode_v1': 'dark',
+        };
+
+        await expectLater(
+          merge
+              ? failing.merge(incoming, memoryStateReplaced: true)
+              : failing.overwrite(incoming, memoryStateReplaced: true),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'injected_memory_runtime_cleanup_failure',
+            ),
+          ),
+        );
+
+        // No half-success can be claimed: the restored business rows and the
+        // failed memory-state settlement share one transaction, so the
+        // failure describes the database that is actually left behind.
+        expect(await service.exportSettings(), before);
+      },
+    );
+  }
+
+  test('settings-only restore never runs the memory-state cleanup, only an '
+      'explicit memory-state replacement does', () async {
+    var cleanups = 0;
+    final counting = BusinessRestoreService(
+      repository,
+      clearMemoryRuntimeState: (_) async {
+        cleanups++;
+        return 0;
+      },
+    );
+
+    await counting.overwrite({'theme_mode_v1': 'dark'});
+    await counting.merge({'theme_mode_v1': 'light'});
+    expect(cleanups, 0);
+
+    await counting.overwrite({
+      'theme_mode_v1': 'dark',
+    }, memoryStateReplaced: true);
+    expect(cleanups, 1);
+    await counting.merge({'theme_mode_v1': 'light'}, memoryStateReplaced: true);
+    expect(cleanups, 2);
+  });
 }

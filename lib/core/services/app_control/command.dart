@@ -439,6 +439,17 @@ const serviceFields = {
   'base-url': urlOption,
 };
 const settingFields = {
+  'concurrency': ControlOption(
+    'Allow 1–8 simultaneous subtasks across all assistants.',
+    kind: ValueKind.integer,
+    min: 1,
+    max: 8,
+  ),
+  'max-requests': ControlOption(
+    'Limit model requests per subtask run to a positive integer. The parent may resume a limited task once with a fresh budget.',
+    kind: ValueKind.integer,
+    min: 1,
+  ),
   'title-model': ControlOption(
     'Title model as provider-id::model-id. Empty clears it.',
   ),
@@ -497,7 +508,7 @@ const settingFields = {
   'requests': ControlOption('Record request logs.', kind: ValueKind.boolean),
   'context': ControlOption('Record context logs.', kind: ValueKind.boolean),
   'app': ControlOption('Record Flutter logs.', kind: ValueKind.boolean),
-  'model': ControlOption('Default model as provider-id::model-id.'),
+  'model': ControlOption('Default chat model as provider-id::model-id.'),
   'assistant-bubble': ControlOption(
     'Show assistant body bubbles.',
     kind: ValueKind.boolean,
@@ -554,6 +565,7 @@ Iterable<CommandSpec> _resource(
 }
 
 const manualTopics = [
+  'subagent',
   'rendering',
   'rendering math',
   'rendering html',
@@ -649,7 +661,7 @@ final commandSpecs = [
     assistantFields,
     actions: 'list show set',
     help:
-        'Edit an existing assistant. Tool grants, bindings, and assistant deletion are unavailable.',
+        'Show includes delegation status and the available subagents. An empty roster prevents delegation. Only users can change the roster in Assistant settings. Tool grants, bindings, and assistant deletion are unavailable.',
   ),
   ..._resource(
     'assistant regex',
@@ -700,14 +712,16 @@ final commandSpecs = [
     'voice',
     {
       ...serviceFields,
-      'voice': const ControlOption('Voice id.'),
+      'voice': const ControlOption(
+        'Voice ID. Volcengine 2.0 automatically uses seed-icl-2.0 for IDs starting with S_.',
+      ),
       'model': const ControlOption('Speech model id.'),
       'enabled': enabledOption,
     },
     actions: 'list show add set remove select enable disable',
     help:
         'Speech output types: openai_compatible, openai_realtime, deepseek, volcengine, gemini, azure, minimax, qwen, qwen_audio, groq, xai, elevenlabs, mimo, step, fish_audio. '
-        'Volcengine uses a Doubao Speech API key. Choose --model doubao-seed-tts-3.0 (default) or doubao-seed-tts-2.0. '
+        'Volcengine requires a Doubao Speech API key (X-Api-Key). Choose --model doubao-seed-tts-3.0 (default) or doubao-seed-tts-2.0. '
         'Changing versions resets the default base URL and voice. Custom base URLs are retained. Use --voice for a matching voice ID.',
   ),
   ..._resource(
@@ -729,7 +743,7 @@ final commandSpecs = [
     settingFields,
     actions: 'list show set',
     help:
-        'Targets: rendering, logging, default-model, display. Change one setting per call.',
+        'Change one setting per call in rendering, logging, default-model, display or subagent. Model slots require chat models. Raising shared subagent limits requires approval. See kelivo help subagent.',
   ),
   ..._resource(
     'message-style',
@@ -1118,6 +1132,8 @@ class AppCommand {
         );
       }
       if (object == 'assistant' && action == 'show') {
+        // Another assistant's rename can change this assistant's roster.
+        accesses.add(access('assistant', null, writing: false));
         accesses.add(
           access('assistant regex', null, writing: false, parent: primary),
         );
@@ -1189,9 +1205,9 @@ class AppCommand {
         for (final e in opts.entries)
           '  --${e.key}  ${e.value.help}${e.value.values.isEmpty ? "" : " Values: ${e.value.values.join(", ")}."}',
       if (path.isNotEmpty && specs.any((s) => !s.readOnly))
-        'Reversible edits run directly. Deletes, credential replacements, endpoint changes, local MCP processes, schedules and multi-object edits require approval.',
+        'Reversible edits run directly. Deletes, credential replacements, endpoint changes, local MCP processes, schedules, higher subagent limits and multi-object edits require approval.',
       if (path.isEmpty)
-        'Reads and reversible edits run directly. Deletes, credential replacements, endpoint changes, local MCP commands, schedules and bulk edits require approval. Credential reads, permission grants, backup/restore and assistant deletion are unavailable.',
+        'Reads and reversible edits run directly. Deletes, credential replacements, endpoint changes, local MCP commands, schedules, higher subagent limits and bulk edits require approval. Credential reads, permission grants, backup/restore and assistant deletion are unavailable.',
     ].join('\n');
   }
 

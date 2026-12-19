@@ -7,6 +7,7 @@ import '../../models/memory_entry.dart';
 import '../../models/reasoning_request.dart';
 import '../../providers/settings_provider.dart';
 import '../api/chat_api_service.dart';
+import 'memory_legacy_guard.dart';
 import 'memory_prompts.dart';
 import 'memory_repository.dart';
 import 'memory_smart_add.dart';
@@ -73,9 +74,13 @@ class LegacyMemoryMigrationService {
     int batchSize = 12,
     Future<void> Function(Duration duration)? delay,
     this.generateCallLimit,
+    bool Function()? legacyAllowed,
   }) : batchSize = batchSize.clamp(1, 24),
        _generateText = generateText ?? ChatApiService.generateText,
-       _delay = delay ?? ((duration) => Future<void>.delayed(duration));
+       _delay = delay ?? ((duration) => Future<void>.delayed(duration)),
+       _legacyAllowed =
+           legacyAllowed ??
+           (() => MemoryLegacyGuard.current.memoryWritesAllowed);
 
   static const int _maxAttempts = 3;
 
@@ -88,6 +93,7 @@ class LegacyMemoryMigrationService {
   final MemoryRepository repository;
   final LegacyMemoryTextGenerator _generateText;
   final Future<void> Function(Duration duration) _delay;
+  final bool Function() _legacyAllowed;
   final Random _random = Random();
 
   Future<LegacyMemoryMigrationResult> migrate({
@@ -101,6 +107,14 @@ class LegacyMemoryMigrationService {
   }) async {
     if (inputs.isEmpty) {
       return const LegacyMemoryMigrationResult(created: 0, skipped: 0);
+    }
+    if (!_legacyAllowed()) {
+      return LegacyMemoryMigrationResult(
+        created: 0,
+        skipped: 0,
+        failed: inputs.length,
+        errorMessage: 'legacy_memory_guard_blocked',
+      );
     }
 
     final existing = await repository.readAll();
@@ -167,6 +181,10 @@ class LegacyMemoryMigrationService {
     );
 
     for (var start = 0; start < pending.length; start += batchSize) {
+      if (!_legacyAllowed()) {
+        run.stopped = true;
+        run.stopReason ??= 'legacy_memory_guard_blocked';
+      }
       if (run.stopped) {
         failed += pending.length - start;
         errorMessage ??= run.stopReason;
@@ -341,6 +359,9 @@ class LegacyMemoryMigrationService {
         'legacy_memory_request_budget_exceeded',
       );
     }
+    if (!_legacyAllowed()) {
+      throw const _LegacyMemoryMigrationStop('legacy_memory_guard_blocked');
+    }
     run.generateCalls++;
     final ids = <int>[for (final item in batch) item.promptId];
     final prompt = buildPrompt(
@@ -372,6 +393,9 @@ class LegacyMemoryMigrationService {
           migrationId: batch[i].migrationId,
         ),
     ];
+    if (!_legacyAllowed()) {
+      throw const _LegacyMemoryMigrationStop('legacy_memory_guard_blocked');
+    }
     final write = await repository.createMany(drafts);
     return _BatchWriteOutcome(
       created: write.created,
