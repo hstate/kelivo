@@ -440,74 +440,41 @@ Future<void> memoryEngineR3Scenarios(
       )).instructions.isEmpty,
       'temporary has no persistent recall',
     );
-    verify(
-      (await engine().handleTool(
-        name: 'memory_read',
-        args: const {},
+    const disabledTools = [
+      'memory_read',
+      'memory_update',
+      'memory_search_profile',
+      'memory_edit',
+      'memory_delete',
+      'update_user_profile',
+      'chat_search',
+    ];
+    for (final name in disabledTools) {
+      final raw = await engine().handleTool(
+        name: name,
+        args: {
+          if (name == 'chat_search') 'query': 'synthetic',
+          if (name == 'update_user_profile') ...{
+            'key': 'preferred_language',
+            'value': 'synthetic value',
+          },
+        },
         assistantId: 'A',
         conversationId: 'temp',
-      ))!.contains('temporary_conversation'),
-      'temporary tool read denied',
-    );
-    permissions = _permissions(history: false);
+      );
+      verify(
+        raw != null &&
+            raw.contains('tool_disabled') &&
+            !raw.contains(_rule) &&
+            !raw.contains('synthetic value'),
+        'RC1 rejects $name without returning private data',
+      );
+    }
     verify(
-      (await engine().handleTool(
-            name: 'chat_search',
-            args: {'query': 'synthetic'},
-            assistantId: 'A',
-            conversationId: 'a',
-          ))!.contains('history_search_denied') &&
-          historyCalls == 0,
-      'history disabled denies before reading',
-    );
-    permissions = _permissions(profile: false);
-    verify(
-      (await engine().handleTool(
-        name: 'memory_search_profile',
-        args: const {},
-        assistantId: 'A',
-        conversationId: 'a',
-      ))!.contains('profile_disabled'),
-      'profile read disabled',
-    );
-    verify(
-      (await engine().handleTool(
-            name: 'update_user_profile',
-            args: {'key': 'location', 'value': 'Synthetic City'},
-            assistantId: 'A',
-            conversationId: 'a',
-          ))!.contains('profile_write_denied') &&
-          manual.profile.isEmpty,
-      'profile write disabled',
+      historyCalls == 0 && manual.profile.isEmpty,
+      'disabled tools never reach history or profile writes',
     );
     permissions = _permissions();
-    verify(
-      (await engine().handleTool(
-            name: 'chat_search',
-            args: {'query': 'synthetic'},
-            assistantId: 'A',
-            conversationId: 'a',
-          ))!.contains('allowed') &&
-          historyCalls == 1,
-      'history enabled searches via policy',
-    );
-    await engine().handleTool(
-      name: 'update_user_profile',
-      args: {'key': 'preferred_language', 'value': 'Chinese'},
-      assistantId: 'A',
-      conversationId: 'a',
-    );
-    verify(
-      manual.profile.single.source == MemorySource.tool &&
-          (await engine().recall(
-                assistantId: 'A',
-                stream: 'a',
-                purpose: MemoryEnginePurpose.toolRead,
-                includeProfile: true,
-              )).profileFields.single.value ==
-              'Chinese',
-      'profile write remains tool source and policy gated',
-    );
     final beforeDelete = await engine().recall(
       assistantId: 'A',
       stream: 'a',
@@ -515,21 +482,8 @@ Future<void> memoryEngineR3Scenarios(
     );
     final target = beforeDelete.facts.firstWhere((fact) => fact.text == _rule);
     verify(
-      (await engine().handleTool(
-        name: 'memory_delete',
-        args: {'id': target.id},
-        assistantId: 'A',
-        conversationId: 'a',
-      ))!.contains('confirmation_required'),
-      'model cannot confirm its own destructive tool',
-    );
-    verify(
-      (await engine().recall(
-        assistantId: 'A',
-        stream: 'a',
-        purpose: MemoryEnginePurpose.toolRead,
-      )).facts.any((fact) => fact.id == target.id),
-      'confirmation-required tool has no side effect',
+      beforeDelete.facts.any((fact) => fact.id == target.id),
+      'recall remains available to the preview',
     );
 
     // Correction replaces the claim and blocks reproduction from later turns.

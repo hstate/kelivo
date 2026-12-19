@@ -13,6 +13,7 @@ http.Client providerHttpClient(
   CancelToken? cancelToken,
   Duration? timeout,
   HttpLogMode logMode = HttpLogMode.standard,
+  bool redactBodies = false,
   void Function(http.BaseRequest)? onRequestDispatched,
 }) {
   final host = (config.proxyHost ?? '').trim();
@@ -32,6 +33,7 @@ http.Client providerHttpClient(
       cancelToken: cancelToken,
       timeout: timeout,
       logMode: logMode,
+      redactBodies: redactBodies,
       onRequestDispatched: onRequestDispatched,
     );
   }
@@ -39,6 +41,7 @@ http.Client providerHttpClient(
     cancelToken: cancelToken,
     timeout: timeout,
     logMode: logMode,
+    redactBodies: redactBodies,
     onRequestDispatched: onRequestDispatched,
   );
 }

@@ -14,6 +14,7 @@ import 'memory_defaults_format.dart' as defaults_format;
 import 'memory_engine_models.dart';
 import 'memory_engine_policy.dart';
 import 'memory_relevance.dart';
+import 'memory_tool_replay.dart';
 import 'memory_writer_worker.dart';
 
 enum MemoryRecallStatus { available, empty, denied, unavailable }
@@ -1914,6 +1915,13 @@ final class MemoryEngine {
     required String assistantId,
     String? conversationId,
   }) async {
+    if (isMemoryReplayToolName(name)) {
+      return jsonEncode({
+        'error': 'tool_disabled',
+        'tool': name,
+        'message': 'Memory tools are unavailable in this preview build.',
+      });
+    }
     final permissions = permissionsFor(assistantId, conversationId);
     if (permissions.temporary) {
       return _toolError('temporary_conversation', name);

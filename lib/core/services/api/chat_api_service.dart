@@ -587,6 +587,7 @@ class ChatApiService {
                   textOnly || skipImageParsing || !parseMarkdownImageLinks,
               kind: kind,
               useZhipuLayoutParsing: useZhipuLayoutParsing,
+              redactSensitiveLogs: attribution?.purpose == UsagePurpose.memory,
               sessionToken: sessionToken,
               onRequestDispatched: meter == null
                   ? onRequestDispatched
@@ -736,6 +737,7 @@ class ChatApiService {
     required bool skipImageParsing,
     required ProviderKind kind,
     required bool useZhipuLayoutParsing,
+    bool redactSensitiveLogs = false,
     required CancelToken sessionToken,
     required void Function()? onRequestDispatched,
     required CodexTurnState? codexTurnState,
@@ -756,6 +758,8 @@ class ChatApiService {
     // follow-ups) when the resolver cannot run for that continuation.
     final isolatedBlocks = isolatedMemoryBlocks(resolvedMessages);
     final memoryStripBlocks = List<String>.of(isolatedBlocks);
+    final redactSensitiveBodies =
+        redactSensitiveLogs || isolatedBlocks.isNotEmpty;
     // Keep the app-owned memory block for the provider request and remove
     // only the internal marker field. Stripping the whole block here made
     // preview and send disagree and dropped every isolated memory injection.
@@ -772,6 +776,7 @@ class ChatApiService {
         providerHttpClient(
           config,
           cancelToken: cancelToken,
+          redactBodies: redactSensitiveBodies,
           onRequestDispatched: onRequestDispatched == null
               ? null
               : (request) {

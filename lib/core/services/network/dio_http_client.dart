@@ -99,6 +99,7 @@ class DioHttpClient extends http.BaseClient {
     CancelToken? cancelToken,
     Duration? timeout,
     this.logMode = HttpLogMode.standard,
+    this.redactBodies = false,
     this.onRequestDispatched,
     HttpClientAdapter? adapter,
   }) : _cancelToken = cancelToken ?? CancelToken(),
@@ -172,6 +173,12 @@ class DioHttpClient extends http.BaseClient {
   }
 
   final HttpLogMode logMode;
+
+  /// Memory prompts and isolated-memory chat requests carry private text that
+  /// generic header/key redaction cannot identify. Their bodies are omitted
+  /// from diagnostic logs while URL, method, status, error type and timing
+  /// remain available.
+  final bool redactBodies;
   final void Function(http.BaseRequest)? onRequestDispatched;
   final BaseOptions _options;
   late final HttpClientAdapter _adapter;
@@ -244,6 +251,10 @@ class DioHttpClient extends http.BaseClient {
       if (upload != null) {
         RequestLogger.logLine(
           '[REQ $reqId] body=<${request.contentLength} bytes, streamed>',
+        );
+      } else if (redactBodies) {
+        RequestLogger.logLine(
+          '[REQ $reqId] body=<redacted sensitive request ${bodyBytes.length} bytes>',
         );
       } else if (media && bodyBytes.isNotEmpty) {
         final description = MediaHttpLog.requestBody(
@@ -322,7 +333,11 @@ class DioHttpClient extends http.BaseClient {
       const maxErrorBodyBytes = 256 * 1024;
 
       final logChunks =
-          logged && !media && RequestLogger.enabled && RequestLogger.saveOutput;
+          logged &&
+          !media &&
+          !redactBodies &&
+          RequestLogger.enabled &&
+          RequestLogger.saveOutput;
       MediaResponseLog? mediaBody =
           media &&
               logged &&
@@ -402,7 +417,7 @@ class DioHttpClient extends http.BaseClient {
             finishLog(complete: false);
             if (logged && RequestLogger.enabled) {
               RequestLogger.logLine(
-                '[RES $reqId] error=${RequestLogger.escape(errorText(error))}',
+                '[RES $reqId] error=${RequestLogger.escape(redactBodies ? 'response_stream_error:${error.runtimeType}' : errorText(error))}',
               );
             }
             final failure =
@@ -449,7 +464,13 @@ class DioHttpClient extends http.BaseClient {
       if (logged && !media && RequestLogger.enabled && statusCode >= 400) {
         final bytes = await _readLimited(controller.stream, maxErrorBodyBytes);
         final text = RequestLogger.safeDecodeUtf8(bytes);
-        if (text.isNotEmpty) {
+        if (redactBodies) {
+          if (bytes.isNotEmpty) {
+            RequestLogger.logLine(
+              '[RES $reqId] body=<redacted sensitive response ${bytes.length} bytes>',
+            );
+          }
+        } else if (text.isNotEmpty) {
           // A rejected request can be echoed back verbatim, memory blocks
           // included, so response bodies get the same memory redaction.
           final bodyText = LogRedactor.redactMemoryBlocks(
@@ -487,7 +508,11 @@ class DioHttpClient extends http.BaseClient {
     } on DioException catch (e) {
       if (logged && RequestLogger.enabled) {
         RequestLogger.logLine(
-          '[RES $reqId] dio_error=${RequestLogger.escape(media ? errorText(e) : LogRedactor.redactText(RequestLogger.elidePayloads(e.toString())))}',
+          '[RES $reqId] dio_error=${RequestLogger.escape(redactBodies
+              ? 'transport_error:${e.type.name}'
+              : media
+              ? errorText(e)
+              : LogRedactor.redactText(RequestLogger.elidePayloads(e.toString())))}',
         );
         final status = e.response?.statusCode;
         if (status != null) {
@@ -495,21 +520,27 @@ class DioHttpClient extends http.BaseClient {
         }
         final data = e.response?.data;
         if (data != null && data is! ResponseBody && !media) {
-          final bodyText = LogRedactor.redactMemoryBlocks(
-            LogRedactor.redactBody(
-              RequestLogger.elidePayloads(data.toString()),
-            ),
-          );
-          RequestLogger.logLine(
-            '[RES $reqId] body=${RequestLogger.escape(bodyText)}',
-          );
+          if (redactBodies) {
+            RequestLogger.logLine(
+              '[RES $reqId] body=<redacted sensitive response>',
+            );
+          } else {
+            final bodyText = LogRedactor.redactMemoryBlocks(
+              LogRedactor.redactBody(
+                RequestLogger.elidePayloads(data.toString()),
+              ),
+            );
+            RequestLogger.logLine(
+              '[RES $reqId] body=${RequestLogger.escape(bodyText)}',
+            );
+          }
         }
       }
       throw TransportClientException(e, uri);
     } catch (e) {
       if (logged && RequestLogger.enabled) {
         RequestLogger.logLine(
-          '[RES $reqId] error=${RequestLogger.escape(errorText(e))}',
+          '[RES $reqId] error=${RequestLogger.escape(redactBodies ? 'request_error:${e.runtimeType}' : errorText(e))}',
         );
       }
       throw TransportClientException(e, uri);

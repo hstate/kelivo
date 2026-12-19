@@ -362,13 +362,12 @@ class ToolHandlerService {
       }
     }
 
-    // Memory tools (§10.1). The isolated engine must never expose legacy
-    // create/edit/delete templates even if the old mode flag is toggled. The
-    // v2 fallback guard only silences the old executor; it must not disable
-    // the new isolated engine once v2 facts/exclusions exist.
+    // Memory tools (§10). Personal Preview RC1 exposes no model-invoked memory
+    // or history search tools while the isolated Writer engine is active. The
+    // legacy route keeps its existing declarations and behavior unchanged.
     final isolatedMemory = isolatedMemoryWriterEnabled(contextProvider);
-    if (settings.memoryInjectionAllowedByGuard || isolatedMemory) {
-      if (settings.legacyMemoryMode && !isolatedMemory) {
+    if (!isolatedMemory && settings.memoryInjectionAllowedByGuard) {
+      if (settings.legacyMemoryMode) {
         if (assistant?.enableMemory == true && supportsTools) {
           toolDefs.addAll(
             MemoryTools.legacyDefinitions(settings.resolvedMemoryPromptLang),
@@ -379,8 +378,7 @@ class ToolHandlerService {
           MemoryTools.buildDefinitions(
             lang: settings.resolvedMemoryPromptLang,
             assistant: assistant,
-            allowMemoryWrites:
-                !isolatedMemory && !_isTemporaryConversation(conversationId),
+            allowMemoryWrites: !_isTemporaryConversation(conversationId),
           ),
         );
       }
@@ -467,6 +465,14 @@ class ToolHandlerService {
       }
     }
 
+    if (isolatedMemory) {
+      toolDefs.removeWhere((tool) {
+        final name = (tool['function'] as Map?)?['name'];
+        return name is String &&
+            (MemoryTools.allToolNames.contains(name) ||
+                MemoryTools.legacyToolNames.contains(name));
+      });
+    }
     final overrides = settings.toolSchemaOverrides;
     if (overrides.isEmpty) return toolDefs;
     return ToolSchemaOverrides.apply(toolDefs, overrides);
@@ -1147,29 +1153,13 @@ class ToolHandlerService {
     if (isolatedPipeline?.usesIsolatedWriter == true &&
         (MemoryTools.allToolNames.contains(name) ||
             MemoryTools.legacyToolNames.contains(name))) {
-      if (assistant == null) {
-        return _toolError(
-          error: 'tool_disabled',
-          message: 'Memory tools are unavailable without an assistant.',
-          tool: name,
-        );
-      }
-      // The isolated v2 route currently advertises read-only memory tools.
-      // Enforce that here as well as in MemoryEngine so a model/custom body
-      // cannot reach a writer by naming an undeclared tool.
-      if (MemoryTools.writeToolNames.contains(name) ||
-          MemoryTools.legacyToolNames.contains(name)) {
-        return _toolError(
-          error: 'tool_disabled',
-          message: 'Memory writes are not enabled for this request.',
-          tool: name,
-        );
-      }
-      return isolatedPipeline!.memoryEngine?.handleTool(
-        name: name,
-        args: args,
-        assistantId: assistant.id,
-        conversationId: conversationId,
+      // RC1 personal preview deliberately exposes no model-invoked memory or
+      // history search tools. Reject direct, retried and externally supplied
+      // calls before any engine path can return private data.
+      return _toolError(
+        error: 'tool_disabled',
+        message: 'Memory tools are unavailable in this preview build.',
+        tool: name,
       );
     }
     if (settings.legacyMemoryMode) {

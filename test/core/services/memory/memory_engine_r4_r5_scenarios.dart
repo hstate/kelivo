@@ -4881,8 +4881,7 @@ Future<void> memoryEngineBoundaryScenarios(
       'activity can be removed again after genuinely new activity',
     );
 
-    // G. Undeclared write tools fail closed in the isolated route while
-    // read-only tools keep working.
+    // G. RC1 hides every model-invoked memory tool without leaking data.
     final manual = FakeManualPort();
     final closedEngine = MemoryEngine(
       store: store,
@@ -4892,38 +4891,36 @@ Future<void> memoryEngineBoundaryScenarios(
           _permissions(assistant: assistantId),
       allowMemoryWrites: () => false,
     );
-    final deniedWrite = await closedEngine.handleTool(
-      name: 'update_user_profile',
-      args: const {'key': 'preferred_language', 'value': 'Chinese'},
-      assistantId: 'S',
-      conversationId: 'st',
-    );
-    verify(
-      deniedWrite != null &&
-          deniedWrite.contains('memory_write_denied') &&
-          manual.profile.isEmpty,
-      'isolated route rejects undeclared profile writes',
-    );
-    final readOnly = await closedEngine.handleTool(
-      name: 'memory_read',
-      args: const {},
-      assistantId: 'S',
-      conversationId: 'st',
-    );
-    verify(
-      readOnly != null && readOnly.contains('memories'),
-      'read-only tool remains available in the isolated route',
-    );
-    final deleting = await closedEngine.handleTool(
-      name: 'memory_delete',
-      args: const {'id': 'x'},
-      assistantId: 'S',
-      conversationId: 'st',
-    );
-    verify(
-      deleting != null && deleting.contains('memory_write_denied'),
-      'undeclared destructive writes stay rejected',
-    );
+    for (final name in [
+      'memory_read',
+      'memory_update',
+      'memory_search_profile',
+      'memory_edit',
+      'memory_delete',
+      'update_user_profile',
+      'chat_search',
+    ]) {
+      final denied = await closedEngine.handleTool(
+        name: name,
+        args: {
+          if (name == 'update_user_profile') ...{
+            'key': 'preferred_language',
+            'value': 'Chinese',
+          },
+          if (name == 'chat_search') 'query': 'synthetic',
+        },
+        assistantId: 'S',
+        conversationId: 'st',
+      );
+      verify(
+        denied != null &&
+            denied.contains('tool_disabled') &&
+            !denied.contains('memories') &&
+            !denied.contains('profile') &&
+            manual.profile.isEmpty,
+        'RC1 rejects $name without returning private memory data',
+      );
+    }
   } finally {
     await db.close();
   }

@@ -3,6 +3,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:Kelivo/core/services/network/dio_http_client.dart';
+import 'package:Kelivo/core/models/usage_event.dart';
+import 'package:Kelivo/core/providers/settings_provider.dart';
+import 'package:Kelivo/core/services/api/chat_api_service.dart';
+import 'package:Kelivo/core/services/memory/isolated_writer_request.dart';
 import 'package:Kelivo/core/services/network/request_logger.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -162,4 +166,142 @@ void main() {
     expect(log, isNot(contains('secret notebook')));
     expect(log, isNot(contains('preferred_name')));
   });
+
+  test(
+    'redactBodies omits synthetic memory text from request, response and error logs',
+    () async {
+      const marker = 'synthetic_secret_memory_marker';
+      final echo = jsonEncode({
+        'error': {'message': 'invalid request: $marker'},
+      });
+      final adapter = _RecordingAdapter(statusCode: 400, responseText: echo);
+      final client = DioHttpClient(adapter: adapter, redactBodies: true);
+      addTearDown(client.close);
+      final originalBody = jsonEncode({
+        'model': 'test-model',
+        'messages': [
+          {'role': 'user', 'content': 'writer evidence $marker'},
+        ],
+      });
+      final outgoing = newRequest()..body = originalBody;
+      final response = await client.send(outgoing);
+      expect(await response.stream.toBytes(), utf8.encode(echo));
+      expect(utf8.decode(adapter.received.takeBytes()), originalBody);
+      final log = await waitForLog(const ['status=400', 'done']);
+      expect(log, isNot(contains(marker)));
+      expect(log, contains('body=<redacted sensitive request'));
+      expect(log, contains('body=<redacted sensitive response'));
+      expect(log, contains('status=400'));
+    },
+  );
+
+  test(
+    'memory purpose generation logs omit the synthetic private marker',
+    () async {
+      const marker = 'synthetic_secret_memory_marker';
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        await request.drain<void>();
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({
+            'id': 'x',
+            'object': 'chat.completion',
+            'created': 1,
+            'model': 'gpt-4o-mini',
+            'choices': [
+              {
+                'index': 0,
+                'message': {'role': 'assistant', 'content': 'ok'},
+                'finish_reason': 'stop',
+              },
+            ],
+            'usage': {
+              'prompt_tokens': 1,
+              'completion_tokens': 1,
+              'total_tokens': 2,
+            },
+          }),
+        );
+        await request.response.close();
+      });
+      await ChatApiService.generateMessage(
+        config: ProviderConfig(
+          id: 'LogTest',
+          enabled: true,
+          name: 'LogTest',
+          apiKey: 'test',
+          baseUrl: 'http://${server.address.address}:${server.port}/v1',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'gpt-4o-mini',
+        conversationId: 'c1',
+        attribution: const UsageAttribution(
+          UsagePurpose.memory,
+          conversationId: 'c1',
+        ),
+        messages: [
+          {'role': 'user', 'content': 'Evidence marker: $marker'},
+        ],
+        textOnly: true,
+      );
+      final log = await waitForLog(const ['status=200']);
+      expect(log, contains('body=<redacted sensitive request'));
+      expect(log, isNot(contains(marker)));
+      expect(log, contains('status=200'));
+    },
+  );
+
+  test(
+    'chat with an isolated memory block omits the marker from logs',
+    () async {
+      const marker = 'synthetic_secret_memory_marker';
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        await request.drain<void>();
+        request.response.headers.contentType = ContentType(
+          'text',
+          'event-stream',
+        );
+        final data = {
+          'choices': [
+            {
+              'index': 0,
+              'delta': {'content': 'ok'},
+              'finish_reason': 'stop',
+            },
+          ],
+        };
+        request.response.write('data: ${jsonEncode(data)}\n\n');
+        request.response.write('data: [DONE]\n\n');
+        await request.response.close();
+      });
+      await ChatApiService.sendMessageStream(
+        config: ProviderConfig(
+          id: 'LogChatTest',
+          enabled: true,
+          name: 'LogChatTest',
+          apiKey: 'test',
+          baseUrl: 'http://${server.address.address}:${server.port}/v1',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'gpt-4o-mini',
+        messages: const [
+          {'role': 'system', 'content': 'host system'},
+          {'role': 'user', 'content': 'host question'},
+        ],
+        resolveDispatchMessages: (messages) async => stackIsolatedMemoryBlock(
+          messages,
+          memoryBlock:
+              '<user_memory type="identity">\n- $marker\n</user_memory>',
+        ),
+      ).toList();
+      final log = await waitForLog(const ['status=200']);
+      expect(log, contains('body=<redacted sensitive request'));
+      expect(log, isNot(contains(marker)));
+      expect(log, contains('status=200'));
+    },
+  );
 }
