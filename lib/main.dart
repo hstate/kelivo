@@ -1182,6 +1182,9 @@ class MyApp extends StatelessWidget {
               settings: () => ctx.read<SettingsProvider>(),
               assistants: () => ctx.read<AssistantProvider>(),
               memoryV2: () => ctx.read<MemoryProviderV2>(),
+              // Personal Preview RC1 enables the isolated Writer here only;
+              // the constructor default stays false for other entry points.
+              useIsolatedWriter: true,
             );
           },
           dispose: (_, service) => service.dispose(),
