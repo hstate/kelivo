@@ -189,7 +189,10 @@ void main() {
       ],
     };
     appendIsolatedMemoryBlockToRequestBody(chat, 'fresh');
-    expect(((chat['messages'] as List).first as Map)['content'], 'host\n\nfresh');
+    expect(
+      ((chat['messages'] as List).first as Map)['content'],
+      'host\n\nfresh',
+    );
 
     final responses = <String, dynamic>{
       'instructions': 'host instructions',
@@ -268,7 +271,10 @@ void main() {
     expect(resolveCalls, 1);
     final second = jsonDecode(inner.bodies[1]) as Map<String, dynamic>;
     final secondMessages = (second['messages'] as List).cast<Map>();
-    expect(secondMessages.first['content'], 'host system\n\nfresh verified memory');
+    expect(
+      secondMessages.first['content'],
+      'host system\n\nfresh verified memory',
+    );
     expect(inner.bodies[1], isNot(contains(memory)));
   });
 }
