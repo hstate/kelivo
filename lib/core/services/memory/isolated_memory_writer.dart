@@ -41,15 +41,8 @@ typedef IsolatedWriterPromptGenerate =
       String? requestId,
     });
 
-final class IsolatedWriterPromptResult {
-  const IsolatedWriterPromptResult(this.text, {this.finishReason});
-
-  final String text;
-  final String? finishReason;
-}
-
 typedef IsolatedWriterPromptGenerateDetailed =
-    Future<IsolatedWriterPromptResult> Function({
+    Future<MemoryGeneratedText> Function({
       required ProviderConfig config,
       required String modelId,
       required String prompt,
