@@ -63,6 +63,7 @@ import 'features/backup/external_backup_auto_scheduler.dart';
 import 'core/providers/external_backup_auto_provider.dart';
 import 'core/services/backup/backup_secure_password_store.dart';
 import 'core/services/backup/backup_partials.dart';
+import 'core/services/memory/memory_legacy_guard.dart';
 import 'core/services/memory/memory_pipeline.dart';
 import 'core/services/memory/memory_repository.dart';
 import 'core/providers/s3_backup_provider.dart';
@@ -335,20 +336,24 @@ Future<void> main(List<String> arguments) async {
         // them before the first frame, which is indistinguishable from a hang.
         // Only paint when there is actually work waiting: an ordinary launch
         // must not pay for a frame it immediately replaces.
-        final restoreProgress =
-            await RestoreStartupGate.hasPendingWork(
-              appDataDirectory: appDataDirectory,
-            )
-            ? ValueNotifier<RestoreStartupProgress>((
-                stage: RestoreStartupStage.checkingBackup,
-                detail: null,
-              ))
-            : null;
-        if (restoreProgress != null && safeStartup == null) {
-          await _showStartupWindow();
-          runApp(_StartupProgressApp.restore(progress: restoreProgress));
-        }
+        final hasPendingRestore = await RestoreStartupGate.hasPendingWork(
+          appDataDirectory: appDataDirectory,
+        );
         while (true) {
+          // Start each retry with fresh progress. Resetting a nullable notifier
+          // in this loop lets Dart 3.13 AOT hoist its type-argument load above
+          // the null check and leave an invalid GC root across the lease await
+          // on ordinary launches (dart-lang/sdk#63413).
+          final restoreProgress = hasPendingRestore
+              ? ValueNotifier<RestoreStartupProgress>((
+                  stage: RestoreStartupStage.checkingBackup,
+                  detail: null,
+                ))
+              : null;
+          if (restoreProgress != null && safeStartup == null) {
+            await _showStartupWindow();
+            runApp(_StartupProgressApp.restore(progress: restoreProgress));
+          }
           try {
             // The lease remains process-owned through its internal registry until
             // process exit, preventing another instance from racing business I/O.
@@ -405,12 +410,6 @@ Future<void> main(List<String> arguments) async {
             await retry.future;
             if (safeStartup != null) {
               showSafeMenu(safeStartup);
-            } else if (restoreProgress != null) {
-              restoreProgress.value = (
-                stage: RestoreStartupStage.checkingBackup,
-                detail: null,
-              );
-              runApp(_StartupProgressApp.restore(progress: restoreProgress));
             }
           }
         }
@@ -1027,7 +1026,13 @@ class MyApp extends StatelessWidget {
                   assistants.clearModelSelectionsForProvider,
             );
             unawaited(
-              settings.loaded.then((_) => settings.incrementAppLaunchCount()),
+              settings.loaded.then((_) async {
+                settings.incrementAppLaunchCount();
+                await MemoryLegacyGuard.refreshRepository(
+                  databaseLease.chatRepository,
+                );
+                settings.bindMemoryLegacyGuard();
+              }),
             );
             unawaited(
               ProviderOAuthService.instance.syncOutdatedModels(settings),
@@ -1177,8 +1182,12 @@ class MyApp extends StatelessWidget {
               settings: () => ctx.read<SettingsProvider>(),
               assistants: () => ctx.read<AssistantProvider>(),
               memoryV2: () => ctx.read<MemoryProviderV2>(),
+              // Personal Preview RC1 enables the isolated Writer here only;
+              // the constructor default stays false for other entry points.
+              useIsolatedWriter: true,
             );
           },
+          dispose: (_, service) => service.dispose(),
         ),
         ChangeNotifierProvider(
           create: (ctx) {
@@ -1291,11 +1300,13 @@ class MyApp extends StatelessWidget {
               try {
                 await updates.initialize();
                 final ctx = rootNavigatorKey.currentState?.overlay?.context;
-                if (ctx != null && ctx.mounted && updates.installed != null) {
+                if (ctx != null &&
+                    ctx.mounted &&
+                    updates.previousVersion != null) {
                   final l = AppLocalizations.of(ctx)!;
                   showAppSnackBar(
                     ctx,
-                    message: l.appUpdateInstalled(updates.installed!.version),
+                    message: l.appUpdateInstalled(updates.currentVersion),
                     type: NotificationType.success,
                     duration: const Duration(seconds: 6),
                     actionLabel: l.appUpdateWhatsNew,

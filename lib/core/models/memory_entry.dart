@@ -16,6 +16,10 @@ class MemoryEntry {
   final MemoryStatus status;
   final String content;
   final MemorySource source;
+
+  /// False when the stored payload omitted an explicit source. Unknown legacy
+  /// records are never promoted to trusted manual evidence.
+  final bool sourceKnown;
   final List<String> relatedIds;
   final List<String> migrationIds;
   final DateTime createdAt;
@@ -29,6 +33,7 @@ class MemoryEntry {
     this.status = MemoryStatus.active,
     required this.content,
     this.source = MemorySource.manual,
+    this.sourceKnown = true,
     this.relatedIds = const <String>[],
     this.migrationIds = const <String>[],
     required this.createdAt,
@@ -43,6 +48,7 @@ class MemoryEntry {
     MemoryStatus? status,
     String? content,
     MemorySource? source,
+    bool? sourceKnown,
     List<String>? relatedIds,
     List<String>? migrationIds,
     DateTime? createdAt,
@@ -56,6 +62,7 @@ class MemoryEntry {
     status: status ?? this.status,
     content: content ?? this.content,
     source: source ?? this.source,
+    sourceKnown: sourceKnown ?? (source != null ? true : this.sourceKnown),
     relatedIds: relatedIds ?? this.relatedIds,
     migrationIds: migrationIds ?? this.migrationIds,
     createdAt: createdAt ?? this.createdAt,
@@ -69,7 +76,7 @@ class MemoryEntry {
     'type': typeToString(type),
     'status': statusToString(status),
     'content': content,
-    'source': sourceToString(source),
+    if (sourceKnown) 'source': sourceToString(source),
     'relatedIds': relatedIds,
     if (migrationIds.isNotEmpty) 'migrationIds': migrationIds,
     'createdAt': createdAt.microsecondsSinceEpoch,
@@ -78,6 +85,17 @@ class MemoryEntry {
 
   static MemoryEntry fromPayload(Map<String, dynamic> json) {
     final scope = scopeFromString(json['scope'] as String);
+    final rawSource = json['source'];
+    MemorySource parsedSource = MemorySource.manual;
+    var known = false;
+    if (rawSource is String && rawSource.trim().isNotEmpty) {
+      try {
+        parsedSource = sourceFromString(rawSource.trim());
+        known = true;
+      } on FormatException {
+        // Unknown future/corrupt source strings stay untrusted, not manual.
+      }
+    }
     return MemoryEntry(
       id: json['id'] as String,
       scope: scope,
@@ -85,7 +103,8 @@ class MemoryEntry {
       type: typeFromString(json['type'] as String),
       status: statusFromString((json['status'] as String?) ?? 'active'),
       content: json['content'] as String,
-      source: sourceFromString((json['source'] as String?) ?? 'manual'),
+      source: parsedSource,
+      sourceKnown: known,
       relatedIds:
           (json['relatedIds'] as List?)?.cast<String>() ?? const <String>[],
       migrationIds:

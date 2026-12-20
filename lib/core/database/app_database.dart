@@ -1291,6 +1291,8 @@ FROM probe;
     WITH requests AS (
       SELECT m.id, m.timestamp, m.provider_id, m.model_id, c.assistant_id,
         m.conversation_id, r.key AS round_index,
+        CASE WHEN json_valid(c.extras_json)
+          THEN json_extract(c.extras_json, '\$.subagent.parent') END AS parent_id,
         CASE WHEN r.key IS NULL THEN m.duration_ms END AS duration_ms,
         COALESCE(CASE WHEN r.key IS NULL THEN m.prompt_tokens
           ELSE json_extract(r.value, '\$.promptTokens') END, 0) AS prompt,
@@ -1310,8 +1312,12 @@ FROM probe;
       JOIN conversation_rows c ON c.id = m.conversation_id
       LEFT JOIN json_each(m.extras_json, '\$."tokens.byRequest"') r
         ON r.type = 'object' AND typeof(r.key) = 'integer'
-      WHERE COALESCE(m.prompt_tokens, 0) + COALESCE(m.completion_tokens, 0)
+      WHERE (COALESCE(m.prompt_tokens, 0) + COALESCE(m.completion_tokens, 0)
         + COALESCE(m.total_tokens, 0) > 0
+        -- A per-request relay may explicitly report zero tokens. A dispatch
+        -- count alone could also describe an unserved attempt.
+        OR (m.role = 'assistant' AND (r.key IS NOT NULL
+          OR json_type(m.extras_json, '\$."tokens.finish"') = 'object')))
         AND m.id NOT IN (SELECT message_id FROM usage_event_rows
           WHERE message_id IS NOT NULL)
         $scope
@@ -1323,11 +1329,12 @@ FROM probe;
     SELECT timestamp,
       CAST(strftime('%Y%m%d', timestamp / 1000000.0, 'unixepoch',
         'localtime') AS INTEGER),
-      CASE WHEN round_index > 0 THEN 'toolRound' ELSE 'chat' END,
+      CASE WHEN parent_id IS NOT NULL THEN 'subagent'
+        WHEN round_index > 0 THEN 'toolRound' ELSE 'chat' END,
       COALESCE(NULLIF(TRIM(provider_id), ''), ''),
       COALESCE(NULLIF(TRIM(model_id), ''), ''),
       COALESCE(NULLIF(TRIM(assistant_id), ''), ''),
-      conversation_id, id,
+      COALESCE(parent_id, conversation_id), id,
       -- A total alone is estimated input, even in a zero-filled snapshot.
       CASE WHEN prompt > 0 THEN prompt ELSE MAX(total - completion, 0) END,
       completion, cached, written, reasoning,

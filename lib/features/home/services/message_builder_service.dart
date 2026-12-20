@@ -33,8 +33,11 @@ import '../../../core/services/chat/prompt_transformer.dart';
 import '../../../core/services/logging/context_log_models.dart';
 import '../../../core/services/memory/memory_block_builder.dart';
 import '../../../core/services/memory/memory_profile_history.dart';
+import '../../../core/services/memory/memory_legacy_guard.dart';
+import '../../../core/services/memory/memory_legacy_prompt_registry.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../core/services/memory/memory_snapshot.dart';
+import '../../../core/services/memory/memory_tool_replay.dart';
 import '../../../core/models/skills_binding.dart';
 import '../../../core/providers/workspace_provider.dart';
 import '../../../core/services/search/search_tool_service.dart';
@@ -53,6 +56,7 @@ import '../../../core/utils/multimodal_input_utils.dart';
 import '../../../utils/assistant_regex.dart';
 import '../../../utils/markdown_media_sanitizer.dart';
 import 'ocr_service.dart';
+import 'manual_memory_frozen_input.dart';
 import 'assistant_tool_history.dart';
 import '../../../core/services/api/providers/openai/responses_history.dart';
 
@@ -604,7 +608,10 @@ class MessageBuilderService {
                 'role': 'tool',
                 'name': name,
                 'tool_call_id': id,
-                'content': toolResultContentForModel(c?.toString()),
+                'content': historyToolResultContent(
+                  name,
+                  toolResultContentForModel(c?.toString()),
+                ),
                 if (metadata != null) 'metadata': metadata,
               });
             }
@@ -1173,6 +1180,7 @@ class MessageBuilderService {
     bool sandboxDataFiles = false,
     bool nativePdfInput = false,
     bool previewOnly = false,
+    bool isolatedMemory = false,
     Map<String, AttachmentInfo> workspaceAttachments = const {},
     bool useWorkspaceForDocuments = true,
   }) async {
@@ -1528,13 +1536,14 @@ class MessageBuilderService {
       // Reuse the frozen text and replace only its OCR for filtered requests.
       final existing = frozenPrompts[revisionId];
       if (existing != null) {
-        var sendPayload = _legacyAwareFrozenPayload(
+        final prepared = _requestFrozenPayload(
           payload: existing.payload,
           carriesMemorySnapshot: existing.carriesMemorySnapshot,
           settings: settings,
+          isolatedMemory: isolatedMemory,
         );
-        final carriesSnapshot =
-            existing.carriesMemorySnapshot && sendPayload == existing.payload;
+        var sendPayload = prepared.payload;
+        final carriesSnapshot = prepared.carriesMemorySnapshot;
         if (imageFilteredRevisions.contains(revisionId) &&
             OcrService.hasOcrBlock(sendPayload)) {
           final text = await describeImages(cacheOnly: !canRunOcr);
@@ -1658,6 +1667,7 @@ class MessageBuilderService {
           pass: injectionPass,
           readFrozenPrompt: false,
           freezePrompt: canFreezePrompt,
+          isolatedMemory: isolatedMemory,
         );
       } else {
         // No conversation or no matching stored message: nothing to freeze
@@ -1692,6 +1702,7 @@ class MessageBuilderService {
       pass: injectionPass,
       snapshotRevisionIds: snapshotRevisionIds
         ..addAll(injectionPass.snapshotCarriers),
+      isolatedMemory: isolatedMemory,
     );
 
     // Keep execution paths out of frozen prompts so rebinding a workspace can
@@ -1747,8 +1758,9 @@ class MessageBuilderService {
     required SettingsProvider settings,
     required Set<String> snapshotRevisionIds,
     MemoryInjectionPass? pass,
+    bool isolatedMemory = false,
   }) async {
-    if (snapshotRevisionIds.isEmpty) return;
+    if (isolatedMemory || snapshotRevisionIds.isEmpty) return;
 
     final carriers = <int>[];
     int? injectedThisRequest;
@@ -1874,6 +1886,7 @@ class MessageBuilderService {
     MemoryInjectionPass? pass,
     bool readFrozenPrompt = true,
     bool freezePrompt = true,
+    bool isolatedMemory = false,
   }) async {
     final repo = _repo;
     final persist =
@@ -1882,15 +1895,16 @@ class MessageBuilderService {
     if (persist && readFrozenPrompt) {
       final existing = await repo.getMessagePrompt(message.id);
       if (existing != null) {
-        return _legacyAwareFrozenPayload(
+        return _requestFrozenPayload(
           payload: existing.payload,
           carriesMemorySnapshot: existing.carriesMemorySnapshot,
           settings: settings,
-        );
+          isolatedMemory: isolatedMemory,
+        ).payload;
       }
     }
 
-    final memory = assistant == null
+    final memory = assistant == null || isolatedMemory
         ? _noMemoryPrefix
         : await resolveMemoryPrefix(
             conversation: conversation,
@@ -1956,8 +1970,8 @@ class MessageBuilderService {
         revisionId: message.id,
         conversationId: message.conversationId,
         payload: finalContent,
-        carriesMemorySnapshot: memory.prefix.isNotEmpty,
-        injectedMemoryHash: memory.persistHash
+        carriesMemorySnapshot: !isolatedMemory && memory.prefix.isNotEmpty,
+        injectedMemoryHash: !isolatedMemory && memory.persistHash
             ? Value(memory.hash)
             : const Value.absent(),
       );
@@ -1982,7 +1996,11 @@ class MessageBuilderService {
     required Assistant assistant,
     required SettingsProvider settings,
   }) async {
-    if (!assistant.enableMemory) return '';
+    if (!assistant.enableMemory ||
+        !settings.memoryInjectionAllowedByGuard ||
+        !MemoryLegacyGuard.current.memoryInjectionAllowed) {
+      return '';
+    }
     if (settings.legacyMemoryMode) return _legacyMemoryBlock(assistant.id);
     final snapshot = await currentMemorySnapshot(
       assistant: assistant,
@@ -2011,6 +2029,35 @@ class MessageBuilderService {
     return buf.toString();
   }
 
+  ({String payload, bool carriesMemorySnapshot}) _requestFrozenPayload({
+    required String payload,
+    required bool carriesMemorySnapshot,
+    required SettingsProvider settings,
+    required bool isolatedMemory,
+  }) {
+    if (isolatedMemory) {
+      if (!carriesMemorySnapshot) {
+        return (payload: payload, carriesMemorySnapshot: false);
+      }
+      // Never send or refresh a legacy v2 memory envelope on the isolated
+      // route. If a marked payload cannot be parsed, fail closed rather than
+      // risk leaking stale memory text or sending an empty user turn; the
+      // caller must rebuild from authoritative history or stop and retry.
+      final split = MemoryBlockBuilder.splitInjectedPrefix(payload);
+      if (split == null) throw const UnverifiableMemorySnapshot();
+      return (payload: split.rest, carriesMemorySnapshot: false);
+    }
+    final adjusted = _legacyAwareFrozenPayload(
+      payload: payload,
+      carriesMemorySnapshot: carriesMemorySnapshot,
+      settings: settings,
+    );
+    return (
+      payload: adjusted,
+      carriesMemorySnapshot: carriesMemorySnapshot && adjusted == payload,
+    );
+  }
+
   /// Drop a v2 snapshot that was frozen into history while the new memory
   /// system was on. The stored freeze row is left intact so switching back
   /// still hits prompt cache / hash gating.
@@ -2019,8 +2066,14 @@ class MessageBuilderService {
     required bool carriesMemorySnapshot,
     required SettingsProvider settings,
   }) {
-    if (!settings.legacyMemoryMode || !carriesMemorySnapshot) return payload;
-    return MemoryBlockBuilder.splitInjectedPrefix(payload)?.rest ?? payload;
+    if ((!settings.memoryInjectionAllowedByGuard ||
+            settings.legacyMemoryMode) &&
+        carriesMemorySnapshot) {
+      final split = MemoryBlockBuilder.splitInjectedPrefix(payload);
+      if (split == null) throw const UnverifiableMemorySnapshot();
+      return split.rest;
+    }
+    return payload;
   }
 
   /// The blocks memory injection would emit right now for [assistant], plus
@@ -2066,7 +2119,15 @@ class MessageBuilderService {
     MemoryInjectionPass? pass,
     SettingsProvider? settings,
   }) async {
-    if (_legacyMemoryMode(settings) || !assistant.enableMemory) {
+    SettingsProvider? resolvedSettings = settings;
+    if (resolvedSettings == null) {
+      try {
+        resolvedSettings = contextProvider.read<SettingsProvider>();
+      } catch (_) {}
+    }
+    if (_legacyMemoryMode(resolvedSettings) ||
+        !(resolvedSettings?.memoryInjectionAllowedByGuard ?? true) ||
+        !assistant.enableMemory) {
       return _noMemoryPrefix;
     }
 
@@ -2201,6 +2262,8 @@ class MessageBuilderService {
   }) async {
     try {
       if (assistant == null) return;
+      final resolved = settings ?? contextProvider.read<SettingsProvider>();
+      if (!resolved.memoryInjectionAllowedByGuard) return;
       if (_legacyMemoryMode(settings)) {
         await _injectLegacyMemoryAndRecentChats(
           apiMessages,
@@ -2217,13 +2280,21 @@ class MessageBuilderService {
       final wantsRecallRules = assistant.allowPastConversationRecall;
       if (!wantsMemoryRules && !wantsRecallRules) return;
 
-      final resolved = settings ?? contextProvider.read<SettingsProvider>();
       final lang = resolved.resolvedMemoryPromptLang;
       final buf = StringBuffer();
       if (wantsMemoryRules) {
-        final rules = lang == MemoryPromptLang.zh
+        final rawRules = lang == MemoryPromptLang.zh
             ? resolved.memoryRulesPromptZh
             : resolved.memoryRulesPromptEn;
+        // §12.3: route the stored template through the origin classifier.
+        // Only byte-proven built-ins or explicitly preserved custom text can
+        // enter this legacy rules prompt; v2's writer never reads it.
+        final rules = MemoryLegacyPromptRegistry.resolve(
+          lang == MemoryPromptLang.zh
+              ? MemoryLegacyPromptRegistry.rulesZhKey
+              : MemoryLegacyPromptRegistry.rulesEnKey,
+          rawRules,
+        ).text;
         buf.write(rules.trim());
       }
       if (wantsRecallRules) {
@@ -2248,9 +2319,16 @@ class MessageBuilderService {
       final resolved = settings ?? contextProvider.read<SettingsProvider>();
       final memory = await _legacyMemoryBlock(assistant.id);
       final buf = StringBuffer(memory);
-      final template = resolved.resolvedMemoryPromptLang == MemoryPromptLang.zh
+      final lang = resolved.resolvedMemoryPromptLang;
+      final rawTemplate = lang == MemoryPromptLang.zh
           ? resolved.legacyMemoryPromptZh
           : resolved.legacyMemoryPromptEn;
+      final template = MemoryLegacyPromptRegistry.resolve(
+        lang == MemoryPromptLang.zh
+            ? MemoryLegacyPromptRegistry.legacyRulesZhKey
+            : MemoryLegacyPromptRegistry.legacyRulesEnKey,
+        rawTemplate,
+      ).text;
       buf.writeln(
         template.replaceAll(MemoryPrompts.legacyCurrentTimePlaceholder, ''),
       );
@@ -2829,17 +2907,15 @@ class MessageBuilderService {
       }
       final reports = <Map<String, dynamic>>[];
       for (final c in children) {
-        final data = c.subagent!;
-        reports.add({
-          'title': c.title,
-          'agent': data['agent'],
-          if (data['selectedModel'] != null) 'model': data['selectedModel'],
-          // A saved nonterminal child with no live batch was interrupted.
-          'status': data['conclusion'] == null
-              ? SubagentStatus.interrupted.name
-              : data['status'],
-          'conclusion': data['conclusion'] ?? '',
-        });
+        final data = c.delegationReport;
+        reports.add(
+          Delegation.result(c.title, {
+            ...data,
+            // A saved nonterminal child with no live batch was interrupted.
+            if (data['conclusion'] == null)
+              'status': SubagentStatus.interrupted.name,
+          }),
+        );
       }
       if (reports.isNotEmpty) block['content'] = jsonEncode(reports);
     }

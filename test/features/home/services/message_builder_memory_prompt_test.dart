@@ -2356,6 +2356,86 @@ void main() {
     );
   });
 
+  test(
+    'isolatedMemory never injects legacy memory and strips frozen carriers',
+    () async {
+      await seedAssistant(assistant.id);
+      await putEntry(id: 'legacy-secret', content: 'LegacySecretValue');
+      final chat = await seedConversation('isolated-legacy');
+      final first = await seedUserMessage(
+        id: 'first',
+        conversationId: chat.id,
+        content: 'first question',
+      );
+      final service = buildService(messages: [first]);
+      final api = service.buildApiMessages(
+        messages: [first],
+        versionSelections: const {},
+        currentConversation: chat,
+      );
+      await service.processUserMessagesForApi(
+        api,
+        settings,
+        assistant,
+        conversation: chat,
+        sourceMessages: [first],
+      );
+      expect(
+        api.map((m) => m['content']).join('\n'),
+        contains('LegacySecretValue'),
+      );
+      expect(
+        (await chatRepository.getMessagePrompt('first'))!.carriesMemorySnapshot,
+        isTrue,
+      );
+
+      final isolatedApi = service.buildApiMessages(
+        messages: [first],
+        versionSelections: const {},
+        currentConversation: chat,
+      );
+      await service.processUserMessagesForApi(
+        isolatedApi,
+        settings,
+        assistant,
+        conversation: chat,
+        sourceMessages: [first],
+        isolatedMemory: true,
+      );
+      final isolatedText = isolatedApi.map((m) => m['content']).join('\n');
+      expect(isolatedText, isNot(contains('LegacySecretValue')));
+      expect(isolatedText, contains('first question'));
+
+      final second = await seedUserMessage(
+        id: 'second',
+        conversationId: chat.id,
+        content: 'second question',
+        messageOrder: 1,
+      );
+      final isolatedNext = buildService(messages: [first, second])
+          .buildApiMessages(
+            messages: [first, second],
+            versionSelections: const {},
+            currentConversation: chat,
+          );
+      await service.processUserMessagesForApi(
+        isolatedNext,
+        settings,
+        assistant,
+        conversation: chat,
+        sourceMessages: [first, second],
+        isolatedMemory: true,
+      );
+      final nextText = isolatedNext.map((m) => m['content']).join('\n');
+      expect(nextText, isNot(contains('LegacySecretValue')));
+      expect(nextText, contains('second question'));
+      final frozenNext = await chatRepository.getMessagePrompt('second');
+      expect(frozenNext, isNotNull);
+      expect(frozenNext!.carriesMemorySnapshot, isFalse);
+      expect(frozenNext.payload, isNot(contains('LegacySecretValue')));
+    },
+  );
+
   group('§11.1 system message stability', () {
     test(
       'system message is byte-identical before and after a memory is created',

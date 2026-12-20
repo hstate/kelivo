@@ -2244,7 +2244,11 @@
   "modelSpecFormLimitsPricingSection": "Limits & pricing",
   "modelSpecFormContextWindow": "Context window",
   "modelSpecFormMaxOutput": "Max output",
-  "modelSpecFormPricingSection": "Pricing / 1M",
+  "modelSpecFormPricingSection": "Pricing",
+  "modelSpecFormPerRequestHint": "Each model request costs the same. A reply that uses tools may require several requests.",
+  "@modelSpecFormPerRequestHint": {
+    "description": "Help below per-request pricing in the model editor. The fixed price applies to each call to the model, including follow-up requests after tool results."
+  },
   "modelSpecFormPricingInput": "Input",
   "modelSpecFormPricingOutput": "Output",
   "modelSpecFormPricingCacheRead": "Cache read",
@@ -2307,6 +2311,166 @@
   "providerDetailPageProviderDeletedSnackbar": "Provider deleted",
   "providerDetailPageConfigTab": "Config",
   "providerDetailPageModelsTab": "Models",
+  "providerDetailWebsite": "Website",
+  "@providerDetailWebsite": {
+    "description": "Provider details. Link to the provider website in the sponsor card."
+  },
+  "providerDetailBuy": "Buy",
+  "@providerDetailBuy": {
+    "description": "Provider details. Link to the sponsor’s purchase page."
+  },
+  "providerDetailEditName": "Edit name",
+  "@providerDetailEditName": {
+    "description": "Provider details. Accessibility label for editing the provider name in place."
+  },
+  "providerDetailChangeAvatar": "Change icon",
+  "@providerDetailChangeAvatar": {
+    "description": "Provider details. Accessibility label for choosing a new provider avatar."
+  },
+  "providerDetailEnabled": "Enabled",
+  "@providerDetailEnabled": {
+    "description": "Provider details. Status under the provider name when enabled."
+  },
+  "providerDetailDisabled": "Disabled",
+  "@providerDetailDisabled": {
+    "description": "Provider details. Status under the provider name when disabled."
+  },
+  "providerDetailBalanceOff": "Off",
+  "@providerDetailBalanceOff": {
+    "description": "Provider details. Value on the account balance row when balance queries are disabled."
+  },
+  "providerDetailBalanceFailed": "Query failed",
+  "@providerDetailBalanceFailed": {
+    "description": "Provider details. Short error replacing the account balance after a failed query."
+  },
+  "providerDetailConnection": "Connection",
+  "@providerDetailConnection": {
+    "description": "Provider details. Heading above the API credentials, base URL and path."
+  },
+  "providerDetailInterface": "API",
+  "@providerDetailInterface": {
+    "description": "Provider details. Section heading for the provider protocol and API options."
+  },
+  "providerDetailResponsesTitle": "Response API",
+  "@providerDetailResponsesTitle": {
+    "description": "Title of the OpenAI Response API switch on the mobile provider detail page. The separate subtitle gives the endpoint. Keep the API name in English."
+  },
+  "providerDetailResponsesHint": "Send requests to /responses",
+  "@providerDetailResponsesHint": {
+    "description": "Provider details. Subtitle of the Response API toggle. Keep the endpoint literal."
+  },
+  "providerDetailCacheKeyHint": "Include prompt_cache_key if supported",
+  "@providerDetailCacheKeyHint": {
+    "description": "Provider details. Short subtitle of the conversation cache key switch. Preserve prompt_cache_key."
+  },
+  "providerDetailVertexHint": "Use a region, project ID and service account JSON",
+  "@providerDetailVertexHint": {
+    "description": "Provider details. Subtitle of the Vertex AI authentication switch."
+  },
+  "providerDetailClaudeCacheHint": "Include cache_control for Claude requests",
+  "@providerDetailClaudeCacheHint": {
+    "description": "Provider details. Subtitle of the Claude prompt caching switch. Preserve cache_control."
+  },
+  "providerDetailMultiKeyHint": "Rotate keys using the load balancing strategy",
+  "@providerDetailMultiKeyHint": {
+    "description": "Provider details. Subtitle explaining how multiple API keys are used."
+  },
+  "providerDetailMoreHint": "Context window, request budget, proxy, custom requests and pricing",
+  "@providerDetailMoreHint": {
+    "description": "Provider details. Subtitle summarizing settings behind More."
+  },
+  "providerDetailTestHeading": "Connection test",
+  "@providerDetailTestHeading": {
+    "description": "Provider details. Section heading for the inline connection test."
+  },
+  "providerDetailUntested": "Not tested yet",
+  "@providerDetailUntested": {
+    "description": "Provider details. Title before the first connection test."
+  },
+  "providerDetailTestHint": "Send a minimal request to check the key and URL",
+  "@providerDetailTestHint": {
+    "description": "Provider details. Subtitle explaining the connection test."
+  },
+  "providerDetailAwaiting": "Waiting for the provider",
+  "@providerDetailAwaiting": {
+    "description": "Provider details. Subtitle while a connection test is in progress."
+  },
+  "providerDetailTestFailed": "Test failed",
+  "@providerDetailTestFailed": {
+    "description": "Provider details. Title of a failed connection test on mobile and desktop."
+  },
+  "providerDetailModified": "Configuration changed",
+  "@providerDetailModified": {
+    "description": "Provider details. Title replacing a previous result after editing the connection or API options."
+  },
+  "providerDetailRetestHint": "Changes haven’t been tested yet",
+  "@providerDetailRetestHint": {
+    "description": "Provider details. Subtitle explaining that the previous result is out of date."
+  },
+  "providerDetailTestModel": "Test model",
+  "@providerDetailTestModel": {
+    "description": "Provider details. Row for selecting the model used in the connection test."
+  },
+  "providerDetailRequestDetails": "Request details",
+  "@providerDetailRequestDetails": {
+    "description": "Provider details. Expand or collapse the failed connection test request and response."
+  },
+  "providerDetailResponse": "Response",
+  "@providerDetailResponse": {
+    "description": "Provider details. Heading above the response or error in the failed connection test details."
+  },
+  "providerDetailSearch": "Search models",
+  "@providerDetailSearch": {
+    "description": "Provider details. Placeholder for the mobile provider model ID filter."
+  },
+  "providerDetailMatches": "{count} matches",
+  "@providerDetailMatches": {
+    "description": "Provider details. Number of models matching the current filter. count is the number of matches.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "providerDetailNoMatch": "No model IDs contain “{query}”",
+  "@providerDetailNoMatch": {
+    "description": "Provider details. Empty result in model search. query is the entered filter.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "providerDetailEmptyHint": "Fetch available models from {provider} or enter a model ID manually.",
+  "@providerDetailEmptyHint": {
+    "description": "Provider details. Empty model list. provider is the display name of this provider.",
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "providerDetailManualAdd": "Add manually",
+  "@providerDetailManualAdd": {
+    "description": "Provider details. Secondary action on an empty model list to enter a model ID."
+  },
+  "providerDetailStream": "Stream",
+  "@providerDetailStream": {
+    "description": "Provider details. Short label for the switch to use streaming in batch model tests."
+  },
+  "providerDetailRemoved": "Removed {model}",
+  "@providerDetailRemoved": {
+    "description": "Provider details. Desktop undo notification for a single removed model. model is the model ID.",
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "providerDetailRestored": "Restored",
+  "@providerDetailRestored": {
+    "description": "Provider details. Confirmation after undoing a model removal."
+  },
   "providerDetailPageMore": "More",
   "providerDetailPageCustomRequestTitle": "Custom Request",
   "providerDetailPageCustomRequestDescription": "Applies to every model from this provider. Model settings override these values; these values override assistant settings.",
@@ -2316,6 +2480,7 @@
   "providerDetailPageNameLabel": "Name",
   "providerDetailPageApiKeyHint": "Leave empty to use default",
   "providerSponsorSeanAiDescription": "Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.",
+  "providerSponsorLaysoAiDescription": "Use one API key for Claude, GPT, Gemini, DeepSeek, Grok, Codex, and more. LAYSO AI is fully compatible with the OpenAI API and uses smart routing to connect to Kelivo and other AI clients. Pay as you go without a subscription. Select models cost less than 10% of the official price. Sign up to get 1🍪. When a friend signs up through your invite, you each get 1🍪, and you earn a commission every time they top up.",
   "providerSponsorX6AiDescription": "One API key for Claude, GPT, Gemini, DeepSeek, Grok and more, fully OpenAI-compatible. Plans start at just $5 a month, about 1 RMB a day. Clients for Windows, Mac, Android, iPhone, and HarmonyOS — zero setup, works out of the box, beginner-friendly. Sign up and get 20% off your first top-up.",
   "providerSponsorMumuApiDescription": "Mumu API offers direct, stable access to genuine GPT, Claude, Gemini, and other leading models, with transparent 1:1 credit conversion and no conversation storage.\nEnter kelivo to claim exclusive limited-time credits!",
   "providerSponsorXinyunDescription": "芯云 self-hosts models for AI emotional companionship. Its most empathetic model, deepseek v3.2-wj, outperforms Gemini at emotional companionship.",
@@ -3296,6 +3461,7 @@
   "ttsServicesFieldVoiceLabel": "Voice",
   "ttsServicesDeepSeekVoice": "{voiceId, select, stella{Stella (female)} tide{Tide (male)} other{{voiceId}}}",
   "ttsServicesVolcengineApiKeyLabel": "Doubao Speech API Key",
+  "ttsServicesVolcengineApiKeyHint": "X-Api-Key only",
   "ttsServicesVolcengineVoice": "{voice, select, tuanzi{Tuanzi} xiaotian{Xiaotian} yunzhou{Yunzhou} marcus{Marcus} vivi{Vivi} xiaohe{Xiaohe} other{Custom}}",
   "ttsServicesBaseUrlInvalid": "Enter an HTTP or HTTPS base URL without credentials or a fragment.",
   "ttsServicesVoiceIdInvalid": "Enter a valid voice ID for the selected model.",
@@ -13196,7 +13362,7 @@
     "description": "Text field label for the model's maximum output token count in the limits section."
   },
   "@modelSpecFormPricingSection": {
-    "description": "Field header label 'Pricing / 1M' for the per-million-token pricing inputs."
+    "description": "Heading in the model editor above the choice between token pricing and a fixed price per request."
   },
   "@modelSpecFormPricingInput": {
     "description": "Text field label for the input token price in the pricing section."
@@ -13331,6 +13497,9 @@
   },
   "@providerSponsorSeanAiDescription": {
     "description": "Sean AI's sponsor description at the top of its provider details in Kelivo. The 20 free trials are chat requests. Keep the model brand 入梦 recognizable."
+  },
+  "@providerSponsorLaysoAiDescription": {
+    "description": "Sponsor copy on the LAYSO AI provider detail card. Describes its OpenAI-compatible API, pay-as-you-go pricing below 10% of the official price for select models, signup and referral rewards, and commissions on each referred top-up. Keep the 1🍪 credit amounts and brand names unchanged."
   },
   "@providerSponsorX6AiDescription": {
     "description": "Sponsor copy on the x6.ai provider detail card. Describes its OpenAI-compatible API, supported clients, monthly price in US dollars, approximate daily cost in Chinese yuan, and 20% discount on the first top-up after registration."
@@ -14872,6 +15041,9 @@
   },
   "@ttsServicesVolcengineApiKeyLabel": {
     "description": "Label for the API key field in the mobile and desktop Volcengine text-to-speech editor. Doubao Speech is the specific speech service the key must authorize."
+  },
+  "@ttsServicesVolcengineApiKeyHint": {
+    "description": "Short placeholder in the empty Doubao Speech API key field in the mobile and desktop Volcengine text-to-speech editor. Only the new API key is supported. Legacy access tokens cannot be used. Keep the HTTP header name X-Api-Key unchanged."
   },
   "@ttsServicesVolcengineVoice": {
     "description": "Voice selector in the mobile and desktop Volcengine text-to-speech editor. The voice placeholder is the preset name key. Preserve all select keys, transliterate the Chinese voice names as appropriate, and use the other branch for entering a custom voice ID.",
@@ -24343,7 +24515,7 @@
   },
   "creationCountLabel": "Image count",
   "@creationCountLabel": {
-    "description": "Heading of the number of images picker."
+    "description": "Label for image count in the Creation picker and the model editor, where the model may decide how many images it returns per request."
   },
   "creationDuration": "Duration",
   "@creationDuration": {
@@ -24432,7 +24604,7 @@
   },
   "creationAuto": "Auto",
   "@creationAuto": {
-    "description": "Default aspect ratio that lets a media provider pick image dimensions."
+    "description": "Automatic setting in Creation and the model editor. The provider chooses the aspect ratio or the number of images returned in a single request."
   },
   "creationGenerate": "Generate",
   "@creationGenerate": {
@@ -24664,6 +24836,14 @@
   "@creationQuality": {
     "description": "Image rendering quality control in the creation generation options."
   },
+  "creationStandardQuality": "Standard",
+  "@creationStandardQuality": {
+    "description": "Standard output quality option in image generation controls for models with standard and HD tiers."
+  },
+  "creationHdQuality": "HD",
+  "@creationHdQuality": {
+    "description": "High-definition output quality option in image generation controls. This is the provider's HD tier."
+  },
   "creationLowQuality": "Low",
   "@creationLowQuality": {
     "description": "Choice for a low rendering quality in the creation composer."
@@ -24716,9 +24896,25 @@
   "@creationMaxPerRequestHelp": {
     "description": "Explains automatic batching in the media model options editor."
   },
-  "creationGeminiCountHelp": "Gemini may return a different number of images than requested. Choose the total in Creation. Kelivo requests one image at a time and groups the results.",
+  "creationSplitLayers": "Split into layers",
+  "@creationSplitLayers": {
+    "description": "Image creation mode and active mode label. Split a single reference image into aligned raster layers in one request."
+  },
+  "creationLayerCount": "Target layers",
+  "@creationLayerCount": {
+    "description": "Label above the suggested number of output layers including the background, or Auto for a model-selected count."
+  },
+  "creationLayerHelp": "Add one reference image. The model returns a background and transparent PNG layers in one request. The actual count may vary and each layer may be billed separately.",
+  "@creationLayerHelp": {
+    "description": "Help below the layer count picker in Creation. Explain the one-image input, possible variation in count, and billing per output."
+  },
+  "creationLayerPrompt": "Optional: describe which elements to separate",
+  "@creationLayerPrompt": {
+    "description": "Placeholder in the Creation prompt field when splitting an image into layers. An empty prompt lets the model choose the elements."
+  },
+  "creationGeminiCountHelp": "Gemini may return several images at once. Kelivo keeps them all and stops sending requests once it reaches the selected total.",
   "@creationGeminiCountHelp": {
-    "description": "Help below the fixed per-request image count in the model editor for Gemini generateContent. Creation is the app's image creation page, where users can still choose the total number of images."
+    "description": "Help in the Gemini generateContent model editor and the image count picker in Creation. The chosen count is a target for the batch. All images in the last response are kept even if they exceed that target."
   },
   "creationReferenceLimit": "Reference images",
   "@creationReferenceLimit": {
@@ -25354,6 +25550,10 @@
   "@creationLocalToolTitle": {
     "description": "Assistant local tool name and chat tools menu label for generate_image."
   },
+  "creationToolDefaultsHelp": "These defaults apply to this assistant and image model. Ask for different settings in chat to override them for one request.",
+  "@creationToolDefaultsHelp": {
+    "description": "Help above image options in the assistant local tool settings. Only these generation parameters are saved per assistant and model. The model selection is shared."
+  },
   "creationLocalToolHelp": "Let this assistant draw or edit images in chat using the default image generation model.",
   "@creationLocalToolHelp": {
     "description": "Help below the image generation toggle in the assistant local tools tab."
@@ -25418,7 +25618,7 @@
   },
   "creationChatRegenerate": "Generate again",
   "@creationChatRegenerate": {
-    "description": "Action that retries a cancelled chat image generation with its saved prompt."
+    "description": "Action to generate images again with the saved prompt after cancellation, interruption or a failed download in chat or Creation. Previously saved images are kept."
   },
   "creationChatImageUnavailable": "Image unavailable",
   "@creationChatImageUnavailable": {
@@ -26134,6 +26334,10 @@
   "@appUpdateWhatsNew": {
     "description": "Notification action opening notes for the installed version."
   },
+  "appUpdateNotesAction": "What’s new",
+  "@appUpdateNotesAction": {
+    "description": "Short text button beside the installed version in the About header. Opens release notes for this version. Keep it brief and omit the app name and version number."
+  },
   "appUpdateNotes": "What’s new in Kelivo {version}",
   "@appUpdateNotes": {
     "description": "Heading above release notes for the newly installed version.",
@@ -26368,11 +26572,11 @@
   },
   "mediaPricingRate": "Unit price",
   "@mediaPricingRate": {
-    "description": "Amount paid per selected billing unit in the image or video model editor."
+    "description": "Numeric field in the model editor for the price of one request or one selected media billing unit."
   },
   "mediaPricingRequest": "Per request",
   "@mediaPricingRequest": {
-    "description": "Media billing unit. One successful upstream generation request, including one that returns multiple outputs."
+    "description": "Billing unit in the model editor for one upstream model request, even when it generates multiple outputs. Keep the label short for a two-option selector."
   },
   "mediaPricingImage": "Per image",
   "@mediaPricingImage": {
@@ -26392,7 +26596,7 @@
   },
   "mediaPricingTokens": "Per 1M tokens",
   "@mediaPricingTokens": {
-    "description": "Media pricing unit for one million tokens. The image or video editor accepts separate input and output token rates."
+    "description": "Billing unit in the model editor for one million tokens, with separate input and output rates. Keep the label short for a two-option selector."
   },
   "mediaPricingRefresh": "Refresh reference price",
   "@mediaPricingRefresh": {
@@ -26757,9 +26961,9 @@
   "@appControlAskTitle": {
     "description": "Heading for actions that require approval under the default permission mode."
   },
-  "appControlAskBody": "Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, and bulk edits ask for approval.",
+  "appControlAskBody": "Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, higher subtask limits, and bulk edits ask for approval.",
   "@appControlAskBody": {
-    "description": "Explains sensitive actions in the app control introduction."
+    "description": "Lists actions that normally ask for approval, including increases to shared subtask limits, in the app control introduction."
   },
   "appControlLimitsTitle": "Outside its permissions",
   "@appControlLimitsTitle": {
@@ -26856,6 +27060,14 @@
   "@appControlUndoHistoryFailed": {
     "description": "Snackbar when app settings were successfully reverted but recording that undo in the conversation failed."
   },
+  "toolApprovalFullAccessScope": "Approves pending requests for the parent chat and all its subtasks.",
+  "@toolApprovalFullAccessScope": {
+    "description": "Subtitle for full access in the tool approval and chat permissions menus. Switching also approves pending calls in the parent chat and all of its delegated subtasks."
+  },
+  "appControlSubagentLimit": "Raising this limit affects all assistants and may increase usage costs.",
+  "@appControlSubagentLimit": {
+    "description": "Warning on the app control approval card when increasing the shared number of parallel subtasks or requests per subtask."
+  },
   "subagentDelegation": "Delegation",
   "@subagentDelegation": {
     "description": "Assistant settings tab for assigning independent tasks to subagents."
@@ -26888,6 +27100,10 @@
   "@subagentRoster": {
     "description": "Settings heading above one list containing the built-in subagent and eligible user-created assistants."
   },
+  "subagentRosterEmpty": "Select at least one subagent to delegate tasks.",
+  "@subagentRosterEmpty": {
+    "description": "Hint below the list in Assistant settings > Delegation when delegation is enabled but no selected subagent is available. The assistant cannot delegate until the user selects an available subagent."
+  },
   "subagentGeneral": "General subagent",
   "@subagentGeneral": {
     "description": "Built-in subagent name. It inherits the current chat model and tools."
@@ -26903,7 +27119,7 @@
   },
   "subagentRunSettings": "Run settings for all assistants",
   "@subagentRunSettings": {
-    "description": "Section heading above the shared concurrency, request limit and desktop notification settings on the delegation tab."
+    "description": "Section heading above the shared concurrency, request limit, model choices and desktop notification settings on the delegation tab."
   },
   "subagentGroupWorking": "{count, plural, =1{1 subtask} other{{count} subtasks}}",
   "@subagentGroupWorking": {
@@ -26921,22 +27137,34 @@
   "@subagentConcurrency": {
     "description": "Global limit on simultaneously executing subagent tasks in delegation settings."
   },
-  "subagentRounds": "Model requests per subtask",
+  "subagentRounds": "Model requests per run",
   "@subagentRounds": {
-    "description": "Global request budget per delegated task before returning partial results."
+    "description": "Global model request limit for each run of a delegated task, including a final text-only request on long tasks. A continuation starts a new run."
   },
-  "subagentModelChoices": "Available models",
+  "subagentRoundsHelp": "For multi-round tasks, the last request is reserved for reporting. At the limit, the main assistant can resume the task once with a fresh request budget.",
+  "@subagentRoundsHelp": {
+    "description": "Footer below the shared run settings in Assistant settings > Delegation. Explain when a subagent wraps up, and that the parent assistant may continue a limited task once with a new allowance. Explicit user continuations remain available."
+  },
+  "subagentModelChoices": "Model overrides",
   "@subagentModelChoices": {
-    "description": "Read-only row in assistant delegation settings for the models the parent assistant can explicitly choose for individual subtasks."
+    "description": "Row label in Assistant settings > Delegation and heading of its multi-select model picker. These models can be explicitly requested for individual subtasks. The list applies to all assistants."
   },
-  "subagentModelChoicesHelp": "The parent assistant can choose from your favorites on request.",
+  "subagentModelChoicesHelp": "The parent assistant can only specify models you select here. If you leave this empty, general subagents use the current chat model and other assistants use their own default.",
   "@subagentModelChoicesHelp": {
-    "description": "Subtitle below Available models in delegation settings. The parent assistant uses a favorite model when the user asks for one or requests a comparison."
+    "description": "Tooltip next to the title in the delegation model picker. Explain what the selection restricts and which defaults apply when no models are selected."
   },
-  "subagentModelChoicesCount": "{count, plural, =1{1 favorite} other{{count} favorites}}",
+  "subagentModelChoicesCount": "{count, plural, =0{None} other{{count} selected}}",
   "@subagentModelChoicesCount": {
-    "description": "Value on the read-only Available models row in delegation settings. {count} is the number of eligible favorite chat models offered to the parent assistant, from 0 to 12.",
+    "description": "Value on the model picker row in delegation settings. {count} is the number of selected, available chat models for explicit overrides. Zero means overrides are disabled.",
     "placeholders": {"count": {"type": "int"}}
+  },
+  "modelSelectSheetClearSelection": "Clear",
+  "@modelSelectSheetClearSelection": {
+    "description": "Button in the multi-select chat model picker to uncheck all selected models, including those hidden by search or filters. The change is saved only on Done."
+  },
+  "modelSelectSheetSelected": "Selected",
+  "@modelSelectSheetSelected": {
+    "description": "Filter in the multi-select chat model picker to show only the models currently checked. Followed by the selected count and limit."
   },
   "subagentPlanning": "Splitting the task",
   "@subagentPlanning": {
@@ -26992,9 +27220,9 @@
   "@subagentStop": {
     "description": "Tooltip for stopping one subagent while its siblings continue."
   },
-  "subagentContinue": "Continue subtask",
+  "subagentContinue": "Continue and report back to the main assistant",
   "@subagentContinue": {
-    "description": "Action to explicitly resume an interrupted subtask."
+    "description": "Tooltip on the play button in a delegation card and subtask details. Explicitly continue an interrupted or request-limited task and send the new result back to the parent assistant."
   },
   "subagentFollowUp": "Ask a follow-up",
   "@subagentFollowUp": {
@@ -27043,7 +27271,7 @@
   },
   "subagentContinuePrompt": "Continue the assigned task from the existing work and return your conclusion.",
   "@subagentContinuePrompt": {
-    "description": "Instruction sent when the user explicitly resumes an interrupted task."
+    "description": "Instruction sent to a subagent when the user resumes an interrupted or request-limited task with its existing conversation history."
   },
   "subagentUsagePurpose": "Subtask",
   "@subagentUsagePurpose": {
@@ -27061,5 +27289,265 @@
   "subagentSend": "Send instructions",
   "@subagentSend": {
     "description": "Send button in the subtask transcript for steering or following up."
-  }
+  },
+  "memoryInsightsTitle": "What it knows about you",
+  "memoryInsightsSubtitle": "What was learned from chats and inferred conclusions are shown separately. Items disappear when their sources are no longer valid.",
+  "memoryInsightsEmpty": "Nothing has been learned for this assistant yet. With memory and automatic learning enabled, processing starts after a chat reply is saved.",
+  "memoryInsightsUnavailable": "Memory can't be read right now. It may be disabled, unauthorized, or temporarily unavailable.",
+  "memoryInsightsExplicitSection": "Explicit instructions",
+  "memoryInsightsLearnedSection": "Learned from chats",
+  "memoryInsightsClaimsSection": "Inferred patterns",
+  "memoryInsightsSourceCount": "Sources: {count}",
+  "memoryInsightsRootCount": "From {count} conversations",
+  "memoryInsightsRefCount": "Based on {count} facts",
+  "memoryInsightsWhen": "When: {when}",
+  "memoryInsightsExcept": "Exceptions: {exceptions}",
+  "memoryInsightsEditedBadge": "Corrected by you",
+  "memoryInsightsObserveBadge": "Observation",
+  "memoryInsightsFactBadge": "Fact",
+  "memoryInsightsCorrectionBadge": "Correction",
+  "memoryInsightsClaimBadge": "Inferred",
+  "memoryInsightsClaimPreference": "Preference",
+  "memoryInsightsClaimRule": "Rule",
+  "memoryInsightsClaimBackground": "Confirmed background",
+  "memoryInsightsClaimProject": "Ongoing project",
+  "memoryInsightsEditImpact": "Saving replaces this automatic memory with a manual memory of yours. Inferences that relied on the old content stop being used.",
+  "memoryInsightsDeleteImpact": "After deletion it will no longer be used in replies, and inferences that rely on it will stop being used. Chats and manual memories are not deleted.",
+  "memoryInsightsSaved": "Saved",
+  "memoryInsightsDeleted": "Deleted",
+  "memoryInsightsWriteConflict": "This memory changed in the meantime. The list was refreshed; review it before editing again.",
+  "memoryInsightsWriteDenied": "You don't have permission to change this memory right now.",
+  "memoryInsightsWriteNotFound": "This memory no longer exists. The list was refreshed.",
+  "memoryInsightsWriteFailed": "The change wasn't saved. Please try again.",
+  "memoryInsightsConsolidateHint": "Only organizes already saved automatic memory. It does not reread chat history.",
+  "memoryInsightsConsolidateDone": "Inferred patterns updated",
+  "memoryInsightsConsolidateUnchanged": "No new changes to organize. This does not reread old chats.",
+  "memoryInsightsConsolidateNoMaterial": "No saved facts to organize yet.",
+  "memoryInsightsConsolidateFailed": "Organizing didn't finish. Please try again later.",
+  "memoryInsightsConsolidateDenied": "Organizing isn't available with the current memory permissions or model.",
+  "memoryInsightsConsolidateStale": "Saved memory changed during processing. Nothing was written; try again.",
+  "@memoryInsightsTitle": {"description": "Heading of the isolated memory section in assistant memory settings that shows what was learned automatically about the user."},
+  "@memoryInsightsSubtitle": {"description": "Subtitle below the learned-memory heading; explains that learned facts and inferred conclusions are shown separately and hidden when their sources become invalid."},
+  "@memoryInsightsEmpty": {"description": "Empty state in the learned-memory section explaining that no automatic memory is available yet and when learning starts."},
+  "@memoryInsightsUnavailable": {"description": "Status shown when the isolated memory engine cannot be read because memory is disabled, unauthorized, or temporarily unavailable."},
+  "@memoryInsightsExplicitSection": {"description": "Section label and badge for explicit user instructions remembered by the isolated memory engine."},
+  "@memoryInsightsLearnedSection": {"description": "Section label for facts learned from chats that are not explicit instructions or inferred patterns."},
+  "@memoryInsightsClaimsSection": {"description": "Section label for conclusions inferred from multiple saved facts by the memory engine."},
+  "@memoryInsightsSourceCount": {"description": "Metadata line showing how many message sources support a remembered fact; {count} is the source count.", "placeholders": {"count":{"type":"int"}}},
+  "@memoryInsightsRootCount": {"description": "Metadata line showing how many root conversations support a remembered fact; {count} is the conversation count.", "placeholders": {"count":{"type":"int"}}},
+  "@memoryInsightsRefCount": {"description": "Metadata line showing how many saved facts an inferred claim is based on; {count} is the fact count.", "placeholders": {"count":{"type":"int"}}},
+  "@memoryInsightsWhen": {"description": "Line showing the condition under which an inferred memory claim applies; {when} is the condition text.", "placeholders": {"when":{"type":"String"}}},
+  "@memoryInsightsExcept": {"description": "Line showing exceptions to an inferred memory claim; {exceptions} is the semicolon-separated exception list.", "placeholders": {"exceptions":{"type":"String"}}},
+  "@memoryInsightsEditedBadge": {"description": "Badge on an inferred claim indicating that the user corrected or edited it."},
+  "@memoryInsightsObserveBadge": {"description": "Badge on a single context-limited observation learned from a chat."},
+  "@memoryInsightsFactBadge": {"description": "Badge on a fact learned from chats."},
+  "@memoryInsightsCorrectionBadge": {"description": "Badge on a correction item learned from the user."},
+  "@memoryInsightsClaimBadge": {"description": "Badge on an automatically inferred pattern to distinguish it from explicit or directly learned facts."},
+  "@memoryInsightsClaimPreference": {"description": "Label for the preference claim type in the learned-memory list."},
+  "@memoryInsightsClaimRule": {"description": "Label for the rule claim type in the learned-memory list."},
+  "@memoryInsightsClaimBackground": {"description": "Label for the confirmed-background claim type in the learned-memory list."},
+  "@memoryInsightsClaimProject": {"description": "Label for the ongoing-project claim type in the learned-memory list."},
+  "@memoryInsightsEditImpact": {"description": "Warning shown in the edit dialog for automatic memory explaining that saving replaces it with a manual memory and invalidates dependent inferences."},
+  "@memoryInsightsDeleteImpact": {"description": "Confirmation text for deleting an automatic memory; explains that dependent inferences stop being used but chats and manual memories are kept."},
+  "@memoryInsightsSaved": {"description": "Snackbar confirming that a memory edit was saved."},
+  "@memoryInsightsDeleted": {"description": "Snackbar confirming that a memory item was deleted."},
+  "@memoryInsightsWriteConflict": {"description": "Snackbar shown when a memory edit conflicts with a newer revision and the list is refreshed."},
+  "@memoryInsightsWriteDenied": {"description": "Snackbar shown when the user lacks permission to change a memory item."},
+  "@memoryInsightsWriteNotFound": {"description": "Snackbar shown when a memory item was already removed and the list is refreshed."},
+  "@memoryInsightsWriteFailed": {"description": "Snackbar shown when editing or deleting a memory item failed for an unexpected reason."},
+  "@memoryInsightsConsolidateHint": {"description": "Tooltip for the organize button in isolated memory mode; explains that only already saved automatic memory is organized and history is not reread."},
+  "@memoryInsightsConsolidateDone": {"description": "Snackbar after manual incremental consolidation successfully updated inferred patterns."},
+  "@memoryInsightsConsolidateUnchanged": {"description": "Snackbar when manual consolidation found no dirty saved memory and therefore did not call the model or reread chats."},
+  "@memoryInsightsConsolidateNoMaterial": {"description": "Snackbar when manual consolidation has no saved facts available to organize."},
+  "@memoryInsightsConsolidateFailed": {"description": "Snackbar when manual consolidation did not complete because the model call or output validation failed."},
+  "@memoryInsightsConsolidateDenied": {"description": "Snackbar when manual consolidation is denied by current memory permissions, automatic-learning settings, or unavailable model configuration."},
+  "@memoryInsightsConsolidateStale": {"description": "Snackbar when saved memory changed during consolidation and the batch was discarded without writing."},
+  "memoryInsightsModelLabel": "Memory model",
+  "memoryInsightsStatusLabel": "Learning status",
+  "memoryInsightsStatusDisabled": "Long-term memory is off",
+  "memoryInsightsStatusAutoOff": "Automatic learning is off",
+  "memoryInsightsStatusRunning": "Organizing saved memory",
+  "memoryInsightsStatusWaiting": "Continues after the chat reply is saved",
+  "memoryInsightsStatusBlocked": "A learning task is paused and needs review",
+  "memoryInsightsStatusIdle": "No conversations waiting to be processed",
+  "memoryInsightsStatusLastCompleted": "Last succeeded: {when}",
+  "@memoryInsightsModelLabel": {"description": "Label in the isolated memory status card for the configured memory-processing model."},
+  "@memoryInsightsStatusLabel": {"description": "Label in the isolated memory status card for the current automatic learning state."},
+  "@memoryInsightsStatusDisabled": {"description": "Learning status shown when the assistant has long-term memory disabled."},
+  "@memoryInsightsStatusAutoOff": {"description": "Learning status shown when long-term memory is enabled but automatic learning is off."},
+  "@memoryInsightsStatusRunning": {"description": "Learning status shown while the isolated writer is processing a saved conversation."},
+  "@memoryInsightsStatusWaiting": {"description": "Learning status shown when one or more saved replies are queued for background learning."},
+  "@memoryInsightsStatusBlocked": {"description": "Learning status shown when a learning task is blocked after repeated failures and needs attention."},
+  "@memoryInsightsStatusIdle": {"description": "Learning status shown when automatic learning is available and no conversation is waiting."},
+  "@memoryInsightsStatusLastCompleted": {"description": "Line in the learning status card showing when a background learning window last completed; {when} is a localized date and time.", "placeholders": {"when":{"type":"String"}}},
+  "memoryInsightsSourcesButton": "View sources",
+  "memoryInsightsSourcesTitle": "Sources for this memory",
+  "memoryInsightsSourcesEmpty": "No sources are still accessible.",
+  "memoryInsightsSourcesPrivacy": "Only excerpts that are still accessible are shown. Each opening is checked again.",
+  "@memoryInsightsSourcesButton": {"description": "Button on an isolated learned memory item that opens the list of currently accessible source excerpts."},
+  "@memoryInsightsSourcesTitle": {"description": "Title of the dialog listing the currently accessible conversation excerpts behind a memory."},
+  "@memoryInsightsSourcesEmpty": {"description": "Empty-state message when no source behind a memory is still accessible, without revealing old titles or cached excerpts."},
+  "@memoryInsightsSourcesPrivacy": {"description": "Privacy note in the source dialog explaining that only still-accessible excerpts are shown and access is rechecked every time it opens."},
+  "memoryInsightsClearAutomatic": "Clear learned memory",
+  "memoryInsightsClearAutomaticTitle": "Clear learned memory?",
+  "memoryInsightsClearAutomaticConfirm": "This deletes everything learned automatically, derived conclusions and pending learning tasks. Your manually saved memories, original chats and excluded sources are kept. This cannot be undone.",
+  "memoryInsightsClearAutomaticDone": "Cleared {count} learned memories",
+  "@memoryInsightsClearAutomatic": {"description": "Button in the isolated memory section that starts clearing automatically learned memories after confirmation."},
+  "@memoryInsightsClearAutomaticTitle": {"description": "Confirmation dialog title before clearing automatically learned memories."},
+  "@memoryInsightsClearAutomaticConfirm": {"description": "Confirmation body explaining that clearing learned memory deletes automatic facts, derived conclusions and pending tasks, keeps manual memories, chats and exclusions, and cannot be undone."},
+  "@memoryInsightsClearAutomaticDone": {"description": "Success snackbar after clearing automatically learned memories; {count} is the number of removed automatic facts.", "placeholders": {"count":{"type":"int"}}},
+  "memoryInsightsRecentTitle": "Recent discussions",
+  "memoryInsightsRecentDisabled": "Recent discussion recall is off for this assistant.",
+  "memoryInsightsRecentEmpty": "No recent discussions can be shown.",
+  "memoryInsightsRecentUntitled": "Untitled conversation",
+  "memoryInsightsRecentRemove": "Stop using",
+  "memoryInsightsRecentRemoveTitle": "Stop using this recent discussion?",
+  "memoryInsightsRecentRemoveConfirm": "It will no longer be used for continuity hints or source excerpts. Your chat and saved memories are kept.",
+  "memoryInsightsRecentRemoved": "Removed from recent discussions.",
+  "@memoryInsightsRecentTitle": {"description": "Section title for recent discussions that may be used for continuity."},
+  "@memoryInsightsRecentDisabled": {"description": "Message shown when recent discussion recall is disabled for the assistant."},
+  "@memoryInsightsRecentEmpty": {"description": "Empty-state message when there are no recent discussions to show."},
+  "@memoryInsightsRecentUntitled": {"description": "Fallback title for a recent discussion whose conversation title is empty."},
+  "@memoryInsightsRecentRemove": {"description": "Button that stops using one recent discussion for continuity."},
+  "@memoryInsightsRecentRemoveTitle": {"description": "Confirmation dialog title before removing a recent discussion from use."},
+  "@memoryInsightsRecentRemoveConfirm": {"description": "Confirmation dialog body explaining that the chat and saved memories are kept."},
+  "@memoryInsightsRecentRemoved": {"description": "Snackbar shown after a recent discussion is removed from use."},
+  "memoryInsightsRebuildButton": "Rebuild conclusions",
+  "memoryInsightsRebuildTitle": "Rebuild inferred conclusions?",
+  "memoryInsightsRebuildConfirm": "This reorganizes inferred conclusions using only saved, still-valid memories. Each batch covers up to 6 facts and can call the memory model, possibly several times and at corresponding cost. Chats are not reread. Existing conclusions are replaced only after every batch succeeds. You can stop during the rebuild; finished batches are kept so you can continue later.",
+  "memoryInsightsRebuildStart": "Start rebuild",
+  "memoryInsightsRebuildPreparing": "Preparing rebuild…",
+  "memoryInsightsRebuildProgress": "Rebuilding conclusions: {completed} of {total} batches completed",
+  "memoryInsightsRebuildCancel": "Stop rebuild",
+  "memoryInsightsRebuildCancelling": "Stopping after the current batch…",
+  "memoryInsightsRebuildCancelled": "Rebuild stopped. Finished batches are kept so you can continue later.",
+  "memoryInsightsRebuildResume": "Last rebuild completed {completed} of {total} batches. You can continue.",
+  "memoryInsightsRebuildDone": "Inferred conclusions were rebuilt.",
+  "memoryInsightsRebuildFailed": "Rebuild did not finish. Existing conclusions are kept and finished batches can be continued.",
+  "@memoryInsightsRebuildButton": {"description": "Button that starts a full rebuild of inferred conclusions after confirmation."},
+  "@memoryInsightsRebuildTitle": {"description": "Confirmation dialog title before rebuilding inferred conclusions."},
+  "@memoryInsightsRebuildConfirm": {"description": "Confirmation body explaining scope, batch size, possible model cost, that chats are not reread, replacement only after all batches succeed, and that rebuild can be stopped and continued."},
+  "@memoryInsightsRebuildStart": {"description": "Confirmation button that starts the full rebuild of inferred conclusions."},
+  "@memoryInsightsRebuildPreparing": {"description": "Status shown while a full rebuild is preparing before the first batch finishes."},
+  "@memoryInsightsRebuildProgress": {"description": "Status shown during a full rebuild; {completed} and {total} are batch counts.", "placeholders": {"completed":{"type":"int"},"total":{"type":"int"}}},
+  "@memoryInsightsRebuildCancel": {"description": "Button that requests stopping the current full rebuild after the in-flight batch."},
+  "@memoryInsightsRebuildCancelling": {"description": "Status shown after stopping the rebuild was requested."},
+  "@memoryInsightsRebuildCancelled": {"description": "Snackbar shown after a full rebuild was stopped with finished batches kept."},
+  "@memoryInsightsRebuildResume": {"description": "Status showing how many batches a previous rebuild finished and that it can continue; {completed} and {total} are batch counts.", "placeholders": {"completed":{"type":"int"},"total":{"type":"int"}}},
+  "@memoryInsightsRebuildDone": {"description": "Snackbar shown after a full rebuild completed and replaced inferred conclusions."},
+  "@memoryInsightsRebuildFailed": {"description": "Snackbar shown when a full rebuild did not finish; existing conclusions stay and finished batches remain."},
+  "memoryInsightsReviewTitle": "Needs review",
+  "memoryInsightsReviewNotice": "These suggestions were not applied and are never used as memory.",
+  "memoryInsightsReviewUnresolved": "The earlier item this would correct could not be located uniquely.",
+  "memoryInsightsReviewProtected": "The target is protected by your manual correction.",
+  "memoryInsightsReviewMissing": "No target to correct was provided.",
+  "memoryInsightsReviewOther": "This suggestion needs your confirmation.",
+  "memoryInsightsReviewDismiss": "Dismiss",
+  "memoryInsightsReviewDismissTitle": "Dismiss this suggestion?",
+  "memoryInsightsReviewDismissConfirm": "It will be removed from review and will not be saved as memory.",
+  "memoryInsightsReviewDismissed": "Suggestion dismissed.",
+  "@memoryInsightsReviewTitle": {"description": "Section title for unverified suggestions that need the user to review them."},
+  "@memoryInsightsReviewNotice": {"description": "Explanation that suggestions in the review section are not applied and are never used as memory."},
+  "@memoryInsightsReviewUnresolved": {"description": "Reason shown when a correction cannot uniquely locate the earlier memory it targets."},
+  "@memoryInsightsReviewProtected": {"description": "Reason shown when a correction targets a manually protected memory."},
+  "@memoryInsightsReviewMissing": {"description": "Reason shown when a correction candidate has no target."},
+  "@memoryInsightsReviewOther": {"description": "Fallback review reason when the specific reason is unknown."},
+  "@memoryInsightsReviewDismiss": {"description": "Button that dismisses one unverified suggestion without saving it."},
+  "@memoryInsightsReviewDismissTitle": {"description": "Confirmation dialog title before dismissing an unverified suggestion."},
+  "@memoryInsightsReviewDismissConfirm": {"description": "Confirmation body explaining that dismissing a suggestion removes it from review and never saves it as memory."},
+  "@memoryInsightsReviewDismissed": {"description": "Snackbar shown after a review suggestion is dismissed."},
+  "memoryInsightsForgetButton": "Forget sources",
+  "memoryInsightsForgetTitle": "Forget and exclude these sources?",
+  "memoryInsightsForgetConfirm": "This hides {facts} learned facts and {claims} inferred conclusions, and excludes their source messages and copies. Chats and manual memories are kept. Unresolved targets: {unresolved}.",
+  "memoryInsightsForgetDone": "Sources excluded from memory.",
+  "memoryInsightsForgetUnavailable": "These sources cannot be excluded right now.",
+  "@memoryInsightsForgetButton": {"description": "Button that starts forgetting and excluding the source messages behind a learned fact."},
+  "@memoryInsightsForgetTitle": {"description": "Confirmation dialog title before excluding source messages from memory."},
+  "@memoryInsightsForgetConfirm": {"description": "Confirmation body showing affected fact count {facts}, inferred claim count {claims} and unresolved target count {unresolved}, and that chats/manual memories are kept.", "placeholders": {"facts": {"type": "int"}, "claims": {"type": "int"}, "unresolved": {"type": "int"}}},
+  "@memoryInsightsForgetDone": {"description": "Snackbar shown after source messages are excluded from memory."},
+  "@memoryInsightsForgetUnavailable": {"description": "Snackbar shown when the source targets cannot be excluded right now."},
+  "memoryInsightsSkipTaskConfirm": "Messages in this unprocessed window will no longer be learned automatically. Chats and saved memories are kept.",
+  "@memoryInsightsSkipTaskConfirm": {"description": "Confirmation body before skipping a blocked learning window; explains that chats and saved memories are kept."},
+  "memoryInsightsReviewAdopt": "Save as manual memory",
+  "memoryInsightsReviewAdoptImpact": "Saves the edited text as a manual memory for this assistant and removes this suggestion from review.",
+  "memoryInsightsReviewConflict": "This conflicts with another saved memory. It was not applied automatically; review both and choose.",
+  "@memoryInsightsReviewAdopt": {"description": "Button that adopts an unverified suggestion as a manual memory after optional editing."},
+  "@memoryInsightsReviewAdoptImpact": {"description": "Warning in the review adoption dialog explaining that edited text is saved as a manual memory and removed from review."},
+  "@memoryInsightsReviewConflict": {"description": "Review reason shown when a new candidate conflicts with an already saved memory and was not applied."},
+  "memoryInsightsScopeUnsupportedTitle": "Isolated memory doesn't support this write scope",
+  "memoryInsightsScopeUnsupportedBody": "Automatic learning is paused for this assistant. Migrating to this assistant only learns from future authorized messages; it does not move old memories, rescan history, or revoke existing exclusions, and manual global write permission changes with the setting.",
+  "memoryInsightsScopeMigrateAction": "Migrate to this assistant",
+  "@memoryInsightsScopeUnsupportedTitle": {"description": "Title of the warning shown when an assistant uses a legacy write scope unsupported by the isolated memory engine."},
+  "@memoryInsightsScopeUnsupportedBody": {"description": "Body explaining that isolated automatic learning is paused and exactly what an explicit migration to assistant-only scope changes."},
+  "@memoryInsightsScopeMigrateAction": {"description": "Action that explicitly migrates an assistant to the assistant-only memory write scope after confirmation."},
+  "memoryInsightsLegacyFreezeTitle": "Earlier memory progress can't be resumed automatically",
+  "memoryInsightsLegacyFreezeBody": "This assistant's earlier memory progress can't be safely mapped to the new engine, so automatic learning is paused. No old chats were changed or deleted, and memories you already saved can still be viewed and managed here.",
+  "memoryInsightsLegacyFreezeConfirm": "Old messages and earlier memory progress won't be imported or learned again, and your old exclusions and manual memories are kept. Only new messages from now on will be learned for this assistant.",
+  "memoryInsightsLegacyFreezeAction": "Learn new messages only",
+  "@memoryInsightsLegacyFreezeTitle": {"description": "Title of the warning shown when the isolated memory writer froze automatic learning because earlier memory progress has no safe mapping, and title of the confirmation dialog for starting from future turns only."},
+  "@memoryInsightsLegacyFreezeBody": {"description": "Body of that warning: earlier memory progress cannot be mapped safely, isolated automatic learning is paused, old chats were neither changed nor deleted and saved memories can still be viewed and managed."},
+  "@memoryInsightsLegacyFreezeConfirm": {"description": "Confirmation dialog body explaining that old messages and earlier memory progress are not imported or relearned, old exclusions and manual memories are kept, and only new messages from now on are learned."},
+  "@memoryInsightsLegacyFreezeAction": {"description": "Action that explicitly confirms a future-only learning start for a legacy-frozen assistant; used on the warning and as the confirmation dialog button."},
+  "memoryInsightsPartialDone": "Some conclusions were saved; other candidates lacked valid evidence or failed validation.",
+  "memoryInsightsNoNewClaims": "This organization pass produced no new inferred conclusions.",
+  "memoryInsightsDiagModel": "No usable memory-model response was received. Check the model configuration or network and try again.",
+  "memoryInsightsDiagEmpty": "The memory model returned empty content; nothing was written.",
+  "memoryInsightsDiagTruncated": "The memory model output was truncated; this run was not committed. Try again.",
+  "memoryInsightsDiagFormat": "The memory-model response format could not be parsed; nothing was written.",
+  "memoryInsightsDiagEvidence": "Proposed conclusions lacked valid evidence or failed validation; existing conclusions remain.",
+  "memoryInsightsDiagForbidden": "The model output contained content that cannot be persisted; nothing was written.",
+  "memoryInsightsDiagSave": "Reading material or saving cognition failed; existing conclusions remain.",
+  "memoryInsightsStatusLoading": "Reading learning status…",
+  "memoryInsightsStatusReadFailed": "Could not read learning status. Refresh to try again.",
+  "memoryInsightsStatusNotStarted": "No new conversation has been learned yet",
+  "memoryInsightsStatusIdleDone": "Processed; currently idle",
+  "memoryInsightsOrganizedLabel": "Cognition organization",
+  "memoryInsightsOrganizedNever": "Not run yet",
+  "memoryInsightsOrganizedDone": "Completed",
+  "memoryInsightsOrganizedNoNew": "No new conclusions",
+  "memoryInsightsOrganizedFailed": "Failed",
+  "memoryInsightsLastCompletedLabel": "Last learned",
+  "memoryInsightsLastOrganizedLabel": "Last organized",
+  "memoryInsightsDiagBatch": "Reached batch {index} of {total}",
+  "memoryInsightsSelectionNone": "No actual outbound memory selection has been recorded yet.",
+  "memoryInsightsSelectionTitle": "Latest actual memory selection",
+  "memoryInsightsSelectionEmpty": "The latest actual send injected no memory.",
+  "memoryInsightsSelectionSummary": "{instructions} long-term instructions · {facts} facts · {claims} conclusions · {recent} recent continuity · {core} core-context parts",
+  "memoryInsightsSelectionClarify": "This request asked for clarification because candidates were ambiguous.",
+  "memoryInsightsSelectionExcluded": "Some material was not injected because of permission, validity or budget.",
+  "memoryInsightsClaimsEmpty": "No stable inferred conclusions yet. They form gradually from explicit facts and evidence across conversations.",
+  "memoryInsightsOrganizeNow": "Organize now",
+  "memoryInsightsAdvanced": "Advanced",
+  "memoryEntryActionMore": "More",
+  "@memoryInsightsPartialDone": {"description": "memoryInsightsPartialDone (RC2 isolated memory UI)"},
+  "@memoryInsightsNoNewClaims": {"description": "memoryInsightsNoNewClaims (RC2 isolated memory UI)"},
+  "@memoryInsightsDiagModel": {"description": "memoryInsightsDiagModel (RC2 isolated memory UI)"},
+  "@memoryInsightsDiagEmpty": {"description": "memoryInsightsDiagEmpty (RC2 isolated memory UI)"},
+  "@memoryInsightsDiagTruncated": {"description": "memoryInsightsDiagTruncated (RC2 isolated memory UI)"},
+  "@memoryInsightsDiagFormat": {"description": "memoryInsightsDiagFormat (RC2 isolated memory UI)"},
+  "@memoryInsightsDiagEvidence": {"description": "memoryInsightsDiagEvidence (RC2 isolated memory UI)"},
+  "@memoryInsightsDiagForbidden": {"description": "memoryInsightsDiagForbidden (RC2 isolated memory UI)"},
+  "@memoryInsightsDiagSave": {"description": "memoryInsightsDiagSave (RC2 isolated memory UI)"},
+  "@memoryInsightsStatusLoading": {"description": "memoryInsightsStatusLoading (RC2 isolated memory UI)"},
+  "@memoryInsightsStatusReadFailed": {"description": "memoryInsightsStatusReadFailed (RC2 isolated memory UI)"},
+  "@memoryInsightsStatusNotStarted": {"description": "memoryInsightsStatusNotStarted (RC2 isolated memory UI)"},
+  "@memoryInsightsStatusIdleDone": {"description": "memoryInsightsStatusIdleDone (RC2 isolated memory UI)"},
+  "@memoryInsightsOrganizedLabel": {"description": "memoryInsightsOrganizedLabel (RC2 isolated memory UI)"},
+  "@memoryInsightsOrganizedNever": {"description": "memoryInsightsOrganizedNever (RC2 isolated memory UI)"},
+  "@memoryInsightsOrganizedDone": {"description": "memoryInsightsOrganizedDone (RC2 isolated memory UI)"},
+  "@memoryInsightsOrganizedNoNew": {"description": "memoryInsightsOrganizedNoNew (RC2 isolated memory UI)"},
+  "@memoryInsightsOrganizedFailed": {"description": "memoryInsightsOrganizedFailed (RC2 isolated memory UI)"},
+  "@memoryInsightsLastCompletedLabel": {"description": "memoryInsightsLastCompletedLabel (RC2 isolated memory UI)"},
+  "@memoryInsightsLastOrganizedLabel": {"description": "memoryInsightsLastOrganizedLabel (RC2 isolated memory UI)"},
+  "@memoryInsightsDiagBatch": {"description": "memoryInsightsDiagBatch (RC2 isolated memory UI)", "placeholders": {"index": {"type": "int"}, "total": {"type": "int"}}},
+  "@memoryInsightsSelectionNone": {"description": "memoryInsightsSelectionNone (RC2 isolated memory UI)"},
+  "@memoryInsightsSelectionTitle": {"description": "memoryInsightsSelectionTitle (RC2 isolated memory UI)"},
+  "@memoryInsightsSelectionEmpty": {"description": "memoryInsightsSelectionEmpty (RC2 isolated memory UI)"},
+  "@memoryInsightsSelectionSummary": {"description": "memoryInsightsSelectionSummary (RC2 isolated memory UI)", "placeholders": {"instructions": {"type": "int"}, "facts": {"type": "int"}, "claims": {"type": "int"}, "recent": {"type": "int"}, "core": {"type": "int"}}},
+  "@memoryInsightsSelectionClarify": {"description": "memoryInsightsSelectionClarify (RC2 isolated memory UI)"},
+  "@memoryInsightsSelectionExcluded": {"description": "memoryInsightsSelectionExcluded (RC2 isolated memory UI)"},
+  "@memoryInsightsClaimsEmpty": {"description": "memoryInsightsClaimsEmpty (RC2 isolated memory UI)"},
+  "@memoryInsightsOrganizeNow": {"description": "memoryInsightsOrganizeNow (RC2 isolated memory UI)"},
+  "@memoryInsightsAdvanced": {"description": "memoryInsightsAdvanced (RC2 isolated memory UI)"},
+  "@memoryEntryActionMore": {"description": "memoryEntryActionMore (RC2 isolated memory UI)"}
 }

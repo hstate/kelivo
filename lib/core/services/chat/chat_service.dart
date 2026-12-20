@@ -166,6 +166,10 @@ class ChatService extends ChangeNotifier {
   bool _assetCleanupClosing = false;
   String? _currentConversationId;
   final Map<String, List<ChatMessage>> _messagesCache = {};
+
+  bool get hasTemporaryGeneration => _temporaryConversationIds.any(
+    (id) => _messagesCache[id]?.any((message) => message.isStreaming) ?? false,
+  );
   final _removedImageRevisions = StreamController<Set<String>>.broadcast(
     sync: true,
   );
@@ -533,6 +537,11 @@ class ChatService extends ChangeNotifier {
 
   String? get currentConversationId => _currentConversationId;
 
+  /// Temporary chat ids kept only in memory (including temporary forks).
+  /// Search and other model-facing scopes must exclude them explicitly.
+  Set<String> get temporaryConversationIds =>
+      Set<String>.unmodifiable(_temporaryConversationIds);
+
   bool isTemporaryConversation(String? id) {
     return id != null &&
         (_temporaryConversationIds.contains(id) ||
@@ -584,6 +593,7 @@ class ChatService extends ChangeNotifier {
         this,
         capture: _captureTemporaryReferences,
         active: () => hasTransientGeneration,
+        sessionIds: () => _draftConversations.keys,
       );
       notifyListeners();
       if (safeLaunch) return;
@@ -1371,11 +1381,8 @@ class ChatService extends ChangeNotifier {
     final index = _subagentsByParent ??= _indexSubagents();
     return [
       for (final id in index[parentId] ?? const <String>[])
-        if (getConversation(id) case final child?
-            when child.subagent != null &&
-                (messageId == null ||
-                    child.subagent!['message'] == messageId) &&
-                (callId == null || child.subagent!['call'] == callId))
+        if (getConversation(id)?.forSubagentCall(messageId, callId)
+            case final child?)
           child,
     ];
   }
@@ -1630,6 +1637,8 @@ class ChatService extends ChangeNotifier {
     String? assistantId,
   }) async {
     if (!_initialized) return const <ConversationSearchMatch>[];
+    bool isExcluded(String id) =>
+        _unpublishedForks.contains(id) || isTemporaryConversation(id);
     final matches = await _repo.searchConversationMatches(
       tokens: tokens,
       limit: limit,
@@ -1637,11 +1646,13 @@ class ChatService extends ChangeNotifier {
       conversationId: conversationId,
       excludeConversationId: excludeConversationId,
       assistantId: assistantId,
-      excludedConversationIds: Set<String>.of(_unpublishedForks),
+      excludedConversationIds: {
+        ..._unpublishedForks,
+        ..._temporaryConversationIds,
+        ..._discardedTemporaryConversationIds,
+      },
     );
-    return matches
-        .where((match) => !_unpublishedForks.contains(match.conversationId))
-        .toList();
+    return matches.where((match) => !isExcluded(match.conversationId)).toList();
   }
 
   /// Visible messages containing every one of [tokens], newest first.
@@ -3689,6 +3700,12 @@ class ChatService extends ChangeNotifier {
     }
     final now = DateTime.now();
     if (!_draftConversations.containsKey(id)) {
+      // A read-only timeline can still be showing an unsaved legacy clear.
+      // Its timestamp comes from updatedAt, which the rename will replace.
+      if (conversation.truncateIndex >= 0) {
+        await _repo.readContextOperations(id);
+        conversation.truncateIndex = -1;
+      }
       final renamed = await _repo.updateConversationTitle(
         id,
         newTitle,

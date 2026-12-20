@@ -47,6 +47,8 @@ import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/models/reasoning_request.dart';
 import '../../../core/services/api/chat_api_service.dart';
+import '../../../core/services/memory/isolated_writer_request.dart';
+import '../services/memory_pipeline_access.dart';
 import '../../../core/services/api/providers/openai/responses_history.dart';
 import '../../../core/services/api/providers/claude/claude_history.dart';
 import '../../../core/services/api/reasoning/reasoning_selection.dart';
@@ -273,6 +275,7 @@ class ChatActions {
     },
     cancel: (id) => cancelStreamingById(id),
     send: _sendSubtask,
+    canReportBack: _canResumeAndReport,
     deliver: _deliverSubagentReport,
     onBackgroundCompleted: (parent) async {
       if (!contextProvider.mounted) return;
@@ -733,6 +736,9 @@ class ChatActions {
       ActiveStreamingMessageStore();
   final Map<String, stream_ctrl.StreamingState> _streamingStates =
       <String, stream_ctrl.StreamingState>{};
+  final Map<String, String> _generationAssistantIds = <String, String>{};
+  String? takeGenerationAssistantId(String messageId) =>
+      _generationAssistantIds.remove(messageId);
   final Map<String, Future<void>> _cancelStreamingFutures =
       <String, Future<void>>{};
 
@@ -1007,6 +1013,7 @@ class ChatActions {
     _generationCheckpointCursors.remove(message.id);
     _streamingToolEvents.remove(message.id);
     _streamingStates.remove(message.id)?.stopWatchingProfileAccess?.call();
+    _generationAssistantIds.remove(message.id);
     _activeAssistantMessages.removeIfMatches(message);
     if (!_messages.any((item) => item.id == message.id)) {
       // Switching away keeps a running turn alive. Once its terminal write is
@@ -2988,8 +2995,12 @@ class ChatActions {
             modelId: ctx.modelId,
             assistantId: assistantId,
             messagesOverride: messages,
+            includeIsolatedMemory: false,
           );
-          return preview.apiMessages;
+          return [
+            for (final message in preview.baseApiMessages)
+              Map<String, dynamic>.of(message),
+          ];
         }
 
         Future<int?> estimateFixed() async {
@@ -3194,6 +3205,7 @@ class ChatActions {
     if (_generationBlocked || isStopping(ctx.assistantMessage.conversationId)) {
       return;
     }
+    final memoryPipeline = readMemoryPipelineSafely(contextProvider);
     final profileOwner = ctx.assistant;
     final profileAssistants =
         profileOwner?.canUseUserProfile == true &&
@@ -3227,6 +3239,9 @@ class ChatActions {
     );
     _streamingStates[state.messageId] = state;
     final assistant = ctx.assistant;
+    if (assistant is Assistant) {
+      _generationAssistantIds[state.messageId] = assistant.id;
+    }
     final conversationId = state.conversationId;
     final existingSplit = streamController.getContentSplitData(state.messageId);
     if (existingSplit != null) {
@@ -3252,20 +3267,33 @@ class ChatActions {
           },
         );
 
-    if (assistant?.localToolIds.contains(AppControlService.toolName) == true) {
-      final control = AppControlService(
-        read: contextProvider.read,
-        assistantId: assistant!.id,
-        conversationId: conversationId,
-      );
+    final subtask = subagents.job(conversationId);
+    final control =
+        assistant?.localToolIds.contains(AppControlService.toolName) == true
+        ? AppControlService(
+            read: contextProvider.read,
+            assistantId: assistant!.id,
+            conversationId: conversationId,
+          )
+        : null;
+    if (control != null || subtask != null) {
       state.appControlDeclarations = RequestToolDeclarations(
-        appControlTargets: control.schedulingNames,
+        appControlTargets: control?.schedulingNames,
+        prepareRound: subtask == null
+            ? null
+            : (body) => subtask.budget.prepare(body, ctx.config),
       );
     }
     final toolHandler = ctx.onToolCall;
     final onToolCall = toolHandler == null
         ? null
         : (String name, Map<String, dynamic> args, {String? toolCallId}) async {
+            // Also gate execution if a provider ignores the missing tools.
+            if (subtask?.limited == true) {
+              return 'Not run: the subtask request limit was reached.';
+            }
+            // Provider tool execution can run ahead of the UI chunk drain.
+            subtask?.budget.hasToolActivity = true;
             _background.update(
               _backgroundTaskId(ctx),
               phase: BackgroundTaskPhase.tool,
@@ -3335,11 +3363,10 @@ class ChatActions {
               }
               Future<Object?> executeTool() async =>
                   toolHandler(name, args, toolCallId: toolCallId);
-              final job = subagents.job(conversationId);
-              final raw = job == null
+              final raw = subtask == null
                   ? await executeTool()
                   : await subagents.runTool(
-                      job,
+                      subtask,
                       name,
                       executeTool,
                       arguments: args,
@@ -3411,19 +3438,41 @@ class ChatActions {
         state.stopWatchingProfileAccess = () =>
             profileAssistants.removeListener(onAssistantChanged);
       }
+      // The isolated memory route never builds its own request: it stacks one
+      // app-owned block onto the clean host request that
+      // `prepareApiMessages...` assembled, so tools, media, attachments, world
+      // book, history context, image context and tool continuations all reach
+      // the provider unchanged. The dispatch callback selects the block again
+      // for every real attempt (including retries), so it uses the
+      // then-current permissions, dependencies and budget. Tool follow-ups
+      // inside one attempt share the guarded outbound client, which removes
+      // the stale block when it cannot re-run the resolver.
+      final memoryAssistant = assistant;
+      final sentTools = _contextReaders.containsKey(state.messageId)
+          ? [...ctx.toolDefs, readChatContextDefinition]
+          : ctx.toolDefs;
+      final memorySpec = ModelSpecResolver.instance.spec(
+        ctx.config,
+        ctx.modelId,
+      );
+      final memoryKind = ProviderConfig.classify(
+        ctx.providerKey,
+        explicitType: ctx.config.providerType,
+      );
+      final isolatedMemoryActive =
+          memoryAssistant != null && memoryPipeline?.usesIsolatedWriter == true;
+      var memoryHostBase = const <Map<String, dynamic>>[];
       final providerStream = ChatApiService.sendMessageStream(
         toolDeclarations: state.appControlDeclarations,
         historyContext: historyContext,
         attribution: UsageAttribution(
-          subagents.job(conversationId) != null
+          subtask != null
               ? UsagePurpose.subagent
               : ctx.scheduled
               ? UsagePurpose.scheduled
               : UsagePurpose.chat,
           conversationId:
-              subagents.job(conversationId)?.child.subagent?['parent']
-                  as String? ??
-              conversationId,
+              subtask?.child.subagent?['parent'] as String? ?? conversationId,
           assistantId: assistant?.id,
           messageId: state.messageId,
         ),
@@ -3431,6 +3480,65 @@ class ChatActions {
         config: ctx.config,
         modelId: ctx.modelId,
         messages: ctx.apiMessages,
+        resolveDispatchMessages: isolatedMemoryActive
+            ? (safeMessages) async {
+                final stripped = stripIsolatedMemoryBlock(safeMessages);
+                memoryHostBase = stripped;
+                final owner = memoryAssistant;
+                final pipeline = memoryPipeline;
+                if (owner == null || pipeline == null) return stripped;
+                final restacked = await pipeline
+                    .stackIsolatedMemoryOntoHostRequest(
+                      stream: conversationId,
+                      assistant: owner.id,
+                      hostMessages: stripped,
+                      hostTools: sentTools,
+                      estimateInputTokens: (messages, tools) =>
+                          estimateRequestInput({
+                            'messages': messages,
+                            'tools': tools,
+                          }, memoryKind),
+                      contextWindow: memorySpec.contextWindow,
+                      maxTokens: owner.maxTokens,
+                      maxOutput: memorySpec.maxOutput,
+                      recordSelection: true,
+                    );
+                return restacked ?? stripped;
+              }
+            : null,
+        resolveFollowUpMemoryBlock: isolatedMemoryActive
+            ? (extraInputTokens) async {
+                final owner = memoryAssistant;
+                final pipeline = memoryPipeline;
+                final hostMessages = memoryHostBase;
+                if (owner == null || pipeline == null || hostMessages.isEmpty) {
+                  return '';
+                }
+                try {
+                  final restacked = await pipeline
+                      .stackIsolatedMemoryOntoHostRequest(
+                        stream: conversationId,
+                        assistant: owner.id,
+                        hostMessages: hostMessages,
+                        hostTools: sentTools,
+                        estimateInputTokens: (messages, tools) =>
+                            estimateRequestInput({
+                              'messages': messages,
+                              'tools': tools,
+                            }, memoryKind) +
+                            (extraInputTokens > 0 ? extraInputTokens : 0),
+                        contextWindow: memorySpec.contextWindow,
+                        maxTokens: owner.maxTokens,
+                        maxOutput: memorySpec.maxOutput,
+                        recordSelection: true,
+                      );
+                  if (restacked == null) return '';
+                  return isolatedMemoryBlocks(restacked).join('\n\n');
+                } catch (_) {
+                  return '';
+                }
+              }
+            : null,
         userImagePaths: ctx.userImagePaths,
         reasoning: selectReasoningRequest(
           settings: ctx.settings,
@@ -3441,11 +3549,7 @@ class ChatActions {
         temperature: assistant?.temperature,
         topP: assistant?.topP,
         maxTokens: assistant?.maxTokens,
-        tools: _contextReaders.containsKey(state.messageId)
-            ? [...ctx.toolDefs, readChatContextDefinition]
-            : ctx.toolDefs.isEmpty
-            ? null
-            : ctx.toolDefs,
+        tools: sentTools.isEmpty ? null : sentTools,
         onToolCall: onToolCall,
         extraHeaders: ctx.extraHeaders,
         extraBody: ctx.extraBody,
@@ -3456,7 +3560,7 @@ class ChatActions {
         ocrActive: ctx.ocrActive,
         parseMarkdownImageLinks: ctx.settings.sendMarkdownImageLinksAsImages,
         onRequestDispatched: () {
-          subagents.job(conversationId)?.beforeRequest();
+          subtask?.beforeRequest();
           state.recordRequestDispatch();
           _scheduleStreamingCheckpoint(state);
         },
@@ -3695,10 +3799,10 @@ class ChatActions {
               'content': content,
               if (metadata != null && metadata.isNotEmpty) 'metadata': metadata,
             });
-            if (chunk is ServerToolEnd && name.isNotEmpty) {
-              subagents
-                  .job(state.conversationId)
-                  ?.noteTool(name, arguments, id: id);
+            final job = subagents.job(state.conversationId);
+            if (job != null && name.isNotEmpty && chunk is! Annotations) {
+              job.budget.recordResult(name, arguments, metadata: metadata);
+              if (chunk is ServerToolEnd) job.noteTool(name, arguments, id: id);
             }
           },
     );
@@ -3994,9 +4098,24 @@ class ChatActions {
     _setRetryStatus(state, null);
     final messageId = state.messageId;
     final conversationId = state.conversationId;
-    if (subagents.job(conversationId)?.limited == true) {
-      await _finishStreaming(state, generateTitle: false);
-      return;
+    if (subagents.job(conversationId)?.limited == true &&
+        !state.finishHandled) {
+      // The error path closes the source without invoking onDone. Never
+      // detach a newer generation if a follow-up started during persistence.
+      final subscription = _conversationStreams[conversationId];
+      try {
+        await _finishStreaming(state, generateTitle: false);
+        return;
+      } catch (failure) {
+        // As with a normal finish, a rejected terminal write must still
+        // settle the run and release the parent's waiter via the error path.
+        if (state.terminalPersisted) rethrow;
+        e = failure;
+      } finally {
+        if (identical(_conversationStreams[conversationId], subscription)) {
+          _conversationStreams.remove(conversationId);
+        }
+      }
     }
     if (isCancelledGenerationError(
       e,
@@ -4070,6 +4189,9 @@ class ChatActions {
     final partialContent = state.fullContentRaw.isEmpty
         ? ''
         : _transformAssistantContent(state, state.fullContentRaw);
+    subagents.job(conversationId)?.failedWithoutText = partialContent
+        .trim()
+        .isEmpty;
     final errorParts = await _sanitizeAssistantImageParts(
       truncation != null
           ? [..._assistantPartsForState(state), truncation]

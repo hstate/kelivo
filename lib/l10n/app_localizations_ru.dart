@@ -4507,7 +4507,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get modelSpecFormMaxOutput => 'Макс. вывод';
 
   @override
-  String get modelSpecFormPricingSection => 'Цены / 1M';
+  String get modelSpecFormPricingSection => 'Цены';
+
+  @override
+  String get modelSpecFormPerRequestHint =>
+      'Каждый запрос к модели стоит одинаково. Ответ с использованием инструментов может потребовать нескольких запросов.';
 
   @override
   String get modelSpecFormPricingInput => 'Ввод';
@@ -4642,6 +4646,125 @@ class AppLocalizationsRu extends AppLocalizations {
   String get providerDetailPageModelsTab => 'Модели';
 
   @override
+  String get providerDetailWebsite => 'Сайт';
+
+  @override
+  String get providerDetailBuy => 'Купить';
+
+  @override
+  String get providerDetailEditName => 'Изменить название';
+
+  @override
+  String get providerDetailChangeAvatar => 'Сменить иконку';
+
+  @override
+  String get providerDetailEnabled => 'Включён';
+
+  @override
+  String get providerDetailDisabled => 'Отключён';
+
+  @override
+  String get providerDetailBalanceOff => 'Выкл.';
+
+  @override
+  String get providerDetailBalanceFailed => 'Ошибка запроса';
+
+  @override
+  String get providerDetailConnection => 'Подключение';
+
+  @override
+  String get providerDetailInterface => 'API';
+
+  @override
+  String get providerDetailResponsesTitle => 'Response API';
+
+  @override
+  String get providerDetailResponsesHint => 'Отправлять запросы на /responses';
+
+  @override
+  String get providerDetailCacheKeyHint =>
+      'Добавлять prompt_cache_key, если поддерживается';
+
+  @override
+  String get providerDetailVertexHint =>
+      'Использовать регион, ID проекта и JSON сервисного аккаунта';
+
+  @override
+  String get providerDetailClaudeCacheHint =>
+      'Добавлять cache_control в запросы Claude';
+
+  @override
+  String get providerDetailMultiKeyHint =>
+      'Ротация ключей по стратегии балансировки нагрузки';
+
+  @override
+  String get providerDetailMoreHint =>
+      'Контекстное окно, лимит запросов, прокси, пользовательские запросы и цены';
+
+  @override
+  String get providerDetailTestHeading => 'Проверка подключения';
+
+  @override
+  String get providerDetailUntested => 'Ещё не проверено';
+
+  @override
+  String get providerDetailTestHint =>
+      'Отправить минимальный запрос для проверки ключа и адреса';
+
+  @override
+  String get providerDetailAwaiting => 'Ожидание ответа провайдера';
+
+  @override
+  String get providerDetailTestFailed => 'Проверка не удалась';
+
+  @override
+  String get providerDetailModified => 'Конфигурация изменена';
+
+  @override
+  String get providerDetailRetestHint => 'Изменения ещё не проверены';
+
+  @override
+  String get providerDetailTestModel => 'Тестовая модель';
+
+  @override
+  String get providerDetailRequestDetails => 'Детали запроса';
+
+  @override
+  String get providerDetailResponse => 'Ответ';
+
+  @override
+  String get providerDetailSearch => 'Поиск моделей';
+
+  @override
+  String providerDetailMatches(int count) {
+    return 'Совпадений: $count';
+  }
+
+  @override
+  String providerDetailNoMatch(String query) {
+    return 'Нет моделей с «$query» в названии';
+  }
+
+  @override
+  String providerDetailEmptyHint(String provider) {
+    return 'Получите доступные модели от $provider или введите ID модели вручную.';
+  }
+
+  @override
+  String get providerDetailManualAdd => 'Добавить вручную';
+
+  @override
+  String get providerDetailStream => 'Поток';
+
+  @override
+  String providerDetailRemoved(String model) {
+    return 'Удалено: $model';
+  }
+
+  @override
+  String get providerDetailRestored => 'Восстановлено';
+
+  @override
   String get providerDetailPageMore => 'Ещё';
 
   @override
@@ -4670,6 +4793,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       'Начните общаться сразу: 20 бесплатных попыток, без регистрации и API-ключа. Месячные тарифы на официальном сайте предлагают неограниченные чаты без учёта кредитов. Зарегистрируйтесь и отмечайтесь ежедневно, чтобы получать бесплатные кредиты. Доступны популярные модели, включая Rumeng (入梦), DeepSeek, Gemini и Claude, для общения, творческого письма и повседневных бесед.';
+
+  @override
+  String get providerSponsorLaysoAiDescription =>
+      'Один API-ключ для Claude, GPT, Gemini, DeepSeek, Grok, Codex и других. LAYSO AI полностью совместим с OpenAI API и использует умную маршрутизацию для подключения к Kelivo и другим AI-клиентам. Оплата по мере использования без подписки. Некоторые модели стоят менее 10% официальной цены. Зарегистрируйтесь и получите 1🍪. Когда друг регистрируется по вашей ссылке-приглашению, вы оба получаете по 1🍪, а вы получаете комиссию с каждого его пополнения.';
 
   @override
   String get providerSponsorX6AiDescription =>
@@ -6684,6 +6811,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ttsServicesVolcengineApiKeyLabel => 'API-ключ Doubao Speech';
+
+  @override
+  String get ttsServicesVolcengineApiKeyHint => 'Только X-Api-Key';
 
   @override
   String ttsServicesVolcengineVoice(String voice) {
@@ -19399,6 +19529,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get creationQuality => 'Качество';
 
   @override
+  String get creationStandardQuality => 'Стандартное';
+
+  @override
+  String get creationHdQuality => 'HD';
+
+  @override
   String get creationLowQuality => 'Низкое';
 
   @override
@@ -19442,8 +19578,22 @@ class AppLocalizationsRu extends AppLocalizations {
       'Большие пакеты разбиваются на несколько запросов и объединяются в одну группу.';
 
   @override
+  String get creationSplitLayers => 'Разделить на слои';
+
+  @override
+  String get creationLayerCount => 'Целевое число слоёв';
+
+  @override
+  String get creationLayerHelp =>
+      'Добавьте одно референсное изображение. Модель вернёт фон и прозрачные PNG-слои за один запрос. Фактическое число слоёв может отличаться, и каждый слой может тарифицироваться отдельно.';
+
+  @override
+  String get creationLayerPrompt =>
+      'Необязательно: опишите, какие элементы нужно разделить';
+
+  @override
   String get creationGeminiCountHelp =>
-      'Gemini может вернуть не то количество изображений, которое было запрошено. Выберите общее количество в разделе «Создание». Kelivo запрашивает по одному изображению за раз и группирует результаты.';
+      'Gemini может вернуть несколько изображений сразу. Kelivo сохраняет их все и прекращает отправлять запросы, как только достигает выбранного общего количества.';
 
   @override
   String get creationReferenceLimit => 'Референсные изображения';
@@ -19931,6 +20081,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get creationLocalToolTitle => 'Генерация изображений';
+
+  @override
+  String get creationToolDefaultsHelp =>
+      'Эти значения по умолчанию применяются к этому ассистенту и модели изображений. Чтобы переопределить их для одного запроса, укажите другие настройки в чате.';
 
   @override
   String get creationLocalToolHelp =>
@@ -20536,6 +20690,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appUpdateWhatsNew => 'Что изменилось';
 
   @override
+  String get appUpdateNotesAction => 'Что нового';
+
+  @override
   String appUpdateNotes(String version) {
     return 'Что нового в Kelivo $version';
   }
@@ -21048,7 +21205,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get appControlAskBody =>
-      'Удаление, замена учётных данных, смена адресов, локальные команды MCP, запланированные задачи и массовые изменения требуют подтверждения.';
+      'Удаление, замена учётных данных, изменение адресов, локальные команды MCP, запланированные задачи, повышение лимитов подзадач и массовые изменения требуют подтверждения.';
 
   @override
   String get appControlLimitsTitle => 'Вне его разрешений';
@@ -21160,6 +21317,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Изменение отменено, но чат не смог сохранить обновлённое состояние этого шага.';
 
   @override
+  String get toolApprovalFullAccessScope =>
+      'Одобряет ожидающие запросы для родительского чата и всех его подзадач.';
+
+  @override
+  String get appControlSubagentLimit =>
+      'Повышение этого лимита влияет на всех ассистентов и может увеличить расходы на использование.';
+
+  @override
   String get subagentDelegation => 'Делегирование';
 
   @override
@@ -21185,6 +21350,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentRoster => 'Доступные субагенты';
+
+  @override
+  String get subagentRosterEmpty =>
+      'Выберите хотя бы одного субагента для делегирования задач.';
 
   @override
   String get subagentGeneral => 'Универсальный субагент';
@@ -21222,27 +21391,38 @@ class AppLocalizationsRu extends AppLocalizations {
   String get subagentConcurrency => 'Одновременные подзадачи';
 
   @override
-  String get subagentRounds => 'Запросов к модели на подзадачу';
+  String get subagentRounds => 'Запросов модели за запуск';
 
   @override
-  String get subagentModelChoices => 'Доступные модели';
+  String get subagentRoundsHelp =>
+      'В многораундовых задачах последний запрос зарезервирован для отчёта. При достижении лимита главный ассистент может один раз продолжить задачу с новым лимитом запросов.';
+
+  @override
+  String get subagentModelChoices => 'Переопределения моделей';
 
   @override
   String get subagentModelChoicesHelp =>
-      'Основной ассистент может выбрать из ваших избранных по запросу.';
+      'Родительский ассистент может указывать только те модели, которые вы выбрали здесь. Если оставить поле пустым, общие субагенты используют текущую модель чата, а другие ассистенты — свои модели по умолчанию.';
 
   @override
   String subagentModelChoicesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count избранных',
-      many: '$count избранных',
-      few: '$count избранные',
-      one: '$count избранная',
+      other: '$count выбрано',
+      many: '$count выбрано',
+      few: '$count выбрано',
+      one: '$count выбрана',
+      zero: 'Не выбрано',
     );
     return '$_temp0';
   }
+
+  @override
+  String get modelSelectSheetClearSelection => 'Очистить';
+
+  @override
+  String get modelSelectSheetSelected => 'Выбрано';
 
   @override
   String get subagentPlanning => 'Разделение задачи';
@@ -21301,7 +21481,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get subagentStop => 'Остановить подзадачу';
 
   @override
-  String get subagentContinue => 'Продолжить подзадачу';
+  String get subagentContinue => 'Продолжить и отчитаться главному ассистенту';
 
   @override
   String get subagentFollowUp => 'Задать уточняющий вопрос';
@@ -21346,7 +21526,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentContinuePrompt =>
-      'Продолжи поставленную задачу с учётом уже проделанной работы и верни свой вывод.';
+      'Продолжи назначенную задачу с текущего места и верни свой вывод.';
 
   @override
   String get subagentUsagePurpose => 'Подзадача';
@@ -21358,4 +21538,480 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentSend => 'Отправить инструкции';
+
+  @override
+  String get memoryInsightsTitle => 'Что известно о вас';
+
+  @override
+  String get memoryInsightsSubtitle =>
+      'Выученное из диалогов и выводы показываются отдельно. Если источник перестаёт действовать, запись скрывается.';
+
+  @override
+  String get memoryInsightsEmpty =>
+      'Для этого ассистента пока нет автоматических воспоминаний. При включённой долгосрочной памяти и автообучении обработка начинается после сохранения ответа.';
+
+  @override
+  String get memoryInsightsUnavailable =>
+      'Сейчас память недоступна для чтения: она может быть отключена, не разрешена или временно недоступна.';
+
+  @override
+  String get memoryInsightsExplicitSection => 'Явные указания';
+
+  @override
+  String get memoryInsightsLearnedSection => 'Выучено из диалогов';
+
+  @override
+  String get memoryInsightsClaimsSection => 'Обобщённые выводы';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return 'Источников: $count';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return 'Из $count диалогов';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return 'На основе фактов: $count';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return 'Когда: $when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return 'Исключения: $exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => 'Исправлено вами';
+
+  @override
+  String get memoryInsightsObserveBadge => 'Наблюдение';
+
+  @override
+  String get memoryInsightsFactBadge => 'Факт';
+
+  @override
+  String get memoryInsightsCorrectionBadge => 'Исправление';
+
+  @override
+  String get memoryInsightsClaimBadge => 'Вывод системы';
+
+  @override
+  String get memoryInsightsClaimPreference => 'Склонность';
+
+  @override
+  String get memoryInsightsClaimRule => 'Правило';
+
+  @override
+  String get memoryInsightsClaimBackground => 'Подтверждённый контекст';
+
+  @override
+  String get memoryInsightsClaimProject => 'Текущий проект';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      'Сохранение заменит это автоматическое воспоминание вашим ручным. Выводы, опиравшиеся на старое содержимое, перестанут использоваться.';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      'После удаления воспоминание перестанет использоваться в ответах, а опирающиеся на него выводы — применяться. Диалоги и ручные воспоминания не удаляются.';
+
+  @override
+  String get memoryInsightsSaved => 'Сохранено';
+
+  @override
+  String get memoryInsightsDeleted => 'Удалено';
+
+  @override
+  String get memoryInsightsWriteConflict =>
+      'Это воспоминание успело измениться. Список обновлён — проверьте запись перед повторным изменением.';
+
+  @override
+  String get memoryInsightsWriteDenied =>
+      'Сейчас нет разрешения изменять это воспоминание.';
+
+  @override
+  String get memoryInsightsWriteNotFound =>
+      'Этого воспоминания больше нет. Список обновлён.';
+
+  @override
+  String get memoryInsightsWriteFailed =>
+      'Изменение не сохранено. Попробуйте ещё раз.';
+
+  @override
+  String get memoryInsightsConsolidateHint =>
+      'Упорядочивает только уже сохранённые автоматические воспоминания и не перечитывает историю переписки.';
+
+  @override
+  String get memoryInsightsConsolidateDone => 'Обобщённые выводы обновлены';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged =>
+      'Нет новых изменений для упорядочивания. старые диалоги повторно не читаются.';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial =>
+      'Пока нет сохранённых фактов для упорядочивания.';
+
+  @override
+  String get memoryInsightsConsolidateFailed =>
+      'Упорядочивание не завершено. Попробуйте позже.';
+
+  @override
+  String get memoryInsightsConsolidateDenied =>
+      'Текущие разрешения памяти или настройки модели не позволяют выполнить упорядочивание.';
+
+  @override
+  String get memoryInsightsConsolidateStale =>
+      'Сохранённые воспоминания изменились во время обработки. Ничего не записано; попробуйте снова.';
+
+  @override
+  String get memoryInsightsModelLabel => 'Модель памяти';
+
+  @override
+  String get memoryInsightsStatusLabel => 'Состояние обучения';
+
+  @override
+  String get memoryInsightsStatusDisabled => 'Долгосрочная память отключена';
+
+  @override
+  String get memoryInsightsStatusAutoOff => 'Автоматическое обучение отключено';
+
+  @override
+  String get memoryInsightsStatusRunning => 'Упорядочивание сохранённой памяти';
+
+  @override
+  String get memoryInsightsStatusWaiting => 'Продолжит после сохранения ответа';
+
+  @override
+  String get memoryInsightsStatusBlocked =>
+      'Задача обучения приостановлена и требует проверки';
+
+  @override
+  String get memoryInsightsStatusIdle => 'Нет диалогов, ожидающих обработки';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return 'Последний успех: $when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => 'Посмотреть источники';
+
+  @override
+  String get memoryInsightsSourcesTitle => 'Источники этой памяти';
+
+  @override
+  String get memoryInsightsSourcesEmpty => 'Нет доступных источников.';
+
+  @override
+  String get memoryInsightsSourcesPrivacy =>
+      'Показаны только всё ещё доступные фрагменты; при каждом открытии доступ проверяется заново.';
+
+  @override
+  String get memoryInsightsClearAutomatic => 'Очистить изученную память';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle => 'Очистить изученную память?';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      'Будут удалены всё изученное автоматически, производные выводы и ожидающие задачи обучения. Сохранённые вручную воспоминания, исходные чаты и исключённые источники останутся. Отменить нельзя.';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return 'Очищено изученных воспоминаний: $count';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => 'Недавние обсуждения';
+
+  @override
+  String get memoryInsightsRecentDisabled =>
+      'Продолжение недавних обсуждений для этого помощника отключено.';
+
+  @override
+  String get memoryInsightsRecentEmpty => 'Нет недавних обсуждений для показа.';
+
+  @override
+  String get memoryInsightsRecentUntitled => 'Беседа без названия';
+
+  @override
+  String get memoryInsightsRecentRemove => 'Не использовать';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle =>
+      'Перестать использовать это недавнее обсуждение?';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      'Оно больше не будет использоваться для подсказок о недавнем контексте и фрагментов-источников. Чат и сохранённые воспоминания сохранятся.';
+
+  @override
+  String get memoryInsightsRecentRemoved =>
+      'Обсуждение больше не используется.';
+
+  @override
+  String get memoryInsightsRebuildButton => 'Перестроить выводы';
+
+  @override
+  String get memoryInsightsRebuildTitle => 'Перестроить выведенные заключения?';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      'Будут перестроены выведенные заключения только на основе сохранённых и всё ещё действительных воспоминаний. В одном пакете до 6 фактов, поэтому модель памяти может вызываться несколько раз с соответствующей оплатой. Переписка заново не читается. Текущие заключения заменяются только после успешного завершения всех пакетов. Перестройку можно остановить; готовые пакеты сохраняются, чтобы продолжить позже.';
+
+  @override
+  String get memoryInsightsRebuildStart => 'Начать перестройку';
+
+  @override
+  String get memoryInsightsRebuildPreparing => 'Подготовка перестройки…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return 'Перестройка выводов: завершено $completed из $total пакетов';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => 'Остановить перестройку';
+
+  @override
+  String get memoryInsightsRebuildCancelling =>
+      'Остановка после текущего пакета…';
+
+  @override
+  String get memoryInsightsRebuildCancelled =>
+      'Перестройка остановлена. Готовые пакеты сохранены, чтобы продолжить позже.';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return 'В прошлой перестройке завершено $completed из $total пакетов. Можно продолжить.';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone => 'Выведенные заключения перестроены.';
+
+  @override
+  String get memoryInsightsRebuildFailed =>
+      'Перестройка не завершена. Текущие заключения сохранены, готовые пакеты можно продолжить.';
+
+  @override
+  String get memoryInsightsReviewTitle => 'Требует проверки';
+
+  @override
+  String get memoryInsightsReviewNotice =>
+      'Эти предложения не применены и никогда не используются как память.';
+
+  @override
+  String get memoryInsightsReviewUnresolved =>
+      'Не удалось однозначно найти прежний элемент, который это должно исправить.';
+
+  @override
+  String get memoryInsightsReviewProtected =>
+      'Цель защищена вашей ручной правкой.';
+
+  @override
+  String get memoryInsightsReviewMissing => 'Не указана цель для исправления.';
+
+  @override
+  String get memoryInsightsReviewOther =>
+      'Это предложение требует вашего подтверждения.';
+
+  @override
+  String get memoryInsightsReviewDismiss => 'Отклонить';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => 'Отклонить это предложение?';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm =>
+      'Оно будет удалено из списка проверки и не сохранится как память.';
+
+  @override
+  String get memoryInsightsReviewDismissed => 'Предложение отклонено.';
+
+  @override
+  String get memoryInsightsForgetButton => 'Забыть источники';
+
+  @override
+  String get memoryInsightsForgetTitle => 'Забыть и исключить эти источники?';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return 'Будут скрыты изученные факты: $facts, выведенные заключения: $claims, а исходные сообщения и копии исключены. Переписка и ручные воспоминания сохранятся. Не найдено целей: $unresolved.';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => 'Источники исключены из памяти.';
+
+  @override
+  String get memoryInsightsForgetUnavailable =>
+      'Сейчас эти источники нельзя исключить.';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      'Сообщения в этом необработанном окне больше не будут изучаться автоматически. Переписка и сохранённые воспоминания сохранятся.';
+
+  @override
+  String get memoryInsightsReviewAdopt => 'Сохранить как ручную память';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact =>
+      'Сохранённый текст станет ручной памятью этого ассистента и будет удалён из списка проверки.';
+
+  @override
+  String get memoryInsightsReviewConflict =>
+      'Это противоречит другой сохранённой памяти. Изменение не применено автоматически; проверьте оба варианта и выберите.';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle =>
+      'Изолированная память не поддерживает эту область записи';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      'Автоматическое обучение этого ассистента приостановлено. После перехода к режиму «только этот ассистент» учитываются лишь будущие разрешённые сообщения: старые воспоминания не переносятся, история не пересканируется, существующие исключения не снимаются, а право ручной глобальной записи меняется вместе с настройкой.';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => 'Перейти к этому ассистенту';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle =>
+      'Прежний прогресс памяти нельзя продолжить автоматически';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      'Предыдущий прогресс памяти этого ассистента нельзя безопасно перенести в новый движок, поэтому автоматическое обучение приостановлено. Старые чаты не изменены и не удалены, а уже сохранённые воспоминания по-прежнему можно просматривать и изменять здесь.';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      'Старые сообщения и прежний прогресс памяти не будут импортированы или изучены заново, а прежние исключения и ручные воспоминания сохранятся. Этот ассистент будет учиться только на новых сообщениях, начиная с текущего момента.';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction => 'Учить только новые сообщения';
+
+  @override
+  String get memoryInsightsPartialDone =>
+      'Some conclusions were saved; other candidates lacked valid evidence or failed validation.';
+
+  @override
+  String get memoryInsightsNoNewClaims =>
+      'This organization pass produced no new inferred conclusions.';
+
+  @override
+  String get memoryInsightsDiagModel =>
+      'No usable memory-model response was received. Check the model configuration or network and try again.';
+
+  @override
+  String get memoryInsightsDiagEmpty =>
+      'The memory model returned empty content; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagTruncated =>
+      'The memory model output was truncated; this run was not committed. Try again.';
+
+  @override
+  String get memoryInsightsDiagFormat =>
+      'The memory-model response format could not be parsed; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagEvidence =>
+      'Proposed conclusions lacked valid evidence or failed validation; existing conclusions remain.';
+
+  @override
+  String get memoryInsightsDiagForbidden =>
+      'The model output contained content that cannot be persisted; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagSave =>
+      'Reading material or saving cognition failed; existing conclusions remain.';
+
+  @override
+  String get memoryInsightsStatusLoading => 'Reading learning status…';
+
+  @override
+  String get memoryInsightsStatusReadFailed =>
+      'Could not read learning status. Refresh to try again.';
+
+  @override
+  String get memoryInsightsStatusNotStarted =>
+      'No new conversation has been learned yet';
+
+  @override
+  String get memoryInsightsStatusIdleDone => 'Processed; currently idle';
+
+  @override
+  String get memoryInsightsOrganizedLabel => 'Cognition organization';
+
+  @override
+  String get memoryInsightsOrganizedNever => 'Not run yet';
+
+  @override
+  String get memoryInsightsOrganizedDone => 'Completed';
+
+  @override
+  String get memoryInsightsOrganizedNoNew => 'No new conclusions';
+
+  @override
+  String get memoryInsightsOrganizedFailed => 'Failed';
+
+  @override
+  String get memoryInsightsLastCompletedLabel => 'Last learned';
+
+  @override
+  String get memoryInsightsLastOrganizedLabel => 'Last organized';
+
+  @override
+  String memoryInsightsDiagBatch(int index, int total) {
+    return 'Reached batch $index of $total';
+  }
+
+  @override
+  String get memoryInsightsSelectionNone =>
+      'No actual outbound memory selection has been recorded yet.';
+
+  @override
+  String get memoryInsightsSelectionTitle => 'Latest actual memory selection';
+
+  @override
+  String get memoryInsightsSelectionEmpty =>
+      'The latest actual send injected no memory.';
+
+  @override
+  String memoryInsightsSelectionSummary(
+    int instructions,
+    int facts,
+    int claims,
+    int recent,
+    int core,
+  ) {
+    return '$instructions long-term instructions · $facts facts · $claims conclusions · $recent recent continuity · $core core-context parts';
+  }
+
+  @override
+  String get memoryInsightsSelectionClarify =>
+      'This request asked for clarification because candidates were ambiguous.';
+
+  @override
+  String get memoryInsightsSelectionExcluded =>
+      'Some material was not injected because of permission, validity or budget.';
+
+  @override
+  String get memoryInsightsClaimsEmpty =>
+      'No stable inferred conclusions yet. They form gradually from explicit facts and evidence across conversations.';
+
+  @override
+  String get memoryInsightsOrganizeNow => 'Organize now';
+
+  @override
+  String get memoryInsightsAdvanced => 'Advanced';
+
+  @override
+  String get memoryEntryActionMore => 'More';
 }

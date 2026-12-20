@@ -4451,7 +4451,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelSpecFormMaxOutput => 'Max output';
 
   @override
-  String get modelSpecFormPricingSection => 'Pricing / 1M';
+  String get modelSpecFormPricingSection => 'Pricing';
+
+  @override
+  String get modelSpecFormPerRequestHint =>
+      'Each model request costs the same. A reply that uses tools may require several requests.';
 
   @override
   String get modelSpecFormPricingInput => 'Input';
@@ -4585,6 +4589,125 @@ class AppLocalizationsEn extends AppLocalizations {
   String get providerDetailPageModelsTab => 'Models';
 
   @override
+  String get providerDetailWebsite => 'Website';
+
+  @override
+  String get providerDetailBuy => 'Buy';
+
+  @override
+  String get providerDetailEditName => 'Edit name';
+
+  @override
+  String get providerDetailChangeAvatar => 'Change icon';
+
+  @override
+  String get providerDetailEnabled => 'Enabled';
+
+  @override
+  String get providerDetailDisabled => 'Disabled';
+
+  @override
+  String get providerDetailBalanceOff => 'Off';
+
+  @override
+  String get providerDetailBalanceFailed => 'Query failed';
+
+  @override
+  String get providerDetailConnection => 'Connection';
+
+  @override
+  String get providerDetailInterface => 'API';
+
+  @override
+  String get providerDetailResponsesTitle => 'Response API';
+
+  @override
+  String get providerDetailResponsesHint => 'Send requests to /responses';
+
+  @override
+  String get providerDetailCacheKeyHint =>
+      'Include prompt_cache_key if supported';
+
+  @override
+  String get providerDetailVertexHint =>
+      'Use a region, project ID and service account JSON';
+
+  @override
+  String get providerDetailClaudeCacheHint =>
+      'Include cache_control for Claude requests';
+
+  @override
+  String get providerDetailMultiKeyHint =>
+      'Rotate keys using the load balancing strategy';
+
+  @override
+  String get providerDetailMoreHint =>
+      'Context window, request budget, proxy, custom requests and pricing';
+
+  @override
+  String get providerDetailTestHeading => 'Connection test';
+
+  @override
+  String get providerDetailUntested => 'Not tested yet';
+
+  @override
+  String get providerDetailTestHint =>
+      'Send a minimal request to check the key and URL';
+
+  @override
+  String get providerDetailAwaiting => 'Waiting for the provider';
+
+  @override
+  String get providerDetailTestFailed => 'Test failed';
+
+  @override
+  String get providerDetailModified => 'Configuration changed';
+
+  @override
+  String get providerDetailRetestHint => 'Changes haven’t been tested yet';
+
+  @override
+  String get providerDetailTestModel => 'Test model';
+
+  @override
+  String get providerDetailRequestDetails => 'Request details';
+
+  @override
+  String get providerDetailResponse => 'Response';
+
+  @override
+  String get providerDetailSearch => 'Search models';
+
+  @override
+  String providerDetailMatches(int count) {
+    return '$count matches';
+  }
+
+  @override
+  String providerDetailNoMatch(String query) {
+    return 'No model IDs contain “$query”';
+  }
+
+  @override
+  String providerDetailEmptyHint(String provider) {
+    return 'Fetch available models from $provider or enter a model ID manually.';
+  }
+
+  @override
+  String get providerDetailManualAdd => 'Add manually';
+
+  @override
+  String get providerDetailStream => 'Stream';
+
+  @override
+  String providerDetailRemoved(String model) {
+    return 'Removed $model';
+  }
+
+  @override
+  String get providerDetailRestored => 'Restored';
+
+  @override
   String get providerDetailPageMore => 'More';
 
   @override
@@ -4612,6 +4735,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       'Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.';
+
+  @override
+  String get providerSponsorLaysoAiDescription =>
+      'Use one API key for Claude, GPT, Gemini, DeepSeek, Grok, Codex, and more. LAYSO AI is fully compatible with the OpenAI API and uses smart routing to connect to Kelivo and other AI clients. Pay as you go without a subscription. Select models cost less than 10% of the official price. Sign up to get 1🍪. When a friend signs up through your invite, you each get 1🍪, and you earn a commission every time they top up.';
 
   @override
   String get providerSponsorX6AiDescription =>
@@ -6585,6 +6712,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ttsServicesVolcengineApiKeyLabel => 'Doubao Speech API Key';
+
+  @override
+  String get ttsServicesVolcengineApiKeyHint => 'X-Api-Key only';
 
   @override
   String ttsServicesVolcengineVoice(String voice) {
@@ -19038,6 +19168,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get creationQuality => 'Quality';
 
   @override
+  String get creationStandardQuality => 'Standard';
+
+  @override
+  String get creationHdQuality => 'HD';
+
+  @override
   String get creationLowQuality => 'Low';
 
   @override
@@ -19081,8 +19217,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Larger batches are split into multiple requests and kept in one group.';
 
   @override
+  String get creationSplitLayers => 'Split into layers';
+
+  @override
+  String get creationLayerCount => 'Target layers';
+
+  @override
+  String get creationLayerHelp =>
+      'Add one reference image. The model returns a background and transparent PNG layers in one request. The actual count may vary and each layer may be billed separately.';
+
+  @override
+  String get creationLayerPrompt =>
+      'Optional: describe which elements to separate';
+
+  @override
   String get creationGeminiCountHelp =>
-      'Gemini may return a different number of images than requested. Choose the total in Creation. Kelivo requests one image at a time and groups the results.';
+      'Gemini may return several images at once. Kelivo keeps them all and stops sending requests once it reaches the selected total.';
 
   @override
   String get creationReferenceLimit => 'Reference images';
@@ -19559,6 +19709,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get creationLocalToolTitle => 'Image generation';
+
+  @override
+  String get creationToolDefaultsHelp =>
+      'These defaults apply to this assistant and image model. Ask for different settings in chat to override them for one request.';
 
   @override
   String get creationLocalToolHelp =>
@@ -20147,6 +20301,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appUpdateWhatsNew => 'See what changed';
 
   @override
+  String get appUpdateNotesAction => 'What’s new';
+
+  @override
   String appUpdateNotes(String version) {
     return 'What’s new in Kelivo $version';
   }
@@ -20643,7 +20800,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appControlAskBody =>
-      'Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, and bulk edits ask for approval.';
+      'Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, higher subtask limits, and bulk edits ask for approval.';
 
   @override
   String get appControlLimitsTitle => 'Outside its permissions';
@@ -20751,6 +20908,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'The change was undone, but the chat could not save the updated step.';
 
   @override
+  String get toolApprovalFullAccessScope =>
+      'Approves pending requests for the parent chat and all its subtasks.';
+
+  @override
+  String get appControlSubagentLimit =>
+      'Raising this limit affects all assistants and may increase usage costs.';
+
+  @override
   String get subagentDelegation => 'Delegation';
 
   @override
@@ -20776,6 +20941,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subagentRoster => 'Available subagents';
+
+  @override
+  String get subagentRosterEmpty =>
+      'Select at least one subagent to delegate tasks.';
 
   @override
   String get subagentGeneral => 'General subagent';
@@ -20811,25 +20980,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subagentConcurrency => 'Concurrent subtasks';
 
   @override
-  String get subagentRounds => 'Model requests per subtask';
+  String get subagentRounds => 'Model requests per run';
 
   @override
-  String get subagentModelChoices => 'Available models';
+  String get subagentRoundsHelp =>
+      'For multi-round tasks, the last request is reserved for reporting. At the limit, the main assistant can resume the task once with a fresh request budget.';
+
+  @override
+  String get subagentModelChoices => 'Model overrides';
 
   @override
   String get subagentModelChoicesHelp =>
-      'The parent assistant can choose from your favorites on request.';
+      'The parent assistant can only specify models you select here. If you leave this empty, general subagents use the current chat model and other assistants use their own default.';
 
   @override
   String subagentModelChoicesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count favorites',
-      one: '1 favorite',
+      other: '$count selected',
+      zero: 'None',
     );
     return '$_temp0';
   }
+
+  @override
+  String get modelSelectSheetClearSelection => 'Clear';
+
+  @override
+  String get modelSelectSheetSelected => 'Selected';
 
   @override
   String get subagentPlanning => 'Splitting the task';
@@ -20884,7 +21063,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subagentStop => 'Stop subtask';
 
   @override
-  String get subagentContinue => 'Continue subtask';
+  String get subagentContinue =>
+      'Continue and report back to the main assistant';
 
   @override
   String get subagentFollowUp => 'Ask a follow-up';
@@ -20939,4 +21119,482 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subagentSend => 'Send instructions';
+
+  @override
+  String get memoryInsightsTitle => 'What it knows about you';
+
+  @override
+  String get memoryInsightsSubtitle =>
+      'What was learned from chats and inferred conclusions are shown separately. Items disappear when their sources are no longer valid.';
+
+  @override
+  String get memoryInsightsEmpty =>
+      'Nothing has been learned for this assistant yet. With memory and automatic learning enabled, processing starts after a chat reply is saved.';
+
+  @override
+  String get memoryInsightsUnavailable =>
+      'Memory can\'t be read right now. It may be disabled, unauthorized, or temporarily unavailable.';
+
+  @override
+  String get memoryInsightsExplicitSection => 'Explicit instructions';
+
+  @override
+  String get memoryInsightsLearnedSection => 'Learned from chats';
+
+  @override
+  String get memoryInsightsClaimsSection => 'Inferred patterns';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return 'Sources: $count';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return 'From $count conversations';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return 'Based on $count facts';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return 'When: $when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return 'Exceptions: $exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => 'Corrected by you';
+
+  @override
+  String get memoryInsightsObserveBadge => 'Observation';
+
+  @override
+  String get memoryInsightsFactBadge => 'Fact';
+
+  @override
+  String get memoryInsightsCorrectionBadge => 'Correction';
+
+  @override
+  String get memoryInsightsClaimBadge => 'Inferred';
+
+  @override
+  String get memoryInsightsClaimPreference => 'Preference';
+
+  @override
+  String get memoryInsightsClaimRule => 'Rule';
+
+  @override
+  String get memoryInsightsClaimBackground => 'Confirmed background';
+
+  @override
+  String get memoryInsightsClaimProject => 'Ongoing project';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      'Saving replaces this automatic memory with a manual memory of yours. Inferences that relied on the old content stop being used.';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      'After deletion it will no longer be used in replies, and inferences that rely on it will stop being used. Chats and manual memories are not deleted.';
+
+  @override
+  String get memoryInsightsSaved => 'Saved';
+
+  @override
+  String get memoryInsightsDeleted => 'Deleted';
+
+  @override
+  String get memoryInsightsWriteConflict =>
+      'This memory changed in the meantime. The list was refreshed; review it before editing again.';
+
+  @override
+  String get memoryInsightsWriteDenied =>
+      'You don\'t have permission to change this memory right now.';
+
+  @override
+  String get memoryInsightsWriteNotFound =>
+      'This memory no longer exists. The list was refreshed.';
+
+  @override
+  String get memoryInsightsWriteFailed =>
+      'The change wasn\'t saved. Please try again.';
+
+  @override
+  String get memoryInsightsConsolidateHint =>
+      'Only organizes already saved automatic memory. It does not reread chat history.';
+
+  @override
+  String get memoryInsightsConsolidateDone => 'Inferred patterns updated';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged =>
+      'No new changes to organize. This does not reread old chats.';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial =>
+      'No saved facts to organize yet.';
+
+  @override
+  String get memoryInsightsConsolidateFailed =>
+      'Organizing didn\'t finish. Please try again later.';
+
+  @override
+  String get memoryInsightsConsolidateDenied =>
+      'Organizing isn\'t available with the current memory permissions or model.';
+
+  @override
+  String get memoryInsightsConsolidateStale =>
+      'Saved memory changed during processing. Nothing was written; try again.';
+
+  @override
+  String get memoryInsightsModelLabel => 'Memory model';
+
+  @override
+  String get memoryInsightsStatusLabel => 'Learning status';
+
+  @override
+  String get memoryInsightsStatusDisabled => 'Long-term memory is off';
+
+  @override
+  String get memoryInsightsStatusAutoOff => 'Automatic learning is off';
+
+  @override
+  String get memoryInsightsStatusRunning => 'Organizing saved memory';
+
+  @override
+  String get memoryInsightsStatusWaiting =>
+      'Continues after the chat reply is saved';
+
+  @override
+  String get memoryInsightsStatusBlocked =>
+      'A learning task is paused and needs review';
+
+  @override
+  String get memoryInsightsStatusIdle =>
+      'No conversations waiting to be processed';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return 'Last succeeded: $when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => 'View sources';
+
+  @override
+  String get memoryInsightsSourcesTitle => 'Sources for this memory';
+
+  @override
+  String get memoryInsightsSourcesEmpty => 'No sources are still accessible.';
+
+  @override
+  String get memoryInsightsSourcesPrivacy =>
+      'Only excerpts that are still accessible are shown. Each opening is checked again.';
+
+  @override
+  String get memoryInsightsClearAutomatic => 'Clear learned memory';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle => 'Clear learned memory?';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      'This deletes everything learned automatically, derived conclusions and pending learning tasks. Your manually saved memories, original chats and excluded sources are kept. This cannot be undone.';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return 'Cleared $count learned memories';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => 'Recent discussions';
+
+  @override
+  String get memoryInsightsRecentDisabled =>
+      'Recent discussion recall is off for this assistant.';
+
+  @override
+  String get memoryInsightsRecentEmpty => 'No recent discussions can be shown.';
+
+  @override
+  String get memoryInsightsRecentUntitled => 'Untitled conversation';
+
+  @override
+  String get memoryInsightsRecentRemove => 'Stop using';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle =>
+      'Stop using this recent discussion?';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      'It will no longer be used for continuity hints or source excerpts. Your chat and saved memories are kept.';
+
+  @override
+  String get memoryInsightsRecentRemoved => 'Removed from recent discussions.';
+
+  @override
+  String get memoryInsightsRebuildButton => 'Rebuild conclusions';
+
+  @override
+  String get memoryInsightsRebuildTitle => 'Rebuild inferred conclusions?';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      'This reorganizes inferred conclusions using only saved, still-valid memories. Each batch covers up to 6 facts and can call the memory model, possibly several times and at corresponding cost. Chats are not reread. Existing conclusions are replaced only after every batch succeeds. You can stop during the rebuild; finished batches are kept so you can continue later.';
+
+  @override
+  String get memoryInsightsRebuildStart => 'Start rebuild';
+
+  @override
+  String get memoryInsightsRebuildPreparing => 'Preparing rebuild…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return 'Rebuilding conclusions: $completed of $total batches completed';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => 'Stop rebuild';
+
+  @override
+  String get memoryInsightsRebuildCancelling =>
+      'Stopping after the current batch…';
+
+  @override
+  String get memoryInsightsRebuildCancelled =>
+      'Rebuild stopped. Finished batches are kept so you can continue later.';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return 'Last rebuild completed $completed of $total batches. You can continue.';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone => 'Inferred conclusions were rebuilt.';
+
+  @override
+  String get memoryInsightsRebuildFailed =>
+      'Rebuild did not finish. Existing conclusions are kept and finished batches can be continued.';
+
+  @override
+  String get memoryInsightsReviewTitle => 'Needs review';
+
+  @override
+  String get memoryInsightsReviewNotice =>
+      'These suggestions were not applied and are never used as memory.';
+
+  @override
+  String get memoryInsightsReviewUnresolved =>
+      'The earlier item this would correct could not be located uniquely.';
+
+  @override
+  String get memoryInsightsReviewProtected =>
+      'The target is protected by your manual correction.';
+
+  @override
+  String get memoryInsightsReviewMissing =>
+      'No target to correct was provided.';
+
+  @override
+  String get memoryInsightsReviewOther =>
+      'This suggestion needs your confirmation.';
+
+  @override
+  String get memoryInsightsReviewDismiss => 'Dismiss';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => 'Dismiss this suggestion?';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm =>
+      'It will be removed from review and will not be saved as memory.';
+
+  @override
+  String get memoryInsightsReviewDismissed => 'Suggestion dismissed.';
+
+  @override
+  String get memoryInsightsForgetButton => 'Forget sources';
+
+  @override
+  String get memoryInsightsForgetTitle => 'Forget and exclude these sources?';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return 'This hides $facts learned facts and $claims inferred conclusions, and excludes their source messages and copies. Chats and manual memories are kept. Unresolved targets: $unresolved.';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => 'Sources excluded from memory.';
+
+  @override
+  String get memoryInsightsForgetUnavailable =>
+      'These sources cannot be excluded right now.';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      'Messages in this unprocessed window will no longer be learned automatically. Chats and saved memories are kept.';
+
+  @override
+  String get memoryInsightsReviewAdopt => 'Save as manual memory';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact =>
+      'Saves the edited text as a manual memory for this assistant and removes this suggestion from review.';
+
+  @override
+  String get memoryInsightsReviewConflict =>
+      'This conflicts with another saved memory. It was not applied automatically; review both and choose.';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle =>
+      'Isolated memory doesn\'t support this write scope';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      'Automatic learning is paused for this assistant. Migrating to this assistant only learns from future authorized messages; it does not move old memories, rescan history, or revoke existing exclusions, and manual global write permission changes with the setting.';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => 'Migrate to this assistant';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle =>
+      'Earlier memory progress can\'t be resumed automatically';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      'This assistant\'s earlier memory progress can\'t be safely mapped to the new engine, so automatic learning is paused. No old chats were changed or deleted, and memories you already saved can still be viewed and managed here.';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      'Old messages and earlier memory progress won\'t be imported or learned again, and your old exclusions and manual memories are kept. Only new messages from now on will be learned for this assistant.';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction => 'Learn new messages only';
+
+  @override
+  String get memoryInsightsPartialDone =>
+      'Some conclusions were saved; other candidates lacked valid evidence or failed validation.';
+
+  @override
+  String get memoryInsightsNoNewClaims =>
+      'This organization pass produced no new inferred conclusions.';
+
+  @override
+  String get memoryInsightsDiagModel =>
+      'No usable memory-model response was received. Check the model configuration or network and try again.';
+
+  @override
+  String get memoryInsightsDiagEmpty =>
+      'The memory model returned empty content; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagTruncated =>
+      'The memory model output was truncated; this run was not committed. Try again.';
+
+  @override
+  String get memoryInsightsDiagFormat =>
+      'The memory-model response format could not be parsed; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagEvidence =>
+      'Proposed conclusions lacked valid evidence or failed validation; existing conclusions remain.';
+
+  @override
+  String get memoryInsightsDiagForbidden =>
+      'The model output contained content that cannot be persisted; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagSave =>
+      'Reading material or saving cognition failed; existing conclusions remain.';
+
+  @override
+  String get memoryInsightsStatusLoading => 'Reading learning status…';
+
+  @override
+  String get memoryInsightsStatusReadFailed =>
+      'Could not read learning status. Refresh to try again.';
+
+  @override
+  String get memoryInsightsStatusNotStarted =>
+      'No new conversation has been learned yet';
+
+  @override
+  String get memoryInsightsStatusIdleDone => 'Processed; currently idle';
+
+  @override
+  String get memoryInsightsOrganizedLabel => 'Cognition organization';
+
+  @override
+  String get memoryInsightsOrganizedNever => 'Not run yet';
+
+  @override
+  String get memoryInsightsOrganizedDone => 'Completed';
+
+  @override
+  String get memoryInsightsOrganizedNoNew => 'No new conclusions';
+
+  @override
+  String get memoryInsightsOrganizedFailed => 'Failed';
+
+  @override
+  String get memoryInsightsLastCompletedLabel => 'Last learned';
+
+  @override
+  String get memoryInsightsLastOrganizedLabel => 'Last organized';
+
+  @override
+  String memoryInsightsDiagBatch(int index, int total) {
+    return 'Reached batch $index of $total';
+  }
+
+  @override
+  String get memoryInsightsSelectionNone =>
+      'No actual outbound memory selection has been recorded yet.';
+
+  @override
+  String get memoryInsightsSelectionTitle => 'Latest actual memory selection';
+
+  @override
+  String get memoryInsightsSelectionEmpty =>
+      'The latest actual send injected no memory.';
+
+  @override
+  String memoryInsightsSelectionSummary(
+    int instructions,
+    int facts,
+    int claims,
+    int recent,
+    int core,
+  ) {
+    return '$instructions long-term instructions · $facts facts · $claims conclusions · $recent recent continuity · $core core-context parts';
+  }
+
+  @override
+  String get memoryInsightsSelectionClarify =>
+      'This request asked for clarification because candidates were ambiguous.';
+
+  @override
+  String get memoryInsightsSelectionExcluded =>
+      'Some material was not injected because of permission, validity or budget.';
+
+  @override
+  String get memoryInsightsClaimsEmpty =>
+      'No stable inferred conclusions yet. They form gradually from explicit facts and evidence across conversations.';
+
+  @override
+  String get memoryInsightsOrganizeNow => 'Organize now';
+
+  @override
+  String get memoryInsightsAdvanced => 'Advanced';
+
+  @override
+  String get memoryEntryActionMore => 'More';
 }

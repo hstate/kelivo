@@ -70,10 +70,14 @@ class Assistant {
   final List<String> mcpServerIds; // bound MCP server IDs
   final bool allowConversationMcp;
   final bool delegationEnabled;
+  final bool generalSubagentEnabled;
   final List<String> delegateAssistantIds;
   final bool availableAsSubagent;
   final String subagentDescription;
   final List<String> localToolIds; // enabled local tool IDs
+  /// Generation defaults keyed by provider and image model, separate from Creation drafts.
+  final Map<String, Map<String, String>> imageToolDefaults;
+
   /// Default workspace for new conversations started with this assistant.
   final String? defaultWorkspaceId;
 
@@ -144,10 +148,12 @@ class Assistant {
     this.mcpServerIds = const <String>[],
     this.allowConversationMcp = false,
     this.delegationEnabled = false,
+    this.generalSubagentEnabled = true,
     this.delegateAssistantIds = const <String>[],
     this.availableAsSubagent = false,
     this.subagentDescription = '',
     this.localToolIds = const <String>[],
+    this.imageToolDefaults = const {},
     this.defaultWorkspaceId,
     this.defaultWorkspaceSetup = DefaultWorkspaceSetup.automatic,
     this.defaultWorkspaceChangeToken,
@@ -167,7 +173,10 @@ class Assistant {
     this.autoOrganizeMemory = false,
     this.memoryOrganizeEveryNTurns = defaultMemoryOrganizeEveryNTurns,
     this.memorySmartAddMode = MemorySmartAddMode.batched,
-    this.memoryWriteScope = MemoryWriteScope.alwaysGlobal,
+    // §5: newly created assistants default to the conservative assistant scope;
+    // legacy rows without the field keep their historical global default in
+    // [memoryWriteScopeFromString].
+    this.memoryWriteScope = MemoryWriteScope.alwaysAssistant,
     this.allowPastConversationRecall = false,
     this.generateConversationSummary = false,
     this.recentChatsSummaryMessageCount = defaultRecentChatsSummaryMessageCount,
@@ -201,10 +210,12 @@ class Assistant {
     List<String>? mcpServerIds,
     bool? allowConversationMcp,
     bool? delegationEnabled,
+    bool? generalSubagentEnabled,
     List<String>? delegateAssistantIds,
     bool? availableAsSubagent,
     String? subagentDescription,
     List<String>? localToolIds,
+    Map<String, Map<String, String>>? imageToolDefaults,
     String? defaultWorkspaceId,
     DefaultWorkspaceSetup? defaultWorkspaceSetup,
     List<String>? skillIds,
@@ -270,10 +281,13 @@ class Assistant {
       mcpServerIds: mcpServerIds ?? this.mcpServerIds,
       allowConversationMcp: allowConversationMcp ?? this.allowConversationMcp,
       delegationEnabled: delegationEnabled ?? this.delegationEnabled,
+      generalSubagentEnabled:
+          generalSubagentEnabled ?? this.generalSubagentEnabled,
       delegateAssistantIds: delegateAssistantIds ?? this.delegateAssistantIds,
       availableAsSubagent: availableAsSubagent ?? this.availableAsSubagent,
       subagentDescription: subagentDescription ?? this.subagentDescription,
       localToolIds: localToolIds ?? this.localToolIds,
+      imageToolDefaults: imageToolDefaults ?? this.imageToolDefaults,
       defaultWorkspaceId: clearDefaultWorkspaceId
           ? null
           : (defaultWorkspaceId ?? this.defaultWorkspaceId),
@@ -350,10 +364,12 @@ class Assistant {
     'mcpServerIds': mcpServerIds,
     'allowConversationMcp': allowConversationMcp,
     'delegationEnabled': delegationEnabled,
+    'generalSubagentEnabled': generalSubagentEnabled,
     'delegateAssistantIds': delegateAssistantIds,
     'availableAsSubagent': availableAsSubagent,
     'subagentDescription': subagentDescription,
     'localToolIds': localToolIds,
+    'imageToolDefaults': imageToolDefaults,
     'defaultWorkspaceId': defaultWorkspaceId,
     'defaultWorkspaceSetup': defaultWorkspaceSetup.name,
     'skillIds': skillIds,
@@ -421,6 +437,7 @@ class Assistant {
         (json['mcpServerIds'] as List?)?.cast<String>() ?? const <String>[],
     allowConversationMcp: json['allowConversationMcp'] as bool? ?? false,
     delegationEnabled: json['delegationEnabled'] == true,
+    generalSubagentEnabled: json['generalSubagentEnabled'] as bool? ?? true,
     delegateAssistantIds:
         (json['delegateAssistantIds'] as List?)?.whereType<String>().toList() ??
         const [],
@@ -431,6 +448,16 @@ class Assistant {
         .toString(),
     localToolIds:
         (json['localToolIds'] as List?)?.cast<String>() ?? const <String>[],
+    imageToolDefaults: {
+      if (json['imageToolDefaults'] case final Map models)
+        for (final entry in models.entries)
+          if (entry.key is String && entry.value is Map)
+            entry.key as String: {
+              for (final option in (entry.value as Map).entries)
+                if (option.key is String && option.value is String)
+                  option.key as String: option.value as String,
+            },
+    },
     defaultWorkspaceId: json['defaultWorkspaceId'] as String?,
     defaultWorkspaceSetup:
         DefaultWorkspaceSetup.values

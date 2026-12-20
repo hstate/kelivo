@@ -42,6 +42,7 @@ import '../../../utils/kelivo_file_uri.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../database/backup_portability.dart';
 import '../../database/media_repository.dart';
+import '../../database/memory_backup_merge.dart';
 import 'backup_settings_validator.dart';
 import 'restore_bundle_preparation.dart';
 import 'restore_durability.dart';
@@ -333,6 +334,11 @@ class DataSync {
   final RestoreDurability? _restoreDurability;
   BackupMergeReport? _lastMergeReport;
   BackupMergeReport? get lastMergeReport => _lastMergeReport;
+  MemoryBackupMergeReport? _lastMemoryMergeReport;
+
+  /// Content-free durable memory merge report for the last restore/merge,
+  /// exposed for the caller's logging/diagnostics path.
+  MemoryBackupMergeReport? get lastMemoryMergeReport => _lastMemoryMergeReport;
   MediaRepository get _mediaRepository =>
       chatService.chatRepositoryOrNull?.mediaRepository ??
       businessRepository.mediaRepository;
@@ -3677,6 +3683,17 @@ class DataSync {
     );
   }
 
+  /// Sanitizes a *copy* of a database so it can travel in a backup or be
+  /// staged as a restore payload.
+  ///
+  /// [BackupPortability.sanitizeDatabase] fails closed with
+  /// `BackupCorrectionStateException` when the copy still carries a parked
+  /// cross-store correction (pending operation journal, parked fact/claim
+  /// target, or a fact parked `pending`). That error propagates untouched:
+  /// during backup creation it is raised before anything is packed or
+  /// published, and the caller's error path removes the temporary work
+  /// directory, so no partial archive is ever handed out; during a chat merge
+  /// restore it is raised before `beginNonCancellableCommit()`.
   static Future<bool> _sanitizeBackupDatabase(
     File file, {
     BackupScope scope = const BackupScope(),
@@ -3761,6 +3778,8 @@ class DataSync {
     bool allowUnverifiedForwardCompatible = false,
   }) async {
     _lastMergeReport = null;
+    _lastMemoryMergeReport = null;
+    MemoryBackupMerge.clearLastReport();
     // Extract to temp using file-stream decoding to avoid loading the full ZIP
     // into RAM (the old approach called file.readAsBytes() which for a 600-800 MB
     // file would allocate a contiguous byte array of the same size).
@@ -3918,6 +3937,25 @@ class DataSync {
           _lastMergeReport = await chatService.mergeDatabaseSnapshot(
             File(p.join(extractDir.path, _databaseEntryName)),
           );
+          // Only the report attached to *this* merge result is used. The
+          // static `MemoryBackupMerge.lastReport` is an isolate-wide slot that
+          // any other merge could have filled, so reading it as a fallback
+          // could attribute someone else's counters (or a stale failure) to
+          // this restore. It stays for compatibility, not for this path.
+          _lastMemoryMergeReport = _lastMergeReport?.memoryMerge;
+          if (_lastMemoryMergeReport case final report?) {
+            debugPrint('Memory backup merge: $report');
+            if (report.hasFailures) {
+              // Content-free: stable reason codes and counts only, never a
+              // key, id or any user text.
+              debugPrint(
+                'Memory backup merge failed closed for active records: '
+                'quarantined=${report.quarantinedKeys.length} '
+                'reasons=${report.failedReasons.join(',')} '
+                'activeImportsBlocked=${report.activeImportsBlocked}',
+              );
+            }
+          }
           // Chats-only: never leave local attachments marked available when
           // files were not restored (path collision on target is insufficient).
           if (!restoreAttachments && _lastMergeReport != null) {
@@ -3933,6 +3971,10 @@ class DataSync {
           preserveExplicitEmptyInstructionList:
               preserveExplicitEmptyInstructionList,
           entityRowIds: entityRowIds,
+          // Only a versioned chat merge actually imported/merged the durable
+          // v2 memory state; settings-only and legacy JSON restores must keep
+          // local parked operation state untouched.
+          memoryStateReplaced: restoreChats,
         );
         if (!restoreChats) {
           beginNonCancellableCommit();

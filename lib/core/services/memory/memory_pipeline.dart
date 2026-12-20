@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../../../utils/utf16_safe_cut.dart';
 import '../../database/chat_database_repository.dart';
 import '../../models/assistant.dart';
+import '../../models/auto_retry_options.dart';
 import '../../models/reasoning_request.dart';
 import '../../models/chat_message.dart';
 import '../../models/memory_entry.dart';
@@ -16,14 +17,24 @@ import '../../providers/memory_provider_v2.dart';
 import '../../providers/settings_provider.dart';
 import '../api/chat_api_service.dart';
 import '../chat/chat_service.dart';
+import 'isolated_memory_writer.dart';
+import 'legacy_memory_progress.dart';
+import 'memory_dispatch.dart';
+import 'memory_engine.dart';
+import 'memory_engine_models.dart';
 import 'memory_block_builder.dart';
+import 'memory_writer_worker.dart';
 import 'memory_extractor.dart';
 import 'memory_gatekeeper.dart';
 import 'memory_profile_distiller.dart';
+import 'memory_legacy_prompt_registry.dart';
 import 'memory_prompts.dart';
 import 'memory_repository.dart';
 import 'memory_smart_add.dart';
 import 'memory_trace.dart';
+
+/// Bounded output budget for structured writer/claim JSON calls.
+const int memoryWriterOutputTokenBudget = 2048;
 
 class _MemoryPromptTail {
   _MemoryPromptTail(this.lang);
@@ -115,6 +126,7 @@ class MemoryPipelineService {
     required this._assistants,
     required this._memoryV2,
     MemoryTraceRecorder? traceRecorder,
+    bool useIsolatedWriter = false,
     Future<String> Function({
       required ProviderConfig config,
       required String modelId,
@@ -124,8 +136,25 @@ class MemoryPipelineService {
       ReasoningRequest reasoning,
     })?
     generateText,
+    Future<String> Function({
+      required ProviderConfig config,
+      required String modelId,
+      required String prompt,
+      String? conversationId,
+      String? requestId,
+    })?
+    generateWriterText,
+    Future<MemoryGeneratedText> Function({
+      required ProviderConfig config,
+      required String modelId,
+      required String prompt,
+      String? conversationId,
+      String? requestId,
+    })?
+    generateWriterTextDetailed,
   }) : traceRecorder = traceRecorder ?? MemoryTraceRecorder.instance,
        _generateText = generateText ?? _defaultGenerateText,
+       _writerGenerateText = generateWriterText ?? _defaultWriterGenerateText,
        smartAdd = MemorySmartAdd(
          repository: repository,
          chatRepository: chatRepository,
@@ -133,7 +162,174 @@ class MemoryPipelineService {
        distiller = MemoryProfileDistiller(
          repository: repository,
          chatRepository: chatRepository,
-       );
+       ) {
+    if (useIsolatedWriter) {
+      final detailed =
+          generateWriterTextDetailed ??
+          ({
+            required ProviderConfig config,
+            required String modelId,
+            required String prompt,
+            String? conversationId,
+            String? requestId,
+          }) async {
+            if (generateWriterText != null) {
+              return MemoryGeneratedText(
+                await generateWriterText(
+                  config: config,
+                  modelId: modelId,
+                  prompt: prompt,
+                  conversationId: conversationId,
+                  requestId: requestId,
+                ),
+              );
+            }
+            return _defaultWriterGenerateTextDetailed(
+              config: config,
+              modelId: modelId,
+              prompt: prompt,
+              conversationId: conversationId,
+              requestId: requestId,
+            );
+          };
+      _writer = IsolatedMemoryWriter(
+        chat: chatService,
+        repository: chatRepository,
+        memories: repository,
+        settings: _settings(),
+        assistants: _assistants(),
+        generate: (task, config, model, prompt) => _writerGenerateText(
+          config: config,
+          modelId: model,
+          prompt: prompt,
+          conversationId: task.stream,
+          requestId: task.run,
+        ),
+        generatePrompt:
+            ({
+              required config,
+              required modelId,
+              required prompt,
+              conversationId,
+              requestId,
+            }) => _writerGenerateText(
+              config: config,
+              modelId: modelId,
+              prompt: prompt,
+              conversationId: conversationId,
+              requestId: requestId,
+            ),
+        generatePromptDetailed: detailed,
+      );
+    }
+  }
+
+  IsolatedMemoryWriter? _writer;
+  bool get usesIsolatedWriter => _writer != null;
+  MemoryEngine? get memoryEngine => _writer?.engine;
+
+  void observeWriterCompletion(ChatMessage message, String assistantId) =>
+      _writer?.observeCompleted(message, assistantId);
+
+  void wakeWriter() => _writer?.wake();
+
+  /// Stacks at most one isolated memory block onto the host's real request
+  /// (§10.3), or returns null when no block is added. The host keeps every
+  /// message, media part, attachment, world-book entry, tool definition and
+  /// tool round; when the isolated writer is not active nothing is added.
+  Future<List<Map<String, dynamic>>?> stackIsolatedMemoryOntoHostRequest({
+    required String stream,
+    required String assistant,
+    required List<Map<String, dynamic>> hostMessages,
+    required List<Map<String, dynamic>> hostTools,
+    required MemoryHostInputTokens estimateInputTokens,
+    int? contextWindow,
+    int? maxTokens,
+    int? maxOutput,
+    int? memoryBudgetTokens,
+    bool recordSelection = false,
+  }) =>
+      _writer?.stackOntoHostRequest(
+        stream: stream,
+        assistant: assistant,
+        hostMessages: hostMessages,
+        hostTools: hostTools,
+        estimateInputTokens: estimateInputTokens,
+        contextWindow: contextWindow,
+        maxTokens: maxTokens,
+        maxOutput: maxOutput,
+        memoryBudgetTokens: memoryBudgetTokens,
+        recordSelection: recordSelection,
+      ) ??
+      Future.value(null);
+
+  /// User-invoked incremental consolidation over saved isolated memory.
+  /// Returns denied when the isolated engine is not active.
+  Future<MemoryConsolidationOutcome> organizeIsolatedNow({
+    required String assistantId,
+  }) =>
+      _writer?.consolidateNow(assistantId) ??
+      Future.value(MemoryConsolidationOutcome.denied);
+
+  Future<MemoryWriterProgress> isolatedWriterProgress({
+    required String assistantId,
+  }) =>
+      _writer?.writerProgress(assistantId) ??
+      Future.value(MemoryWriterProgress.empty);
+
+  /// EXPLICIT USER ACTION ONLY — never called automatically. See
+  /// [IsolatedMemoryWriter.confirmLegacyFutureOnly]: records a future-only
+  /// start for a §12 legacy-frozen assistant after the user confirmed the
+  /// consequences; old history is never imported or relearned.
+  Future<bool> confirmIsolatedLegacyFutureOnly({required String assistantId}) =>
+      _writer?.confirmLegacyFutureOnly(assistantId) ?? Future.value(false);
+
+  /// Read-only §12 legacy migration gate for the assistant. A malformed
+  /// marker reports frozen (fail closed); this never mutates state.
+  Future<LegacyMemoryGate> isolatedLegacyMemoryGate({
+    required String assistantId,
+  }) =>
+      _writer?.legacyMemoryGate(assistantId) ??
+      Future.value(const LegacyMemoryGate.clear());
+
+  Future<int> retryIsolatedWriterTasks({required String assistantId}) =>
+      _writer?.retryBlockedWriterTasks(assistantId) ?? Future.value(0);
+
+  Future<int> skipIsolatedWriterTasks({required String assistantId}) =>
+      _writer?.skipBlockedWriterTasks(assistantId) ?? Future.value(0);
+
+  Future<int> revokeIsolatedWriterTasks({required String assistantId}) =>
+      _writer?.revokeWriterTasks(assistantId) ?? Future.value(0);
+
+  Future<ClaimRebuildProgress> isolatedClaimRebuildProgress({
+    required String assistantId,
+  }) =>
+      _writer?.claimRebuildProgress(assistantId) ??
+      Future.value(ClaimRebuildProgress.empty);
+
+  Future<MemorySelectionMeta?> isolatedLastSelectionMeta({
+    required String assistantId,
+  }) => _writer?.lastSelectionMeta(assistantId) ?? Future.value(null);
+
+  /// Content-free diagnosis of the latest consolidation run.
+  Future<MemoryConsolidationDiagnostic?> isolatedConsolidationDiagnostic({
+    required String assistantId,
+  }) => _writer?.consolidationDiagnostic(assistantId) ?? Future.value(null);
+
+  /// User-invoked full rebuild of inferred claims over saved isolated memory.
+  Future<MemoryConsolidationOutcome> rebuildIsolatedClaims({
+    required String assistantId,
+    bool Function()? isCancelled,
+    void Function(int completed, int total)? onProgress,
+  }) =>
+      _writer?.rebuildClaims(
+        assistantId,
+        isCancelled: isCancelled,
+        onProgress: onProgress,
+      ) ??
+      Future.value(MemoryConsolidationOutcome.denied);
+
+  void dispose() => _writer?.dispose();
 
   static Future<String> _defaultGenerateText({
     required ProviderConfig config,
@@ -157,6 +353,73 @@ class MemoryPipelineService {
     );
   }
 
+  static Future<String> _defaultWriterGenerateText({
+    required ProviderConfig config,
+    required String modelId,
+    required String prompt,
+    String? conversationId,
+    String? requestId,
+  }) async {
+    final result = await ChatApiService.generateMessage(
+      attribution: UsageAttribution(
+        UsagePurpose.memory,
+        conversationId: conversationId,
+      ),
+      conversationId: conversationId,
+      requestId: requestId,
+      config: config,
+      modelId: modelId,
+      messages: [
+        {'role': 'user', 'content': prompt},
+      ],
+      reasoning: ReasoningRequest.off,
+      textOnly: true,
+      maxTokens: memoryWriterOutputTokenBudget,
+      builtInToolMode: BuiltInToolMode.none,
+      retryOverride: const AutoRetryOptions.defaults().copyWith(
+        enabled: false,
+        maxRetries: 0,
+      ),
+      requestTimeout: const Duration(seconds: 120),
+    );
+    return result.text;
+  }
+
+  /// Same bounded writer request as [_defaultWriterGenerateText], preserving
+  /// the provider's finish reason so an empty or truncated reply is never
+  /// mistaken for a legal empty memory result.
+  static Future<MemoryGeneratedText> _defaultWriterGenerateTextDetailed({
+    required ProviderConfig config,
+    required String modelId,
+    required String prompt,
+    String? conversationId,
+    String? requestId,
+  }) async {
+    final result = await ChatApiService.generateMessage(
+      attribution: UsageAttribution(
+        UsagePurpose.memory,
+        conversationId: conversationId,
+      ),
+      conversationId: conversationId,
+      requestId: requestId,
+      config: config,
+      modelId: modelId,
+      messages: [
+        {'role': 'user', 'content': prompt},
+      ],
+      reasoning: ReasoningRequest.off,
+      textOnly: true,
+      maxTokens: memoryWriterOutputTokenBudget,
+      builtInToolMode: BuiltInToolMode.none,
+      retryOverride: const AutoRetryOptions.defaults().copyWith(
+        enabled: false,
+        maxRetries: 0,
+      ),
+      requestTimeout: const Duration(seconds: 120),
+    );
+    return MemoryGeneratedText(result.text, finishReason: result.finishReason);
+  }
+
   final ChatService chatService;
   final MemoryRepository repository;
   final ChatDatabaseRepository chatRepository;
@@ -178,6 +441,14 @@ class MemoryPipelineService {
     ReasoningRequest reasoning,
   })
   _generateText;
+  final Future<String> Function({
+    required ProviderConfig config,
+    required String modelId,
+    required String prompt,
+    String? conversationId,
+    String? requestId,
+  })
+  _writerGenerateText;
 
   static const int queueLimit = 8;
   static const int firstWindowCap = 20;
@@ -218,6 +489,8 @@ class MemoryPipelineService {
     required String assistantId,
     void Function(String error)? onError,
   }) {
+    if (usesIsolatedWriter) return;
+    if (!_settings().memoryInjectionAllowedByGuard) return;
     try {
       _enqueue(
         _PipelineJob(
@@ -238,6 +511,24 @@ class MemoryPipelineService {
     required String conversationId,
     required String assistantId,
   }) {
+    if (usesIsolatedWriter) {
+      return Future.value(
+        const MemoryOrganizeResult(
+          advanced: false,
+          gate: null,
+          error: 'isolated_writer_only',
+        ),
+      );
+    }
+    if (!_settings().memoryInjectionAllowedByGuard) {
+      return Future.value(
+        const MemoryOrganizeResult(
+          advanced: false,
+          gate: null,
+          error: 'memory_legacy_guard_blocked',
+        ),
+      );
+    }
     final completer = Completer<MemoryOrganizeResult>();
     _enqueue(
       _PipelineJob(
@@ -377,6 +668,17 @@ class MemoryPipelineService {
     _PipelineJob job,
     MemoryTraceHandle? handle,
   ) async {
+    // §12: with the isolated writer active the old Gatekeeper/Extractor route
+    // must never run, consume a window or advance `lastMemoryExtractedOrder`
+    // (which would mark old progress complete). `scheduleIfNeeded`/`runNow`
+    // already refuse new jobs; this covers a job that was queued earlier.
+    if (usesIsolatedWriter) {
+      return const MemoryOrganizeResult(
+        advanced: false,
+        gate: null,
+        error: 'isolated_writer_only',
+      );
+    }
     final settings = _settings();
     final assistants = _assistants();
     final assistant = assistants.getById(job.assistantId);
@@ -469,14 +771,22 @@ class MemoryPipelineService {
         assistant.canUseUserProfile &&
         (assistants.getById(assistant.id)?.canUseUserProfile ?? false);
     Future<String> callModel(String prompt, {String? requestId}) =>
-        _generateText(
-          conversationId: job.conversationId,
-          requestId: requestId,
-          config: cfg,
-          modelId: mdlId,
-          prompt: prompt,
-          reasoning: reasoning,
-        );
+        MemoryModelPermit.shared.run(() {
+          if (!(assistants.getById(job.assistantId)?.enableMemory ?? false)) {
+            throw StateError('memory_disabled');
+          }
+          if (requestId != null && !canUseUserProfile()) {
+            throw const UserProfileAccessRevoked();
+          }
+          return _generateText(
+            conversationId: job.conversationId,
+            requestId: requestId,
+            config: cfg,
+            modelId: mdlId,
+            prompt: prompt,
+            reasoning: reasoning,
+          );
+        });
     Future<String> callProfileModel(String prompt) async {
       final requestId = const Uuid().v4();
       void cancelIfRevoked() {
@@ -600,6 +910,50 @@ class MemoryPipelineService {
     final windowEnd = window.endOrder;
     final failureKey = '$conversationId|$watermark|$windowEnd';
     final lang = settings.resolvedMemoryPromptLang;
+    // §12.3: classify stored templates once per window and keep that exact
+    // version for the whole old executor chain. Custom text is passed
+    // verbatim only to this isolated legacy route; the v2 writer/claim prompts
+    // never read these settings.
+    final gateZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.gateZhKey,
+      settings.memoryGatePromptZh,
+    );
+    final gateEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.gateEnKey,
+      settings.memoryGatePromptEn,
+    );
+    final extractZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.extractZhKey,
+      settings.memoryExtractPromptZh,
+    );
+    final extractEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.extractEnKey,
+      settings.memoryExtractPromptEn,
+    );
+    final smartAddZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.smartAddZhKey,
+      settings.memorySmartAddPromptZh,
+    );
+    final smartAddEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.smartAddEnKey,
+      settings.memorySmartAddPromptEn,
+    );
+    final smartAddBatchZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.smartAddBatchZhKey,
+      settings.memorySmartAddBatchPromptZh,
+    );
+    final smartAddBatchEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.smartAddBatchEnKey,
+      settings.memorySmartAddBatchPromptEn,
+    );
+    final distillZh = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.profileDistillZhKey,
+      settings.memoryProfileDistillPromptZh,
+    );
+    final distillEn = MemoryLegacyPromptRegistry.customOverride(
+      MemoryLegacyPromptRegistry.profileDistillEnKey,
+      settings.memoryProfileDistillPromptEn,
+    );
     handle?.setWindow(
       watermark: watermark,
       startOrder: window.startOrder,
@@ -612,8 +966,8 @@ class MemoryPipelineService {
     final gatePrompt = MemoryGatekeeper.buildPrompt(
       lang: lang,
       conversation: conversationText,
-      overrideZh: settings.memoryGatePromptZh,
-      overrideEn: settings.memoryGatePromptEn,
+      overrideZh: gateZh,
+      overrideEn: gateEn,
     );
     gateStep?.appendPrompt(gatePrompt);
     final String gateRaw;
@@ -686,8 +1040,8 @@ class MemoryPipelineService {
       conversation: conversationText,
       existingMemory: existingMemory,
       writeScope: assistant.memoryWriteScope,
-      overrideZh: settings.memoryExtractPromptZh,
-      overrideEn: settings.memoryExtractPromptEn,
+      overrideZh: extractZh,
+      overrideEn: extractEn,
     );
     extractStep?.appendPrompt(extractPrompt);
     final String extractRaw;
@@ -775,10 +1129,10 @@ class MemoryPipelineService {
       lang: lang,
       mode: assistant.memorySmartAddMode,
       llmCall: llmCall,
-      perItemOverrideZh: settings.memorySmartAddPromptZh,
-      perItemOverrideEn: settings.memorySmartAddPromptEn,
-      batchOverrideZh: settings.memorySmartAddBatchPromptZh,
-      batchOverrideEn: settings.memorySmartAddBatchPromptEn,
+      perItemOverrideZh: smartAddZh,
+      perItemOverrideEn: smartAddEn,
+      batchOverrideZh: smartAddBatchZh,
+      batchOverrideEn: smartAddBatchEn,
       traceStep: smartStep,
     );
     smartStep?.setParsedJson({
@@ -798,8 +1152,8 @@ class MemoryPipelineService {
           assistantId: assistant.id,
           canUseUserProfile: canUseUserProfile,
           llmCall: profileLlmCall,
-          overrideZh: settings.memoryProfileDistillPromptZh,
-          overrideEn: settings.memoryProfileDistillPromptEn,
+          overrideZh: distillZh,
+          overrideEn: distillEn,
           traceStep: distillStep,
         );
         distillStep?.finish(

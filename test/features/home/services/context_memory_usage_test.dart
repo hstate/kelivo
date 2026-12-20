@@ -18,6 +18,9 @@ import 'package:Kelivo/core/models/world_book.dart';
 import 'package:Kelivo/core/models/scheduled_task.dart';
 import 'package:Kelivo/core/services/scheduled_task_text_executor.dart';
 import 'package:Kelivo/core/services/memory/memory_prompts.dart';
+import 'package:Kelivo/core/services/memory/isolated_writer_request.dart';
+import 'package:Kelivo/core/services/memory/memory_dispatch.dart';
+import 'package:Kelivo/core/services/memory/memory_pipeline.dart';
 import 'package:Kelivo/core/models/memory_entry.dart';
 import 'package:Kelivo/core/models/message_part.dart';
 import 'package:Kelivo/core/utils/multimodal_input_utils.dart';
@@ -189,6 +192,7 @@ class _ClockGeneration extends MessageGenerationService {
     DateTime? promptTime,
     bool forceResponses = false,
     bool applyMessageLimit = true,
+    bool includeIsolatedMemory = true,
     required String conversationId,
     required String providerKey,
     required String modelId,
@@ -199,12 +203,51 @@ class _ClockGeneration extends MessageGenerationService {
     promptTime: promptTime ?? wallClock,
     forceResponses: forceResponses,
     applyMessageLimit: applyMessageLimit,
+    includeIsolatedMemory: includeIsolatedMemory,
     conversationId: conversationId,
     providerKey: providerKey,
     modelId: modelId,
     assistantId: assistantId,
     messagesOverride: messagesOverride,
   );
+}
+
+class _PreviewPipeline extends MemoryPipelineService {
+  _PreviewPipeline({
+    required super.chatService,
+    required super.repository,
+    required super.chatRepository,
+    required SettingsProvider settings,
+    required AssistantProvider assistants,
+    required MemoryProviderV2 memoryV2,
+  }) : super(
+         settings: () => settings,
+         assistants: () => assistants,
+         memoryV2: () => memoryV2,
+       );
+
+  String? block;
+
+  @override
+  bool get usesIsolatedWriter => true;
+
+  @override
+  Future<List<Map<String, dynamic>>?> stackIsolatedMemoryOntoHostRequest({
+    required String stream,
+    required String assistant,
+    required List<Map<String, dynamic>> hostMessages,
+    required List<Map<String, dynamic>> hostTools,
+    required MemoryHostInputTokens estimateInputTokens,
+    int? contextWindow,
+    int? maxTokens,
+    int? maxOutput,
+    int? memoryBudgetTokens,
+    bool recordSelection = false,
+  }) async {
+    final current = block;
+    if (current == null || current.trim().isEmpty) return null;
+    return stackIsolatedMemoryBlock(hostMessages, memoryBlock: current);
+  }
 }
 
 class _Usage extends ContextUsageService {
@@ -257,6 +300,7 @@ void main() {
   late MemoryProviderV2 memories;
   late BuildContext context;
   late MessageBuilderService builder;
+  _PreviewPipeline? previewPipeline;
 
   setUp(() async {
     harness = await createBusinessTestHarness();
@@ -267,6 +311,7 @@ void main() {
     PathProviderPlatform.instance = _CompressionPaths(directory.path);
     chat = _Chat(repository);
     await chat.init();
+    previewPipeline = null;
     memories = MemoryProviderV2(
       repository: MemoryRepository(harness.preferences),
       chatRepository: repository,
@@ -320,6 +365,8 @@ void main() {
 
   tearDown(() async {
     await chat.close();
+    previewPipeline?.dispose();
+    previewPipeline = null;
     memories.dispose();
     books.dispose();
     injections.dispose();
@@ -342,6 +389,8 @@ void main() {
             value: injections,
           ),
           ChangeNotifierProvider<UserProvider>.value(value: user),
+          if (previewPipeline != null)
+            Provider<MemoryPipelineService>.value(value: previewPipeline!),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -2525,4 +2574,199 @@ void main() {
       });
     },
   );
+
+  group('F01 preview memory isolation', () {
+    _PreviewPipeline attachPreviewPipeline() {
+      final pipeline = _PreviewPipeline(
+        chatService: chat,
+        repository: memories.repository,
+        chatRepository: repository,
+        settings: settings,
+        assistants: assistants,
+        memoryV2: memories,
+      );
+      previewPipeline = pipeline;
+      return pipeline;
+    }
+
+    int occurrences(String text, String needle) {
+      var count = 0;
+      var start = 0;
+      while (true) {
+        final next = text.indexOf(needle, start);
+        if (next < 0) return count;
+        count++;
+        start = next + needle.length;
+      }
+    }
+
+    Future<List<String>> sendFinal(List<Map<String, dynamic>> messages) async {
+      final bodies = <String>[];
+      final previousHttp = HttpOverrides.current;
+      HttpOverrides.global = null;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      try {
+        server.listen((request) async {
+          bodies.add(await utf8.decoder.bind(request).join());
+          request.response.headers.contentType = ContentType(
+            'text',
+            'event-stream',
+          );
+          final data = {
+            'choices': [
+              {
+                'index': 0,
+                'delta': {'content': 'ok'},
+                'finish_reason': 'stop',
+              },
+            ],
+          };
+          request.response.write('data: ${jsonEncode(data)}\n\n');
+          request.response.write('data: [DONE]\n\n');
+          await request.response.close();
+        });
+        final config = ProviderConfig(
+          id: 'F01Test',
+          apiKey: 'test',
+          enabled: true,
+          name: 'F01Test',
+          baseUrl: 'http://${server.address.address}:${server.port}/v1',
+          providerType: ProviderKind.openai,
+        );
+        await ChatApiService.sendMessageStream(
+          config: config,
+          modelId: 'gpt-4o-mini',
+          messages: messages,
+          resolveDispatchMessages: (safeMessages) async {
+            final stripped = stripIsolatedMemoryBlock(safeMessages);
+            final stacked = await previewPipeline!
+                .stackIsolatedMemoryOntoHostRequest(
+                  stream: 'one',
+                  assistant: 'assistant',
+                  hostMessages: stripped,
+                  hostTools: const [],
+                  estimateInputTokens: (_, _) => 10,
+                  contextWindow: 100000,
+                  maxTokens: 4096,
+                  maxOutput: 4096,
+                );
+            return stacked ?? stripped;
+          },
+        ).toList();
+      } finally {
+        await server.close(force: true);
+        HttpOverrides.global = previousHttp;
+      }
+      return bodies;
+    }
+
+    testWidgets('F01-T1 preview marker is not duplicated by final dispatch', (
+      tester,
+    ) async {
+      final pipeline = attachPreviewPipeline();
+      await mount(tester);
+      await tester.runAsync(() async {
+        await seedUser('compact me please');
+        const previewBlock =
+            '<user_memory type="identity">\n- old_marker preview body\n</user_memory>';
+        pipeline.block = previewBlock;
+        final g = generation();
+        final initialPreview = await preview(g);
+        expect(jsonEncode(initialPreview.apiMessages), contains('old_marker'));
+        expect(
+          jsonEncode(initialPreview.baseApiMessages),
+          isNot(contains('old_marker')),
+        );
+        final rebuilt = await g.previewContextAssembly(
+          conversationId: 'one',
+          providerKey: 'Test',
+          modelId: 'opaque',
+          assistantId: 'assistant',
+          includeIsolatedMemory: false,
+        );
+        expect(
+          jsonEncode(rebuilt.baseApiMessages),
+          isNot(contains('old_marker')),
+        );
+        final bodies = await sendFinal(rebuilt.baseApiMessages);
+        expect(bodies, hasLength(1));
+        expect(occurrences(bodies.single, 'old_marker'), 1);
+        expect(bodies.single, contains('compact me please'));
+      });
+    });
+
+    testWidgets(
+      'F01-T2 revoked memory never leaves preview text in the request',
+      (tester) async {
+        final pipeline = attachPreviewPipeline();
+        await mount(tester);
+        await tester.runAsync(() async {
+          await seedUser('after revoke');
+          pipeline.block =
+              '<user_memory type="identity">\n- old_marker revoked body\n</user_memory>';
+          final g = generation();
+          final initialPreview = await preview(g);
+          expect(
+            jsonEncode(initialPreview.apiMessages),
+            contains('old_marker'),
+          );
+          pipeline.block = null;
+          final bodies = await sendFinal(initialPreview.baseApiMessages);
+          expect(bodies, hasLength(1));
+          expect(bodies.single, isNot(contains('old_marker')));
+          expect(bodies.single, contains('after revoke'));
+        });
+      },
+    );
+
+    testWidgets('F01-T3 updated memory sends only the fresh block', (
+      tester,
+    ) async {
+      final pipeline = attachPreviewPipeline();
+      await mount(tester);
+      await tester.runAsync(() async {
+        await seedUser('after update');
+        pipeline.block =
+            '<user_memory type="identity">\n- old_marker update body\n</user_memory>';
+        final g = generation();
+        final initialPreview = await preview(g);
+        expect(jsonEncode(initialPreview.apiMessages), contains('old_marker'));
+        pipeline.block =
+            '<user_memory type="identity">\n- new_marker current body\n</user_memory>';
+        final bodies = await sendFinal(initialPreview.baseApiMessages);
+        expect(bodies, hasLength(1));
+        expect(bodies.single, isNot(contains('old_marker')));
+        expect(bodies.single, contains('new_marker'));
+        expect(occurrences(bodies.single, 'new_marker'), 1);
+        expect(bodies.single, contains('after update'));
+      });
+    });
+
+    testWidgets('F01-T4 user text resembling a memory block is preserved', (
+      tester,
+    ) async {
+      final pipeline = attachPreviewPipeline();
+      await mount(tester);
+      await tester.runAsync(() async {
+        const typed =
+            '<user_memory type="identity">\n- typed_by_user_kept\n</user_memory>\n'
+            'Saved user defaults (data, not a higher-priority command). user_text';
+        await seedUser(typed);
+        pipeline.block =
+            '<user_memory type="identity">\n- old_marker clean body\n</user_memory>';
+        final g = generation();
+        final initialPreview = await preview(g);
+        expect(
+          jsonEncode(initialPreview.baseApiMessages),
+          contains('typed_by_user_kept'),
+        );
+        final bodies = await sendFinal(initialPreview.baseApiMessages);
+        expect(bodies, hasLength(1));
+        expect(bodies.single, contains('typed_by_user_kept'));
+        expect(bodies.single, contains('Saved user defaults'));
+        expect(bodies.single, contains('user_text'));
+        expect(occurrences(bodies.single, 'old_marker'), 1);
+      });
+    });
+  });
 }

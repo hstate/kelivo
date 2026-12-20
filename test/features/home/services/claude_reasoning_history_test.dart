@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:Kelivo/core/services/memory/memory_tool_replay.dart';
 import 'package:Kelivo/core/database/chat_database_repository.dart';
 import 'package:Kelivo/core/models/chat_message.dart';
 import 'package:Kelivo/core/models/conversation.dart';
@@ -492,7 +493,11 @@ void main() {
         {
           'role': 'user',
           'content': [
-            {'type': 'tool_result', 'tool_use_id': 'call1', 'content': 'saved'},
+            {
+              'type': 'tool_result',
+              'tool_use_id': 'call1',
+              'content': memoryToolOmittedContent,
+            },
           ],
         },
         {'role': 'user', 'content': 'Next'},

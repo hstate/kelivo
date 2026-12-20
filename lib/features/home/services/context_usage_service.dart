@@ -73,6 +73,7 @@ ContextUsageConfiguration contextUsageConfiguration({
   required String providerKey,
   required String modelId,
   required Assistant? assistant,
+  AssistantProvider? assistants,
   required InstructionInjectionProvider? instructions,
   required WorldBookProvider? worldBooks,
   Conversation? conversation,
@@ -84,17 +85,22 @@ ContextUsageConfiguration contextUsageConfiguration({
     providerKey,
     explicitType: config.providerType,
   );
-  final canDelegate =
+  final delegationEnabled =
       spec.supportsTool &&
       Delegation.canDelegate(assistant, conversation) &&
       !contextToolPolicy(kind, config, modelId, assistant).builtInToolsOnly;
+  // The delegate schema and system prompt depend on the effective roster.
+  final roster = delegationEnabled
+      ? Delegation.roster(assistant!, assistants?.assistants ?? const [])
+      : const <String, Assistant>{};
+  final canDelegate = roster.isNotEmpty;
   final delegationModels = canDelegate
       ? Delegation.modelChoices(settings).keys.toList()
       : const <String>[];
   final edits = canDelegate
       ? settings.toolSchemaOverrides[Delegation.name]
       : null;
-  // The catalog can edit the model description before any favorites exist.
+  // The catalog can edit the model description before any overrides are enabled.
   // Only descriptions included in the request should invalidate usage.
   final delegationDescriptions = edits == null
       ? const <String, String>{}
@@ -129,6 +135,12 @@ ContextUsageConfiguration contextUsageConfiguration({
         config.requestBudgetForModel(modelId).toJson(),
         settings.textAttachmentLimitBytes,
         assistant?.toJson(),
+        if (roster.isNotEmpty)
+          {
+            for (final e in roster.entries)
+              if (e.key != Delegation.general)
+                e.key: e.value.subagentDescription,
+          },
         if (delegationModels.isNotEmpty) delegationModels,
         if (delegationDescriptions.isNotEmpty) delegationDescriptions,
         settings.legacyMemoryMode,
@@ -1246,6 +1258,7 @@ class ContextUsageService extends ChangeNotifier {
         providerKey: providerKey,
         modelId: modelId,
         assistant: assistant,
+        assistants: _assistants,
         assistantId: assistantId,
         instructions: _instructions,
         worldBooks: _worldBooks,

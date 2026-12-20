@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../../../utils/app_directories.dart';
 import '../logging/log_payload_elider.dart';
+import '../logging/log_redactor.dart';
 
 class RequestLogger {
   RequestLogger._();
@@ -168,6 +169,14 @@ class RequestLogger {
         .replaceAll('\r', r'\r')
         .replaceAll('\n', r'\n')
         .replaceAll('\t', r'\t');
+  }
+
+  /// A decoded request body as it goes into the `[REQ] body=` line: inline
+  /// payloads elided, credentials masked and injected memory elements replaced
+  /// by a content-free `[memory:<tag> omitted N chars]` placeholder, then
+  /// escaped onto a single readable line.
+  static String formatBodyForLog(String decoded) {
+    return escape(LogRedactor.redactRequestBody(elidePayloads(decoded)));
   }
 
   /// Files currently held open by RequestLogger / FlutterLogger / ContextLogger.

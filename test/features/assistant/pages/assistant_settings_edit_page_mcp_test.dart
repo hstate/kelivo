@@ -1,4 +1,5 @@
 import 'package:Kelivo/features/media/widgets/creation_controls.dart';
+import 'package:Kelivo/shared/widgets/ios_checkbox.dart';
 import 'package:Kelivo/shared/widgets/ios_switch.dart';
 import 'package:Kelivo/shared/widgets/plain_text_input.dart';
 import 'package:Kelivo/core/providers/mcp_provider.dart';
@@ -14,6 +15,7 @@ import 'package:provider/provider.dart';
 
 import 'package:Kelivo/core/database/chat_database_repository.dart';
 import 'package:Kelivo/core/models/assistant.dart';
+import 'package:Kelivo/core/models/media_creation.dart';
 import 'package:Kelivo/core/models/reasoning_request.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/memory_provider.dart';
@@ -119,6 +121,7 @@ _createAssistantProvider(WidgetTester tester) async {
 }
 
 Widget _buildHarness({
+  Locale? locale,
   required AssistantProvider assistantProvider,
   required ChatService chatService,
   required MemoryProviderV2 memoryV2,
@@ -147,6 +150,7 @@ Widget _buildHarness({
       ),
     ],
     child: MaterialApp(
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: child,
@@ -261,6 +265,112 @@ void main() {
     await tester.pumpAndSettle();
     expect(assistants.getById(_assistantId)!.allowConversationMcp, isFalse);
   });
+
+  testWidgets(
+    'image tool saves per-model defaults and resets them',
+    (tester) async {
+      final bundle = await _createAssistantProvider(tester);
+      final assistants = bundle.assistantProvider;
+      await tester.pumpWidget(
+        _buildHarness(
+          assistantProvider: assistants,
+          chatService: bundle.chatService,
+          memoryV2: bundle.memoryV2,
+          pipeline: bundle.pipeline,
+          child: const AssistantSettingsEditPage(assistantId: _assistantId),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(AssistantSettingsEditPage));
+      final settings = context.read<SettingsProvider>();
+      final l10n = AppLocalizations.of(context)!;
+      const id = 'gemini-nano-banana-3';
+      final google = ProviderConfig.defaultsFor(
+        'Gemini',
+      ).copyWith(enabled: true, apiKey: 'fixture', models: [id]);
+      await settings.loaded;
+      await settings.setProviderConfig(google.id, google);
+      await settings.setCreationModel(CreationModelSlot.image, (
+        providerKey: google.id,
+        modelId: id,
+      ));
+      if (Theme.of(context).platform == TargetPlatform.android) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 780);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+      }
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Local Tools'));
+      final gear = find.byTooltip(l10n.creationParameters);
+      await tap(gear);
+      expect(find.text(l10n.creationToolDefaultsHelp), findsOneWidget);
+      expect(find.text(l10n.creationQuality), findsNothing);
+      await tap(find.text('16:9'));
+      await tap(find.text('4K'));
+      await tap(find.text('JPEG'));
+      await tap(find.text(l10n.defaultModelPageSave));
+      final restored = Assistant.decodeList(
+        assistants.preferences.getString('assistants_v1')!,
+      ).single;
+      expect(restored.imageToolDefaults, {
+        '${google.id}::$id': {
+          'aspect_ratio': '16:9',
+          'size': '4K',
+          'format': 'jpeg',
+        },
+      });
+
+      await tap(gear);
+      await tap(find.text(l10n.creationTransparentOption));
+      expect(find.text('JPEG'), findsNothing);
+      await tap(find.text(l10n.defaultModelPageSave));
+      expect(
+        assistants.getById(_assistantId)!.imageToolDefaults.values.single,
+        isNot(contains('format')),
+      );
+      await tap(gear);
+      await tap(find.text(l10n.defaultModelPageResetDefault));
+      expect(find.text('JPEG'), findsOneWidget);
+      await tap(find.text(l10n.defaultModelPageSave));
+      expect(assistants.getById(_assistantId)!.imageToolDefaults, isEmpty);
+
+      await tap(gear);
+      await tap(find.text('2K'));
+      // Changing the default model does not discard pending edits when the
+      // new protocol has no generation controls.
+      final relay = google.copyWith(
+        id: 'relay',
+        modelOverrides: {
+          id: {
+            'media': {'protocol': 'chatImage'},
+          },
+        },
+      );
+      await settings.setProviderConfig(relay.id, relay);
+      await settings.setCreationModel(CreationModelSlot.image, (
+        providerKey: relay.id,
+        modelId: id,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.creationNoCommonOptions), findsOneWidget);
+      await tap(find.text(l10n.defaultModelPageSave));
+      expect(assistants.getById(_assistantId)!.imageToolDefaults, {
+        '${google.id}::$id': {'size': '2K'},
+      });
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
+  );
 
   testWidgets('assistant local tools page uses clock icon for time info', (
     tester,
@@ -398,7 +508,7 @@ void main() {
 
   for (final desktop in [false, true]) {
     testWidgets(
-      'delegation settings persist the roster, limits and description: desktop=$desktop',
+      'delegation settings persist the roster, limits, models and description: desktop=$desktop',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = desktop
@@ -410,6 +520,7 @@ void main() {
         final assistants = bundle.assistantProvider;
         await tester.pumpWidget(
           _buildHarness(
+            locale: desktop ? null : const Locale('zh'),
             assistantProvider: assistants,
             chatService: bundle.chatService,
             memoryV2: bundle.memoryV2,
@@ -446,6 +557,22 @@ void main() {
         await tester.pumpAndSettle();
         expect(assistants.getById(_assistantId)!.delegationEnabled, isTrue);
         expect(find.text(l.subagentGeneral), findsOneWidget);
+        final general = find.byWidgetPredicate(
+          (w) => w is IosCheckbox && w.semanticLabel == l.subagentGeneral,
+        );
+        expect(tester.widget<IosCheckbox>(general).value, isTrue);
+        await tester.tap(find.text(l.subagentGeneral));
+        await tester.pumpAndSettle();
+        expect(tester.widget<IosCheckbox>(general).value, isFalse);
+        expect(find.text(l.subagentRosterEmpty), findsOneWidget);
+        expect(assistants.getById(_assistantId)!.delegationEnabled, isTrue);
+        await tester.tap(general);
+        await tester.pumpAndSettle();
+        expect(
+          assistants.getById(_assistantId)!.generalSubagentEnabled,
+          isTrue,
+        );
+        expect(find.text(l.subagentRosterEmpty), findsNothing);
         final inc = find.byTooltip(l.genuiIncrease(l.subagentConcurrency));
         await tester.ensureVisible(inc);
         await tester.tap(inc);
@@ -477,17 +604,145 @@ void main() {
         expect(settings.subagentMaxRequests, 18);
         final choices = find.text(l.subagentModelChoices);
         await tester.scrollUntilVisible(choices, 100, scrollable: list);
-        expect(find.text(l.subagentModelChoicesHelp), findsOneWidget);
-        expect(find.text(l.subagentModelChoicesCount(0)), findsOneWidget);
+        expect(find.text(l.subagentModelChoicesHelp), findsNothing);
+        void expectInlineCount(int count) {
+          final detail = find.text(l.subagentModelChoicesCount(count));
+          expect(
+            tester.getCenter(detail).dy,
+            closeTo(tester.getCenter(choices).dy, 1),
+          );
+          expect(
+            tester.getCenter(detail).dx,
+            greaterThan(tester.getCenter(choices).dx),
+          );
+        }
+
+        expectInlineCount(0);
         await settings.setProviderConfig(
           'models',
-          ProviderConfig.defaultsFor(
-            'models',
-          ).copyWith(enabled: true, models: ['gpt-4o']),
+          ProviderConfig.defaultsFor('models').copyWith(
+            enabled: true,
+            models: ['quick', 'writer', 'slow', 'vectors', 'off'],
+            disabledModels: {'off'},
+            modelOverrides: const {
+              'vectors': {'type': 'embedding'},
+            },
+          ),
         );
-        await settings.togglePinModel('models', 'gpt-4o');
+        await settings.togglePinModel('models', 'slow');
         await tester.pumpAndSettle();
-        expect(find.text(l.subagentModelChoicesCount(1)), findsOneWidget);
+        expect(find.text(l.subagentModelChoicesCount(0)), findsOneWidget);
+        final picker = find.byKey(const ValueKey('model-selector-scroll'));
+        Future<void> openModels() async {
+          await tester.ensureVisible(choices);
+          await tester.tap(choices);
+          await tester.pumpAndSettle();
+          expect(picker, findsOneWidget);
+          expect(find.byTooltip(l.subagentModelChoicesHelp), findsOneWidget);
+          expect(
+            find.byType(BottomSheet),
+            desktop ? findsNothing : findsOneWidget,
+          );
+        }
+
+        Finder checkbox(String name) => find.descendant(
+          of: picker,
+          matching: find.byWidgetPredicate(
+            (w) => w is IosCheckbox && w.semanticLabel == name,
+          ),
+        );
+        Future<void> search(String query) async {
+          final field = find.byWidgetPredicate(
+            (w) =>
+                w is PlainTextInput &&
+                w.placeholder ==
+                    (desktop
+                        ? l.modelSelectSheetDesktopSearchHint
+                        : l.modelSelectSheetSearchHint),
+          );
+          await tester.enterText(
+            find.descendant(of: field, matching: find.byType(EditableText)),
+            query,
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await openModels();
+        await search('models');
+        expect(checkbox('vectors'), findsNothing);
+        expect(checkbox('off'), findsNothing);
+        expect(
+          tester.widget<IosCheckbox>(checkbox('slow').first).value,
+          isFalse,
+        );
+        await tester.tap(checkbox('quick'));
+        await tester.pumpAndSettle();
+        final selected = find.byKey(const ValueKey('model-filter-selected'));
+        expect(
+          find.descendant(of: selected, matching: find.text('1/12')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getCenter(selected).dy,
+          tester.getCenter(find.byKey(const ValueKey('model-filter-all'))).dy,
+        );
+        await search('writer');
+        if (desktop) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        } else {
+          await tester.tap(
+            find.descendant(
+              of: picker,
+              matching: find.text('writer', findRichText: true),
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(settings.subagentModels, isEmpty);
+        expect(
+          find.descendant(of: selected, matching: find.text('2/12')),
+          findsOneWidget,
+        );
+        await tester.tap(selected);
+        await tester.pumpAndSettle();
+        for (final name in ['quick', 'writer']) {
+          expect(tester.widget<IosCheckbox>(checkbox(name)).value, isTrue);
+        }
+        expect(checkbox('slow'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('model-filter-all')));
+        await tester.pumpAndSettle();
+        expect(checkbox('slow'), findsWidgets);
+        final done = find.ancestor(
+          of: find.text(l.homePageDone).last,
+          matching: find.byType(CreationAction),
+        );
+        final target = tester.getRect(done);
+        final fill = tester.getRect(
+          find.descendant(of: done, matching: find.byType(AnimatedContainer)),
+        );
+        expect(target.height, greaterThanOrEqualTo(44));
+        expect(fill.height, lessThanOrEqualTo(28));
+        await tester.tapAt(target.topCenter + const Offset(0, 2));
+        await tester.pumpAndSettle();
+        expect(settings.subagentModels, [
+          (providerKey: 'models', modelId: 'quick'),
+          (providerKey: 'models', modelId: 'writer'),
+        ]);
+        expectInlineCount(2);
+        await openModels();
+        await tester.tap(find.text(l.modelSelectSheetClearSelection));
+        await tester.pumpAndSettle();
+        Navigator.of(tester.element(picker)).pop();
+        await tester.pumpAndSettle();
+        expect(settings.subagentModels, hasLength(2));
+        await openModels();
+        await tester.tap(find.text(l.modelSelectSheetClearSelection));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l.homePageDone).last);
+        await tester.pumpAndSettle();
+        expect(settings.subagentModels, isEmpty);
+        expect(settings.pinnedModels, {'models::slow'});
+        expect(find.text(l.subagentModelChoicesCount(0)), findsOneWidget);
         final eligible = find.text(l.subagentEligible);
         await tester.scrollUntilVisible(eligible, 120, scrollable: list);
         await tester.tap(eligible);

@@ -645,7 +645,7 @@ void main() {
       );
       await _openMemoryTab(tester);
 
-      final writeScope = find.text('Always global').hitTestable();
+      final writeScope = find.text('Always this assistant').hitTestable();
       await tester.ensureVisible(writeScope);
       await tester.tap(writeScope);
       await tester.pumpAndSettle();

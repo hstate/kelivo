@@ -571,7 +571,21 @@ class ProviderOAuthService extends ChangeNotifier {
       _oauthDiscoveredSpec(resolved.base, row),
       applyDisplayName: true,
     );
-    if (_usesGrokComposerMetadata(config.oauthProvider, spec)) {
+    if (config.oauthProvider == OAuthProvider.chatgpt) {
+      final reasoning = oauthDiscoveredReasoning(OAuthProvider.chatgpt, row);
+      if (reasoning != null) {
+        // Catalog refreshes can both remove and restore reasoning. Retain
+        // unrelated model edits when replacing the saved capability.
+        spec = spec.copyWith(
+          abilities: [
+            ...spec.abilities.where((a) => a != ModelAbility.reasoning),
+            if (reasoning.dialect != ReasoningDialect.none)
+              ModelAbility.reasoning,
+          ],
+          reasoning: reasoning.applyTo(spec.reasoning),
+        );
+      }
+    } else if (_usesGrokComposerMetadata(config.oauthProvider, spec)) {
       spec = spec.copyWith(
         input: const [Modality.text],
         abilities: {...spec.abilities, ModelAbility.reasoning}.toList(),
@@ -779,13 +793,15 @@ class ProviderOAuthService extends ChangeNotifier {
           ? _modelFromRow(current, row)
           : model;
       final composer = _usesGrokComposerMetadata(provider, discovered);
+      final reasoning = composer
+          ? _grokComposerReasoning
+          : oauthDiscoveredReasoning(provider, row);
       overrides[model.id] = mergeOAuthModelOverride(
         existing: overrides[model.id],
         model: discovered,
-        reasoning: composer
-            ? _grokComposerReasoning
-            : oauthDiscoveredReasoning(provider, row),
-        refreshCapabilities: composer,
+        reasoning: reasoning,
+        refreshCapabilities:
+            composer || provider == OAuthProvider.chatgpt && reasoning != null,
         extra: {
           if (provider == OAuthProvider.chatgpt) ...{
             'oauthServiceTiers': [
@@ -852,6 +868,7 @@ class ProviderOAuthService extends ChangeNotifier {
     ProviderConfig config, {
     CodexTurnState? codexTurnState,
     CancelToken? cancelToken,
+    void Function(Map<String, dynamic> body)? sanitizeRetryBody,
   }) => config.isOAuth
       ? _ProviderOAuthHttpClient(
           client,
@@ -859,6 +876,7 @@ class ProviderOAuthService extends ChangeNotifier {
           this,
           codexTurnState,
           cancelToken,
+          sanitizeRetryBody: sanitizeRetryBody,
         )
       : client;
 }
@@ -947,12 +965,32 @@ ReasoningSpecOverride? oauthDiscoveredReasoning(
   OAuthProvider provider,
   Map<String, dynamic> row,
 ) {
-  if (oauthRowReasoningSupport(row) != true) return null;
+  final support = oauthRowReasoningSupport(row);
+  if (provider == OAuthProvider.chatgpt) {
+    final presets =
+        row['supported_reasoning_levels'] ?? row['supported_reasoning_efforts'];
+    if (presets is List || support == false) {
+      // An explicit list with no usable depth (including none-only) must
+      // replace previously synced levels and suppress saved effort choices.
+      final raw = support == false
+          ? const <String>[]
+          : _oauthRawEfforts(presets);
+      final levels = _oauthLevelNames(raw);
+      return ReasoningSpecOverride.fromJson({
+        'dialect': levels.isEmpty
+            ? ReasoningDialect.none.name
+            : ReasoningDialect.openaiResponsesReasoning.name,
+        'levels': levels,
+        'canDisable': levels.isNotEmpty && raw.contains('none'),
+      });
+    }
+  }
+  if (support != true) return null;
   final required = row['supports_thinking_type'] == 'only';
   switch (provider) {
     case OAuthProvider.kimi:
       final levels = oauthMap(row['think_efforts'])['support'] == true
-          ? _oauthLevelNames(row)
+          ? _oauthLevelNames(_oauthEffortNames(row))
           : <String>[];
       final defaultLevel = _oauthDefaultLevel(row);
       return ReasoningSpecOverride.fromJson({
@@ -969,8 +1007,8 @@ ReasoningSpecOverride? oauthDiscoveredReasoning(
       });
     case OAuthProvider.chatgpt:
     case OAuthProvider.grok:
-      final levels = _oauthLevelNames(row);
       final raw = _oauthEffortNames(row);
+      final levels = _oauthLevelNames(raw);
       return ReasoningSpecOverride.fromJson({
         'dialect': ReasoningDialect.openaiResponsesReasoning.name,
         if (levels.isNotEmpty) 'levels': levels,
@@ -1031,10 +1069,11 @@ ReasoningSpecOverride? _mergeReasoningOverride(
 
 List<String> _oauthRawEfforts(Object? raw) {
   if (raw is! List) return const [];
+  // Codex presets carry an effort and a display description.
   return [
     for (final item in raw)
-      if (item != null && item.toString().trim().isNotEmpty)
-        item.toString().trim().toLowerCase(),
+      if (oauthString(item is Map ? item['effort'] : item) case final effort?)
+        effort.trim().toLowerCase(),
   ];
 }
 
@@ -1052,10 +1091,10 @@ List<String> _oauthEffortNames(Map<String, dynamic> row) {
   return const [];
 }
 
-List<String> _oauthLevelNames(Map<String, dynamic> row) {
+List<String> _oauthLevelNames(List<String> efforts) {
   final names = <String>[];
   final seen = <String>{};
-  for (final effort in _oauthEffortNames(row)) {
+  for (final effort in efforts) {
     if (effort == 'none' || effort == 'auto' || effort == 'off') continue;
     for (final level in ReasoningLevel.values) {
       if (level.name == effort && seen.add(level.name)) {
@@ -1135,13 +1174,15 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
     this.config,
     this.service,
     CodexTurnState? codexTurnState,
-    this._cancelToken,
-  ) : _sessionId = config.oauthCredentials?.sessionId,
-      _codexTurnState = codexTurnState ?? CodexTurnState();
+    this._cancelToken, {
+    this._sanitizeRetryBody,
+  }) : _sessionId = config.oauthCredentials?.sessionId,
+       _codexTurnState = codexTurnState ?? CodexTurnState();
   final http.Client inner;
   ProviderConfig config;
   final ProviderOAuthService service;
   final CancelToken? _cancelToken;
+  final void Function(Map<String, dynamic> body)? _sanitizeRetryBody;
   final String? _sessionId;
   final CodexTurnState _codexTurnState;
   final String _claudeConversationId = const Uuid().v4();
@@ -1211,7 +1252,7 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
     final codexVersion = config.oauthProvider == OAuthProvider.chatgpt
         ? await service._currentCodexVersion()
         : null;
-    http.Request build() {
+    http.Request build(int attempt) {
       // Recheck immediately before every send, including after refresh awaits.
       _checkSession();
       final result =
@@ -1277,6 +1318,7 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
         final payload = prepared != null
             ? Map<String, dynamic>.of(prepared)
             : (jsonDecode(utf8.decode(body)) as Map).cast<String, dynamic>();
+        if (attempt > 0) _sanitizeRetryBody?.call(payload);
         if (codexResponses) {
           applyCodexRequest(
             payload,
@@ -1335,12 +1377,15 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
 
     var refreshed = false;
     var retriedClaudeVersion = false;
+    var attempt = 0;
     while (true) {
       final requestVersion = claudeCodeVersion;
       final requestConfig = config;
       http.StreamedResponse response;
       try {
-        response = await inner.send(build());
+        final built = build(attempt);
+        attempt++;
+        response = await inner.send(built);
       } on ProviderHttpException catch (error) {
         // Request logging may read a failed response before send returns.
         if (isClaude && error.statusCode == 401) {

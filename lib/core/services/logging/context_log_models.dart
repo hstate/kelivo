@@ -305,6 +305,78 @@ List<ContextSegment> segmentsFromTaggedMessage(
   );
 }
 
+/// Placeholder written in place of memory snapshot text in diagnostic logs.
+///
+/// The recorded token count and source stay intact; only the private memory
+/// body is replaced by its length.
+String redactedMemorySnapshotText(int length) =>
+    length <= 0 ? '' : '<omitted $length chars>';
+
+/// Removes memory snapshot bodies from a log snapshot before it is written.
+///
+/// Diagnostic context logs may describe which segments were prepared and how
+/// many tokens they cost, but must never persist the private memory text.
+ContextLogSnapshot redactMemorySnapshotBodies(ContextLogSnapshot snapshot) {
+  return ContextLogSnapshot(
+    timestamp: snapshot.timestamp,
+    conversationId: snapshot.conversationId,
+    assistantName: snapshot.assistantName,
+    provider: snapshot.provider,
+    model: snapshot.model,
+    totalTokens: snapshot.totalTokens,
+    messages: [
+      for (final message in snapshot.messages)
+        ContextLogMessage(
+          role: message.role,
+          segments: [
+            for (final segment in message.segments)
+              if (segment.source == ContextSource.memorySnapshot &&
+                  segment.text.isNotEmpty)
+                ContextSegment(
+                  source: segment.source,
+                  text: redactedMemorySnapshotText(segment.text.length),
+                  tokens: segment.tokens,
+                  meta: segment.meta,
+                )
+              else if (segment.source == ContextSource.memoryRules &&
+                  segment.text.isNotEmpty)
+                _redactedMemoryRulesSegment(segment)
+              else
+                segment,
+          ],
+        ),
+    ],
+  );
+}
+
+ContextSegment _redactedMemoryRulesSegment(ContextSegment segment) {
+  var text = segment.text;
+  final split = MemoryBlockBuilder.splitInjectedPrefix(text);
+  if (split != null && split.prefix.isNotEmpty) {
+    text = '${redactedMemorySnapshotText(split.prefix.length)}${split.rest}';
+  }
+  const open = '<memories>';
+  const close = '</memories>';
+  final start = text.indexOf(open);
+  if (start >= 0) {
+    final end = text.lastIndexOf(close);
+    if (end > start + open.length) {
+      text = text.replaceRange(
+        start + open.length,
+        end,
+        redactedMemorySnapshotText(end - (start + open.length)),
+      );
+    }
+  }
+  if (text == segment.text) return segment;
+  return ContextSegment(
+    source: segment.source,
+    text: text,
+    tokens: segment.tokens,
+    meta: segment.meta,
+  );
+}
+
 /// If a memory-snapshot segment still contains the user turn, split it.
 List<ContextSegment> splitMemorySnapshotUserText(
   List<ContextSegment> segments, {
