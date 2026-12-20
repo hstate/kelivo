@@ -45,26 +45,31 @@ Future<void> _showUsage(WidgetTester tester) async {
   await tester.pump();
 }
 
-Widget _storagePage(StorageImagesFixture fixture, {ChatService? chat}) =>
-    MultiProvider(
-      providers: [
-        Provider<BusinessRepository>.value(
-          value: BusinessRepository(fixture.database),
-        ),
-        if (chat != null)
-          ChangeNotifierProvider<ChatService>.value(value: chat),
-        ChangeNotifierProvider(
-          create: (_) => SettingsProvider(fixture.preferences),
-        ),
-      ],
-      child: MaterialApp(
-        locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (_, child) => AppSnackBarOverlay(child: child!),
-        home: const StorageSpacePage(),
+Widget _storagePage(
+  StorageImagesFixture fixture, {
+  ChatService? chat,
+  SettingsProvider? settings,
+}) => MultiProvider(
+  providers: [
+    Provider<BusinessRepository>.value(
+      value: BusinessRepository(fixture.database),
+    ),
+    if (chat != null) ChangeNotifierProvider<ChatService>.value(value: chat),
+    if (settings != null)
+      ChangeNotifierProvider<SettingsProvider>.value(value: settings)
+    else
+      ChangeNotifierProvider(
+        create: (_) => SettingsProvider(fixture.preferences),
       ),
-    );
+  ],
+  child: MaterialApp(
+    locale: const Locale('zh'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    builder: (_, child) => AppSnackBarOverlay(child: child!),
+    home: const StorageSpacePage(),
+  ),
+);
 
 AttachmentReferenceReader _waitForGalleryScan(String started, String release) =>
     () {
@@ -150,7 +155,10 @@ void main() {
       active: () => false,
     );
     addTearDown(() => AttachmentFileLock.unregisterTransientOwner(owner));
-    await tester.pumpWidget(_storagePage(fixture));
+    final settings = SettingsProvider(fixture.preferences);
+    addTearDown(settings.dispose);
+    await tester.runAsync(() => settings.loaded);
+    await tester.pumpWidget(_storagePage(fixture, settings: settings));
     await _until(tester, () => find.text('图片').evaluate().isNotEmpty);
     await tester.tap(find.text('图片').last);
     await tester.pumpAndSettle();
