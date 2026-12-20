@@ -155,9 +155,12 @@ void main() {
       active: () => false,
     );
     addTearDown(() => AttachmentFileLock.unregisterTransientOwner(owner));
-    final settings = SettingsProvider(fixture.preferences);
+    late SettingsProvider settings;
+    await tester.runAsync(() async {
+      settings = SettingsProvider(fixture.preferences);
+      await settings.loaded;
+    });
     addTearDown(settings.dispose);
-    await tester.runAsync(() => settings.loaded);
     await tester.pumpWidget(_storagePage(fixture, settings: settings));
     await _until(tester, () => find.text('图片').evaluate().isNotEmpty);
     await tester.tap(find.text('图片').last);
