@@ -337,6 +337,7 @@ void main() {
       }
 
       await tap('1:1 · 1 image');
+      expect(find.textContaining('Gemini may return'), findsNothing);
       await tap('Extra high');
       expect(media.parameters['quality'], 'xhigh');
       await tap('GIF');
@@ -435,9 +436,26 @@ void main() {
         await media.preferences.flushPendingWrites();
       });
       await tester.pumpAndSettle();
+      await tap('4');
+      expect(media.count, 4);
+      expect(find.textContaining('Gemini may return'), findsOneWidget);
+      expect(find.textContaining('4 requests'), findsNothing);
       await tap('8K');
       await tap('JPEG');
       expect(media.parameters['size'], '8K');
+      expect(media.parameters['format'], 'jpeg');
+      await tap('Split into layers');
+      expect(media.layersFor(null), 'auto');
+      expect(media.layersFor('another-topic'), isNull);
+      expect(media.referenceLimitFor(null), 1);
+      expect(media.canSubmit(null), isFalse);
+      expect(find.text('JPEG'), findsNothing);
+      expect(find.text('Transparent'), findsNothing);
+      await tap('5');
+      expect(media.layersFor(null), '5');
+      expect(media.count, 4);
+      await tap('Generate');
+      expect(media.layersFor(null), isNull);
       expect(media.parameters['format'], 'jpeg');
       await tap('Transparent');
       expect(media.parameters['format'], 'png');
@@ -484,6 +502,7 @@ void main() {
       expect(find.text('Google Search'), findsNothing);
       expect(find.text('8K'), findsNothing);
       expect(find.text('Transparent'), findsNothing);
+      expect(find.text('Split into layers'), findsNothing);
       expect(find.text('Medium'), findsNothing);
       expect(media.parameters.containsKey('thinkingLevel'), isFalse);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -491,7 +510,7 @@ void main() {
   );
 
   testWidgets(
-    'a reopened creation topic displays generated text and search links',
+    'a reopened creation topic shows all returned images, text and search links',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1150, 820);
@@ -500,8 +519,9 @@ void main() {
       await _pumpCreationGallery(
         tester,
         desktop: true,
-        count: 1,
+        count: 2,
         batchParameters: const {
+          'count': 1,
           '_responseNotes': {
             '0': {
               'text': 'A cloudless lake.',
@@ -516,9 +536,48 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mountain trip'));
       await tester.pumpAndSettle();
+      expect(find.text('2 images'), findsOneWidget);
+      expect(find.byType(CreationArtworkTile), findsNWidgets(2));
       expect(find.text('A cloudless lake.'), findsOneWidget);
       expect(find.text('Lake weather'), findsOneWidget);
       expect(find.text('Weather station'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'chat keeps saved images visible and offers a retry for unfinished layers',
+    (tester) async {
+      final media = await _pumpCreationGallery(
+        tester,
+        desktop: false,
+        chatMessageId: 'chat-result',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Generate again'), findsNothing);
+      final repository = media.runner.repository;
+      for (final (status, text) in [
+        (GenerationStatus.partial, 'Some results could not be saved'),
+        (
+          GenerationStatus.interrupted,
+          'Generation interrupted when the app closed',
+        ),
+        (GenerationStatus.cancelled, 'Image creation cancelled'),
+      ]) {
+        await tester.runAsync(() async {
+          await repository.updateBatch(
+            'batch',
+            GenerationBatchRowsCompanion(status: Value(status)),
+          );
+          await repository.watchBatches().firstWhere(
+            (rows) => rows.single.status == status,
+          );
+        });
+        await tester.pumpAndSettle();
+        expect(find.text(text), findsOneWidget);
+        expect(find.text('Generate again').hitTestable(), findsOneWidget);
+        expect(find.textContaining('Generated 2 images'), findsOneWidget);
+        expect(find.byType(CreationFileImage), findsWidgets);
+      }
     },
   );
 
@@ -1496,6 +1555,118 @@ void main() {
       final retry = await runner.retry(failed.id.value, provider);
       expect(await retry!.completed, GenerationStatus.succeeded);
       expect(sizes.last, '1536*1024');
+    },
+  );
+
+  test(
+    'automatic layer splitting ignores the batch target and ends with its draft',
+    () async {
+      final harness = await createBusinessTestHarness();
+      final settings = SettingsProvider(harness.preferences);
+      await settings.loaded;
+      const model = 'nano-banana-3';
+      final google = ProviderConfig.defaultsFor('Gemini').copyWith(
+        models: [model],
+        enabled: true,
+        apiKey: 'fixture',
+        modelOverrides: {
+          model: {
+            'media': {
+              'extra': {
+                'generationConfig': {
+                  'imageConfig': {'background': 'TRANSPARENT'},
+                  'responseFormat': {
+                    'image': {'mimeType': 'IMAGE_JPEG'},
+                  },
+                },
+              },
+            },
+          },
+        },
+      );
+      await settings.setProviderConfig(google.id, google);
+      final directory = await Directory.systemTemp.createTemp(
+        'creation-layers',
+      );
+      SandboxPathResolver.debugSetDirs(docsDir: directory.path);
+      addTearDown(SandboxPathResolver.debugSetDirs);
+      final bytes = image.encodePng(image.Image(width: 12, height: 8));
+      final original = await File(
+        '${directory.path}/original.png',
+      ).writeAsBytes(bytes);
+      final requests = <Map>[];
+      final runner = MediaGenerationRunner(
+        repository: MediaRepository(harness.database),
+        files: MediaFileStore(
+          directory: () async => Directory('${directory.path}/generations'),
+        ),
+        clientFactory: (_, _) => MockClient((req) async {
+          requests.add(jsonDecode(req.body) as Map);
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      for (var i = 0; i < 3; i++)
+                        {
+                          'inlineData': {
+                            'mimeType': 'image/png',
+                            'data': base64Encode(bytes),
+                          },
+                        },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      final controller = MediaCreationController(
+        runner: runner,
+        settings: settings,
+        preferences: harness.preferences,
+      );
+      addTearDown(() async {
+        controller.dispose();
+        settings.dispose();
+        await runner.shutdown();
+        runner.dispose();
+        await directory.delete(recursive: true);
+      });
+      controller.selectModel(
+        controller.models.singleWhere((m) => m.spec.id == model),
+      );
+      controller.selectCount(8);
+      controller.selectLayers(null, 'auto');
+      expect(await controller.submit(null), isNull);
+      controller.addReferencePaths(null, [original.path]);
+      final id = await controller.submit(null);
+      expect(id, isNotNull);
+      final batch =
+          (await runner.repository
+                  .watchBatches()
+                  .firstWhere(
+                    (rows) => rows.isNotEmpty && rows.single.finishedAt != null,
+                  )
+                  .timeout(const Duration(seconds: 5)))
+              .single;
+      expect(batch.status, GenerationStatus.succeeded);
+      expect(batch.prompt, isEmpty);
+      expect(MediaRequest.fromBatch(batch).count, 1);
+      expect(await runner.repository.itemsForBatch(batch.id), hasLength(3));
+      expect(
+        requests.single['contents'].single['parts'].first['text'],
+        contains('3 to 6'),
+      );
+      final config = requests.single['generationConfig'];
+      expect(config['imageConfig'], isNot(contains('background')));
+      expect(config['responseFormat']['image']['mimeType'], 'IMAGE_PNG');
+      expect(controller.layersFor(null), isNull);
+      expect(controller.layersFor(id), isNull);
+      expect(controller.count, 8);
     },
   );
 

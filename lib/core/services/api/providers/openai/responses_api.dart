@@ -21,6 +21,7 @@ import '../../chat_api_helpers.dart';
 import '../../response_speed.dart';
 import '../../tool_result_content.dart';
 import '../../generation/tool_loop_runner.dart';
+import '../../../memory/isolated_writer_request.dart';
 import '../../reasoning/reasoning_dialects.dart';
 import '../../stream/sse_decode_loop.dart';
 import '../../stream/sse_framing.dart';
@@ -232,6 +233,17 @@ Stream<StreamChunk> runOpenAIResponsesToolFollowUps({
   var lastCalls = const <EmitToolCall>[];
   String? lastToolSignature;
   var consecutiveDupeCount = 0;
+  // Follow-ups cannot re-run the memory resolver. Drop any marked app-owned
+  // block from the captured input/instructions; outbound dispatch also strips
+  // stale blocks after the marker was removed.
+  final memoryBlocks = isolatedMemoryBlocks(initialInput);
+  final followUpInput =
+      initialInput.any((m) => m.containsKey(isolatedMemoryMarkerKey))
+      ? stripIsolatedMemoryBlock(initialInput)
+      : initialInput;
+  final followUpInstructions = memoryBlocks.isEmpty
+      ? responsesInstructions
+      : stripIsolatedMemoryText(responsesInstructions, memoryBlocks);
 
   final rounds = runClientToolFollowUps(
     initialCalls: initialCalls,
@@ -262,15 +274,15 @@ Stream<StreamChunk> runOpenAIResponsesToolFollowUps({
       final body2 = <String, dynamic>{
         'model': upstreamModelId,
         'input': [
-          ...initialInput,
+          ...followUpInput,
           for (final item in currentInput)
             await expandResponsesImageFields(item),
         ],
         'stream': stream,
         if (responsesToolsSpec.isNotEmpty) 'tools': responsesToolsSpec,
         if (responsesToolsSpec.isNotEmpty) 'tool_choice': 'auto',
-        if (responsesInstructions.isNotEmpty)
-          'instructions': responsesInstructions,
+        if (followUpInstructions.isNotEmpty)
+          'instructions': followUpInstructions,
         if (temperature != null) 'temperature': temperature,
         if (topP != null) 'top_p': topP,
         if (maxTokens != null) 'max_output_tokens': maxTokens,

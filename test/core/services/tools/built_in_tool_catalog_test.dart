@@ -30,14 +30,18 @@ void main() {
         'tasks.items.agent',
         'tasks.items.title',
         'tasks.items.model',
+        'tasks.items.resume',
         'tasks.items.prompt',
         'background',
       ]);
       expect(params.every((p) => p.enumValues == null), isTrue);
       final variants = ToolSchemaOverrides.apply(
         [
-          Delegation.definition(const ['Reviewer'], models: const ['Writer']),
-          Delegation.definition(const []),
+          Delegation.definition(
+            const ['general', 'Reviewer'],
+            models: const ['Writer'],
+          ),
+          Delegation.definition(const ['Reviewer']),
         ],
         const {
           Delegation.name: ToolSchemaOverride(
@@ -66,6 +70,7 @@ void main() {
         properties(variants.last)['agent']['description'],
         'Reviewer to use.',
       );
+      expect(properties(variants.last)['agent']['enum'], ['Reviewer']);
       expect(properties(variants.last), isNot(contains('model')));
     },
   );

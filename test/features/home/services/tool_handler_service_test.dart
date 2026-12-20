@@ -6,6 +6,7 @@ import 'package:Kelivo/core/models/conversation.dart';
 import 'package:Kelivo/core/models/tool_permission_mode.dart';
 import 'package:Kelivo/core/models/image_context.dart';
 import 'package:Kelivo/core/services/api/request_image_context.dart';
+import 'package:Kelivo/core/services/api/request_tool_declarations.dart';
 import 'package:Kelivo/core/services/api/tool_call_cancellation.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
 import 'package:flutter/widgets.dart';
@@ -930,6 +931,64 @@ void main() {
         final echo = defs.firstWhere((d) => nameOf(d) == 'echo');
         expect(descOf(echo), 'MCP echo');
       },
+    );
+  });
+
+  testWidgets('undeclared memory tool names are rejected before execution', (
+    tester,
+  ) async {
+    late SettingsProvider settings;
+    late AssistantProvider assistants;
+    late McpProvider mcp;
+    late String id;
+    final mcpTools = McpToolService();
+
+    await tester.runAsync(() async {
+      final h = await createBusinessTestHarness();
+      settings = SettingsProvider(h.preferences);
+      assistants = AssistantProvider(preferences: h.preferences);
+      mcp = McpProvider(preferences: h.preferences);
+      await Future.wait([settings.loaded, assistants.loaded, mcp.loaded]);
+      id = await assistants.addAssistant(name: 'Owner');
+      await assistants.updateAssistant(
+        assistants.getById(id)!.copyWith(localToolIds: ['kelivo']),
+      );
+    });
+    final chat = _PermissionChat(Conversation(id: 'test', title: 'Unbound'));
+    addTearDown(chat.dispose);
+    addTearDown(mcp.dispose);
+    addTearDown(mcpTools.dispose);
+    addTearDown(settings.dispose);
+    addTearDown(assistants.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+          ChangeNotifierProvider<ChatService>.value(value: chat),
+          ChangeNotifierProvider<AssistantProvider>.value(value: assistants),
+          ChangeNotifierProvider<McpProvider>.value(value: mcp),
+          ChangeNotifierProvider<McpToolService>.value(value: mcpTools),
+        ],
+        child: const SizedBox.shrink(),
+      ),
+    );
+    final handle =
+        ToolHandlerService(
+          contextProvider: tester.element(find.byType(SizedBox)),
+        ).buildToolCallHandler(
+          settings,
+          assistants.getById(id),
+          conversationId: 'test',
+        )!;
+
+    final result = await runZoned(
+      () => handle('update_user_profile', const {}, toolCallId: 'call-1'),
+      zoneValues: {RequestToolDeclarations: RequestToolDeclarations()},
+    );
+    expect(
+      ClientToolResult.fromHandler(result).content,
+      contains('tool_disabled'),
     );
   });
 }

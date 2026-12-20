@@ -1077,7 +1077,10 @@ void main() {
             isA<UnsupportedError>().having(
               (error) => error.message,
               'message',
-              contains('Responses API does not support video input'),
+              anyOf(
+                contains('does not support video_read'),
+                contains('Responses requires a local audio or video file'),
+              ),
             ),
           ),
         );

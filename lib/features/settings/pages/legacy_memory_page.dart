@@ -16,6 +16,7 @@ import '../../../core/providers/memory_provider.dart';
 import '../../../core/providers/memory_provider_v2.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/memory/legacy_memory_migration.dart';
+import '../../../core/services/memory/memory_legacy_prompt_registry.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
@@ -518,6 +519,7 @@ class _LegacyMemoryMigrationPanelState
     final service = LegacyMemoryMigrationService(
       repository: memory.repository,
       batchSize: settings.memoryMigrationBatchSize,
+      legacyAllowed: () => settings.memoryInjectionAllowedByGuard,
     );
     setState(() {
       _running = true;
@@ -548,8 +550,16 @@ class _LegacyMemoryMigrationPanelState
         promptTemplate: _preserveOriginal
             ? MemoryPrompts.migratePreserveFor(lang)
             : (lang == MemoryPromptLang.zh
-                  ? settings.memoryMigratePromptZh
-                  : settings.memoryMigratePromptEn),
+                  ? (MemoryLegacyPromptRegistry.customOverride(
+                          MemoryLegacyPromptRegistry.migrateZhKey,
+                          settings.memoryMigratePromptZh,
+                        ) ??
+                        MemoryPrompts.migrateZh)
+                  : (MemoryLegacyPromptRegistry.customOverride(
+                          MemoryLegacyPromptRegistry.migrateEnKey,
+                          settings.memoryMigratePromptEn,
+                        ) ??
+                        MemoryPrompts.migrateEn)),
         onProgress: (progress) {
           if (!mounted) return;
           setState(() => _progress = progress);

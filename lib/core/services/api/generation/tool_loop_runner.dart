@@ -409,6 +409,11 @@ Stream<StreamChunk> _executeWithResults(
 /// The host owns protocol-specific HTTP and transcript shape. This runner
 /// owns execute + [ToolCallResult] emit + the loop.
 ///
+/// Continuations reuse the caller's HTTP client. The outbound boundary wraps
+/// that client so any tool-follow-up payload that still carries an app-owned
+/// memory block has the stale block removed (fail closed) instead of resending
+/// memory resolved before the tool ran.
+///
 /// Two entries stay on purpose. [runProviderToolRounds] owns the first HTTP
 /// round via [sendRound] (Claude / Gemini). OpenAI's first round is consumed
 /// by the caller (`await for` SSE or one-shot JSON); only later rounds enter

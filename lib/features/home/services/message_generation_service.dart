@@ -9,6 +9,7 @@ import '../../../core/services/api/providers/zhipu_layout_parsing.dart';
 import '../../../core/models/context_operation.dart';
 import '../../../core/models/image_context.dart';
 import '../../../core/services/api/request_image_context.dart';
+import '../../../core/services/api/request_token_estimate.dart';
 import '../../intelligent_ui/host/ui_context_submission.dart';
 import 'package:Kelivo/core/providers/external_mounts_provider.dart';
 import 'dart:async';
@@ -40,6 +41,9 @@ import '../../../l10n/app_localizations.dart';
 import '../../../core/services/logging/context_logger.dart';
 import '../../../core/services/logging/context_log_models.dart';
 import '../../../core/services/memory/memory_block_builder.dart';
+import '../../../core/services/memory/isolated_writer_request.dart'
+    show clearIsolatedMemoryMarkers;
+import 'memory_pipeline_access.dart';
 import '../../../core/services/memory/memory_profile_history.dart';
 import '../../../core/services/skills/skills_service.dart';
 import '../../../core/services/workspace/workspace_runtime.dart';
@@ -146,6 +150,8 @@ class PreparedGeneration {
 ///
 /// UI updates are communicated through callbacks to maintain separation.
 class MessageGenerationService {
+  bool _isolatedMemoryEnabled() => isolatedMemoryWriterEnabled(contextProvider);
+
   MessageGenerationService({
     required this.chatService,
     required this.messageBuilderService,
@@ -210,9 +216,11 @@ class MessageGenerationService {
       runtimeProvider = contextProvider.read<WorkspaceRuntimeProvider>();
       externalMounts = contextProvider.read<ExternalMountsProvider?>();
     } catch (_) {}
+    final isolatedMemory = _isolatedMemoryEnabled();
     messages = await profileAwareHistory(
       messages,
-      includeUserProfile: assistant?.canUseUserProfile ?? false,
+      includeUserProfile:
+          !isolatedMemory && (assistant?.canUseUserProfile ?? false),
       repository: chatService.chatRepositoryOrNull,
     );
 
@@ -309,12 +317,14 @@ class MessageGenerationService {
       conversation: promptConversation,
       promptTime: promptTime,
     );
-    await messageBuilderService.injectMemoryAndRecentChats(
-      apiMessages,
-      assistant,
-      settings: settings,
-      currentConversationId: currentConversation?.id,
-    );
+    if (!isolatedMemory) {
+      await messageBuilderService.injectMemoryAndRecentChats(
+        apiMessages,
+        assistant,
+        settings: settings,
+        currentConversationId: currentConversation?.id,
+      );
+    }
 
     final hasBuiltInSearch = messageBuilderService.hasBuiltInSearch(
       settings,
@@ -409,10 +419,11 @@ class MessageGenerationService {
           discoverWorkspaceTools &&
           ModelSpecResolver.instance.spec(cfg, modelId).supportsTool,
     );
+    final modelSpec = ModelSpecResolver.instance.spec(cfg, modelId);
     final delegationModels =
         !builtInToolsOnly &&
             Delegation.canDelegate(assistant, currentConversation) &&
-            ModelSpecResolver.instance.spec(cfg, modelId).supportsTool
+            modelSpec.supportsTool
         ? Delegation.modelChoices(settings)
         : const <String, SubagentModel>{};
     final toolDefs = builtInToolsOnly
@@ -444,13 +455,15 @@ class MessageGenerationService {
         apiMessages,
         [
           'Available subagents for delegate (respect an explicit @mention in the user request):',
-          if (delegationModels.isEmpty)
-            'general: inherits your current model and tools.'
-          else
-            'general: inherits your tools and defaults to your current model. '
-                'Set a task model only for a named model or a requested model comparison.',
+          if (roster.containsKey(Delegation.general))
+            delegationModels.isEmpty
+                ? 'general: inherits your current model and tools.'
+                : 'general: inherits your tools and defaults to your current model.',
+          if (delegationModels.isNotEmpty)
+            'Set a task model only for a named model or a requested model comparison.',
           for (final e in roster.entries)
-            '${e.key}: ${e.value.subagentDescription}',
+            if (e.key != Delegation.general)
+              '${e.key}: ${e.value.subagentDescription}',
         ].join('\n'),
       );
     }
@@ -481,9 +494,11 @@ class MessageGenerationService {
     final assistant = assistantId == null
         ? null
         : contextProvider.read<AssistantProvider>().getById(assistantId);
+    final isolatedMemory = _isolatedMemoryEnabled();
     messages = await profileAwareHistory(
       messages,
-      includeUserProfile: assistant?.canUseUserProfile ?? false,
+      includeUserProfile:
+          !isolatedMemory && (assistant?.canUseUserProfile ?? false),
       repository: chatService.chatRepositoryOrNull,
     );
     final conversation = chatService.getConversation(conversationId);
@@ -526,7 +541,9 @@ class MessageGenerationService {
     );
     for (final message in messages.reversed) {
       final frozen = prompts?[message.id];
-      if (frozen == null || !frozen.carriesMemorySnapshot) continue;
+      if (isolatedMemory || frozen == null || !frozen.carriesMemorySnapshot) {
+        continue;
+      }
       final split = MemoryBlockBuilder.splitInjectedPrefix(
         frozen.payload,
         includeUserProfile: assistant?.canUseUserProfile ?? false,
@@ -553,11 +570,56 @@ class MessageGenerationService {
     ).referenceText;
   }
 
+  /// Preview-time stacking for the isolated memory route (§10.3).
+  ///
+  /// Preview and the outbound resolver in `ChatApiService` call the same
+  /// pipeline selection with the host's own request, its tools and the same
+  /// whole-request estimator, so the intent input, the budget and the
+  /// selection rule cannot drift between what is shown and what is sent. The
+  /// preview keeps this block in its display copy (markers cleared before
+  /// leaving), while the actual send leaves the prepared host request clean
+  /// and applies the block only at the outbound boundary. The host keeps
+  /// every message, media part, attachment, world-book and workspace entry,
+  /// system prompt, tool definition and tool round; only this block is
+  /// added, and it is added once. An empty selection leaves the host request
+  /// untouched, which is how a temporary chat, a revoked permission or a
+  /// request without remaining budget keeps working without memory.
+  Future<void> _stackIsolatedMemory(
+    List<Map<String, dynamic>> hostMessages, {
+    required String assistantId,
+    required String? conversationId,
+    required List<Map<String, dynamic>> toolDefs,
+    required Assistant? assistant,
+    required ModelSpec spec,
+    required ProviderKind kind,
+  }) async {
+    final pipeline = readMemoryPipelineSafely(contextProvider);
+    if (pipeline == null || !pipeline.usesIsolatedWriter) return;
+    // Defaults are fresh and read-only: no freezing, OCR or model call, and
+    // the selection cache is revalidated on every call.
+    final stacked = await pipeline.stackIsolatedMemoryOntoHostRequest(
+      stream: conversationId ?? '',
+      assistant: assistantId,
+      hostMessages: hostMessages,
+      hostTools: toolDefs,
+      estimateInputTokens: (messages, tools) =>
+          estimateRequestInput({'messages': messages, 'tools': tools}, kind),
+      contextWindow: spec.contextWindow,
+      maxTokens: assistant?.maxTokens,
+      maxOutput: spec.maxOutput,
+    );
+    if (stacked == null) return;
+    hostMessages
+      ..clear()
+      ..addAll(stacked);
+  }
+
   Future<ContextAssemblyPreview> previewContextAssembly({
     bool? fixedContextStart,
     DateTime? promptTime,
     bool forceResponses = false,
     bool applyMessageLimit = true,
+    bool includeIsolatedMemory = true,
     required String conversationId,
     required String providerKey,
     required String modelId,
@@ -568,6 +630,7 @@ class MessageGenerationService {
     promptTime: promptTime,
     forceResponses: forceResponses,
     applyMessageLimit: applyMessageLimit,
+    includeIsolatedMemory: includeIsolatedMemory,
     conversationId: conversationId,
     providerKey: providerKey,
     modelId: modelId,
@@ -585,6 +648,7 @@ class MessageGenerationService {
     List<ChatMessage>? messagesOverride,
   }) => _contextAssembly(
     fixedContextStart: fixedContextStart,
+    includeIsolatedMemory: false,
     conversationId: conversationId,
     providerKey: providerKey,
     modelId: modelId,
@@ -598,6 +662,7 @@ class MessageGenerationService {
     DateTime? promptTime,
     bool forceResponses = false,
     bool applyMessageLimit = true,
+    bool includeIsolatedMemory = true,
     required String conversationId,
     required String providerKey,
     required String modelId,
@@ -647,6 +712,7 @@ class MessageGenerationService {
     );
     // Reuse the send path to include the live memory snapshot and frozen user
     // prompts. Previewing must never freeze a draft, run OCR, or write extras.
+    final isolatedMemory = _isolatedMemoryEnabled();
     await messageBuilderService.processUserMessagesForApi(
       packed.apiMessages,
       settings,
@@ -655,6 +721,7 @@ class MessageGenerationService {
       sourceMessages: requestMessages,
       imageFilteredRevisions: excludedAttachments.affectedRevisions,
       previewOnly: true,
+      isolatedMemory: isolatedMemory,
       nativePdfInput: ModelSpecResolver.instance
           .spec(packed.cfg, modelId)
           .supportsPdfInput,
@@ -686,10 +753,36 @@ class MessageGenerationService {
         ),
       );
     }
+    // Keep the clean host request separate from the preview-only memory
+    // block. Compaction replacements and history rebuilds must consume this
+    // list, never the displayed preview with an unmarked memory body.
+    final baseApiMessages = [
+      for (final message in packed.apiMessages)
+        Map<String, dynamic>.of(message),
+    ];
+    if (isolatedMemory && includeIsolatedMemory && assistantId != null) {
+      // Same host request, same estimator and same selector as the send path,
+      // applied once the request has finished changing, so the preview shows
+      // the block that fits the request that will be sent.
+      await _stackIsolatedMemory(
+        packed.apiMessages,
+        assistantId: assistantId,
+        conversationId: conversationId,
+        toolDefs: packed.toolDefs,
+        assistant: assistant,
+        spec: ModelSpecResolver.instance.spec(packed.cfg, modelId),
+        kind: ProviderConfig.classify(
+          providerKey,
+          explicitType: packed.cfg.providerType,
+        ),
+      );
+      clearIsolatedMemoryMarkers(packed.apiMessages);
+    }
     final imagePreview = await imageContext?.preview();
     return ContextAssemblyPreview.fromApiMessages(
       imageContext: imageContext,
       apiMessages: packed.apiMessages,
+      baseApiMessages: baseApiMessages,
       mcpToolNames: {
         for (final tool in packed.toolDefs)
           if (tool['function'] case {'name': final String name})
@@ -821,6 +914,7 @@ class MessageGenerationService {
     var requestRevision = currentConversation == null
         ? null
         : chatService.contextRevision(currentConversation.id);
+    final assistants = contextProvider.read<AssistantProvider?>();
     final instructions = contextProvider.read<InstructionInjectionProvider?>();
     final worldBooks = contextProvider.read<WorldBookProvider?>();
     await instructions?.initialize();
@@ -831,6 +925,7 @@ class MessageGenerationService {
       providerKey: providerKey,
       modelId: modelId,
       assistant: assistant,
+      assistants: assistants,
       assistantId: assistantId,
       instructions: instructions,
       worldBooks: worldBooks,
@@ -855,6 +950,10 @@ class MessageGenerationService {
       imageSettings.excluded,
     );
     final requestMessages = excludedAttachments.messages;
+    final isolatedMemory = _isolatedMemoryEnabled();
+    // The isolated route stacks its block onto this same request at the last
+    // mile and revalidates it there, so only the preview assembly injects a
+    // block, after every host-side transformation of this request.
     final packed = await assembleUnprocessedRequestContext(
       messages: requestMessages,
       discoverWorkspaceTools: true,
@@ -930,6 +1029,7 @@ class MessageGenerationService {
             sourceMessages: requestMessages,
             imageFilteredRevisions: excludedAttachments.affectedRevisions,
             sandboxDataFiles: sandboxDataFiles,
+            isolatedMemory: isolatedMemory,
             nativePdfInput: nativePdfInput,
             workspaceAttachments: localAttachments,
             useWorkspaceForDocuments: hasWorkspaceFileTools,
@@ -979,6 +1079,9 @@ class MessageGenerationService {
     }
 
     if (ContextLogger.enabled) {
+      // The isolated memory block is chosen at the outbound boundary
+      // (`ChatApiService`'s per-attempt resolver), so prepared host messages
+      // and their diagnostic log snapshot never carry memory text.
       final providerName = cfg.name.trim();
       ContextLogger.logPrepared(
         apiMessages: apiMessages,

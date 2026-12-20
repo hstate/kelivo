@@ -98,10 +98,12 @@ void main() {
         'allowConversationMcp',
         // Delegation and the roster opt-in are configured by the user together.
         'delegationEnabled',
+        'generalSubagentEnabled',
         'delegateAssistantIds',
         'availableAsSubagent',
         'subagentDescription',
         'localToolIds',
+        'imageToolDefaults',
         'skillIds',
         'healthDataTypeIds',
         'defaultWorkspaceId',

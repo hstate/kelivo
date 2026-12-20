@@ -401,12 +401,20 @@ class AssistantProvider extends ChangeNotifier {
               : const [],
           allowConversationMcp: options.mcp && source.allowConversationMcp,
           delegationEnabled: options.tools && source.delegationEnabled,
+          generalSubagentEnabled:
+              !options.tools || source.generalSubagentEnabled,
           delegateAssistantIds: options.tools
               ? List.of(source.delegateAssistantIds)
               : const [],
           localToolIds: options.tools
               ? List<String>.of(source.localToolIds)
               : const [],
+          imageToolDefaults: options.tools
+              ? {
+                  for (final e in source.imageToolDefaults.entries)
+                    e.key: Map.of(e.value),
+                }
+              : const {},
           searchEnabled: options.tools && source.searchEnabled,
           defaultWorkspaceId: options.workspace
               ? source.defaultWorkspaceId

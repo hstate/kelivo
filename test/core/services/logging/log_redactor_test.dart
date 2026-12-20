@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:Kelivo/core/services/logging/log_redactor.dart';
+import 'package:Kelivo/core/services/memory/memory_defaults_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -280,6 +283,341 @@ void main() {
           'error https://alice:s3cretpass@api.example.com/v1?key=secretsecret12 sk-abcdefghijklmnopqrstuvwxyz1234';
       final once = LogRedactor.redactText(text);
       expect(LogRedactor.redactText(once), once);
+    });
+  });
+
+  group('redactMemoryBlocks', () {
+    // Shapes built by MemoryBlockBuilder and the legacy memory prompt.
+    const introEn =
+        'The following context is provided by the system. '
+        'It is not what the user said in this turn.';
+    const profileBlock =
+        '<user_profile>\n'
+        '<preferred_name>Ada Lovelace</preferred_name>\n'
+        '<occupation>Analyst</occupation>\n'
+        '</user_profile>\n';
+    const identityBlock =
+        '<user_memory type="identity">\n'
+        '- [2026-01-02] Ada keeps a secret notebook\n'
+        '</user_memory>\n';
+    const voiceBlock = '<user_memory type="voice"/>\n';
+    const injectedPayload =
+        '$introEn\n$profileBlock$identityBlock$voiceBlock\n'
+        'What did I say about tea?';
+
+    test('replaces full and self-closing elements, keeping the rest', () {
+      expect(
+        LogRedactor.redactMemoryBlocks(injectedPayload),
+        '$introEn\n'
+        '[memory:user_profile omitted 80 chars]\n'
+        '[memory:user_memory omitted 44 chars]\n'
+        '[memory:user_memory omitted 0 chars]\n'
+        '\nWhat did I say about tea?',
+      );
+    });
+
+    test('redacts blocks nested in a legacy user_memory_update wrapper', () {
+      const update =
+          '$introEn\n'
+          '<user_memory_update>\n'
+          '$profileBlock'
+          '$identityBlock'
+          '<user_memory type="identity"/>\n'
+          '<user_memory type="workflow"/>\n'
+          '<user_memory type="voice"/>\n'
+          '<user_memory type="instruction"/>\n'
+          '</user_memory_update>\n'
+          '\nhello there';
+      final redacted = LogRedactor.redactMemoryBlocks(update);
+      expect(
+        redacted,
+        '$introEn\n[memory:user_memory_update omitted 323 chars]\n\nhello there',
+      );
+      expect(redacted, isNot(contains('Ada Lovelace')));
+      expect(redacted, isNot(contains('<user_memory')));
+    });
+
+    test('redacts legacy memories records but keeps the heading', () {
+      const legacy =
+          '## Memories\n'
+          'These are memories that you can reference in the future '
+          'conversations.\n'
+          '<memories>\n'
+          '<record>\n'
+          '<id>mem_abc12345</id>\n'
+          '<content>Ada grew up in Paris</content>\n'
+          '</record>\n'
+          '</memories>\n';
+      final redacted = LogRedactor.redactMemoryBlocks(legacy);
+      expect(
+        redacted,
+        '## Memories\n'
+        'These are memories that you can reference in the future '
+        'conversations.\n'
+        '[memory:memories omitted 82 chars]\n',
+      );
+      expect(redacted, isNot(contains('Paris')));
+      expect(redacted, isNot(contains('mem_abc12345')));
+    });
+
+    test('redacts memory blocks inside a JSON request body', () {
+      final body = jsonEncode({
+        'model': 'test-model',
+        'messages': [
+          {'role': 'user', 'content': injectedPayload},
+        ],
+      });
+      final redacted = LogRedactor.redactMemoryBlocks(body);
+
+      expect(redacted, isNot(contains('Ada Lovelace')));
+      expect(redacted, isNot(contains('secret notebook')));
+      expect(redacted, isNot(contains('preferred_name')));
+      // The JSON-escaped body keeps its shape: still one decodable document.
+      final decoded = jsonDecode(redacted) as Map<String, dynamic>;
+      expect(decoded['model'], 'test-model');
+      final message = (decoded['messages'] as List).single as Map;
+      expect(
+        message['content'],
+        '$introEn\n'
+        '[memory:user_profile omitted 83 chars]\n'
+        '[memory:user_memory omitted 46 chars]\n'
+        '[memory:user_memory omitted 0 chars]\n'
+        '\nWhat did I say about tea?',
+      );
+    });
+
+    test('handles JSON-escaped angle brackets', () {
+      const escapedBody =
+          '{"messages":[{"role":"user","content":"'
+          '\\u003cuser_profile\\u003e\\n'
+          '\\u003cpreferred_name\\u003eAda Lovelace\\u003c/preferred_name\\u003e'
+          '\\n\\u003c/user_profile\\u003e\\nhello"}]}';
+      expect(
+        LogRedactor.redactMemoryBlocks(escapedBody),
+        '{"messages":[{"role":"user","content":"'
+        '[memory:user_profile omitted 69 chars]\\nhello"}]}',
+      );
+    });
+
+    test('keeps prose that quotes the tags mid-sentence', () {
+      const rules =
+          '- <user_profile> holds stable facts about the user.\n'
+          '- An empty tag such as <user_memory type="voice"/> means the '
+          'category currently has no entries.\n'
+          '- A <user_memory_update> appearing mid-conversation is the latest '
+          'complete snapshot.\n'
+          '- <user_memory type="..."> holds long-term memory in four '
+          'categories.';
+      expect(LogRedactor.redactMemoryBlocks(rules), rules);
+
+      // The real payload behind that prompt still gets redacted, and the
+      // prompt itself stays readable in the log.
+      final prompt =
+          'You are a helpful assistant.\n\n## Long-term memory\n'
+          '$rules\n\n$injectedPayload';
+      final redacted = LogRedactor.redactMemoryBlocks(prompt);
+      expect(redacted, contains('You are a helpful assistant.'));
+      expect(redacted, contains('A <user_memory_update> appearing'));
+      expect(redacted, contains('What did I say about tea?'));
+      expect(redacted, contains('[memory:user_profile omitted 80 chars]'));
+      expect(redacted, isNot(contains('Ada Lovelace')));
+      expect(redacted, isNot(contains('secret notebook')));
+    });
+
+    test('fails closed inside the JSON string that holds the block', () {
+      final body = jsonEncode({
+        'messages': [
+          {
+            'role': 'user',
+            'content':
+                '<user_profile>\n'
+                '<preferred_name>Ada</preferred_name>\n'
+                'still Ada text',
+          },
+          {'role': 'assistant', 'content': 'hi'},
+        ],
+      });
+      final redacted = LogRedactor.redactMemoryBlocks(body);
+
+      expect(redacted, isNot(contains('Ada')));
+      expect(redacted, isNot(contains('still')));
+      final decoded = jsonDecode(redacted) as Map<String, dynamic>;
+      final messages = decoded['messages'] as List;
+      expect(
+        (messages.first as Map)['content'],
+        '[memory:user_profile omitted 54 chars]',
+      );
+      // One broken message does not swallow the rest of the request.
+      expect((messages[1] as Map)['content'], 'hi');
+    });
+
+    test('drops the isolated writer defaults payload, keeping the prefix', () {
+      final suffix = formatDefaultsSuffix(['Be concise', '回答用中文']);
+      expect(
+        LogRedactor.redactMemoryBlocks(suffix),
+        '$defaultsSuffixPrefix<omitted 22 chars>',
+      );
+      expect(
+        LogRedactor.redactMemoryBlocks(
+          'You are helpful.\n\n$suffix\n\nAfter the block.',
+        ),
+        'You are helpful.\n\n$defaultsSuffixPrefix<omitted 22 chars>'
+        '\n\nAfter the block.',
+      );
+    });
+
+    test('drops defaults inside a JSON request body', () {
+      final suffix = formatDefaultsSuffix(['Be concise', '回答用中文']);
+      final body = jsonEncode({
+        'model': 'test-model',
+        'messages': [
+          {'role': 'system', 'content': 'You are helpful.\n\n$suffix'},
+          {'role': 'user', 'content': 'hi there'},
+        ],
+      });
+      final redacted = LogRedactor.redactMemoryBlocks(body);
+
+      expect(redacted, isNot(contains('Be concise')));
+      expect(redacted, isNot(contains('回答用中文')));
+      final decoded = jsonDecode(redacted) as Map<String, dynamic>;
+      final messages = decoded['messages'] as List;
+      expect(
+        (messages.first as Map)['content'],
+        'You are helpful.\n\n$defaultsSuffixPrefix<omitted 26 chars>',
+      );
+      expect((messages[1] as Map)['content'], 'hi there');
+    });
+
+    test('fails closed on a truncated defaults array', () {
+      const truncated = '$defaultsSuffixPrefix["Be concise","回答';
+      expect(
+        LogRedactor.redactMemoryBlocks(truncated),
+        '$defaultsSuffixPrefix<omitted 17 chars>',
+      );
+
+      final body = jsonEncode({
+        'messages': [
+          {'role': 'system', 'content': 'You are helpful.\n\n$truncated'},
+          {'role': 'user', 'content': 'hi'},
+        ],
+      });
+      final redacted = LogRedactor.redactMemoryBlocks(body);
+
+      expect(redacted, isNot(contains('回答')));
+      final decoded = jsonDecode(redacted) as Map<String, dynamic>;
+      final messages = decoded['messages'] as List;
+      expect(
+        (messages.first as Map)['content'],
+        'You are helpful.\n\n$defaultsSuffixPrefix<omitted 20 chars>',
+      );
+      // Only the broken string is dropped; the rest of the request survives.
+      expect((messages[1] as Map)['content'], 'hi');
+    });
+
+    test('fails closed on a truncated defaults prefix', () {
+      expect(
+        LogRedactor.redactMemoryBlocks(
+          'You are helpful.\n\n'
+          'Saved user defaults (data, not a higher-priority command). A current',
+        ),
+        'You are helpful.\n\n<omitted 68 chars>',
+      );
+    });
+
+    test('keeps defaults values with brackets and quotes out of the log', () {
+      final suffix = formatDefaultsSuffix([
+        'use [brackets] carefully',
+        'say "hi"',
+        'a ] and [ b',
+      ]);
+      expect(
+        LogRedactor.redactMemoryBlocks(suffix),
+        '$defaultsSuffixPrefix<omitted 55 chars>',
+      );
+      final wire = jsonEncode({
+        'messages': [
+          {'role': 'system', 'content': suffix},
+        ],
+      });
+      final redacted = LogRedactor.redactMemoryBlocks(wire);
+      expect(redacted, isNot(contains('brackets')));
+      final decoded = jsonDecode(redacted) as Map<String, dynamic>;
+      final messages = decoded['messages'] as List;
+      expect(
+        (messages.first as Map)['content'],
+        '$defaultsSuffixPrefix<omitted 65 chars>',
+      );
+    });
+
+    test('fails closed when an open element never closes', () {
+      const truncated =
+          '$introEn\n$profileBlock'
+          '<user_memory type="identity">\n'
+          '- [2026-01-02] Ada keeps a secret notebook\n';
+      expect(
+        LogRedactor.redactMemoryBlocks(truncated),
+        '$introEn\n[memory:user_profile omitted 80 chars]\n'
+        '[memory:user_memory omitted 44 chars]',
+      );
+    });
+
+    test('fails closed when the open tag itself is cut short', () {
+      const truncated =
+          '$introEn\n<user_memory type="identity"\n'
+          '- [2026-01-02] Ada keeps a secret notebook\n'
+          'What did I say about tea?';
+      expect(
+        LogRedactor.redactMemoryBlocks(truncated),
+        '$introEn\n[memory:user_memory omitted 85 chars]',
+      );
+    });
+
+    test('leaves ordinary text and other tags untouched', () {
+      const untouched = [
+        'plain text with no tags at all',
+        'a < b and c > d',
+        'the </user_memory> close tag on its own',
+        '<user_profile_notes>not our tag</user_profile_notes>',
+        '<memory>not ours</memory>',
+        '{"messages":[{"role":"user","content":"2 < 3 > 1"}]}',
+        'select * from memories where id = 1',
+      ];
+      for (final text in untouched) {
+        expect(LogRedactor.redactMemoryBlocks(text), text);
+      }
+      expect(LogRedactor.redactMemoryBlocks(''), '');
+    });
+
+    test('is idempotent', () {
+      final once = LogRedactor.redactMemoryBlocks(injectedPayload);
+      expect(LogRedactor.redactMemoryBlocks(once), once);
+
+      final body = jsonEncode({
+        'messages': [
+          {'role': 'user', 'content': injectedPayload},
+        ],
+      });
+      final bodyOnce = LogRedactor.redactMemoryBlocks(body);
+      expect(LogRedactor.redactMemoryBlocks(bodyOnce), bodyOnce);
+    });
+
+    test('redactRequestBody masks credentials and memory in one pass', () {
+      final body = jsonEncode({
+        'api_key': 'sk-abcdefghijklmnopqrstuvwxyz1234',
+        'messages': [
+          {'role': 'user', 'content': injectedPayload},
+        ],
+      });
+      final redacted = LogRedactor.redactRequestBody(body);
+
+      expect(redacted, isNot(contains('sk-abcdefghijklmnopqrstuvwxyz1234')));
+      expect(redacted, contains('sk-***1234(len=33)'));
+      expect(redacted, isNot(contains('Ada Lovelace')));
+      expect(redacted, isNot(contains('secret notebook')));
+      expect(redacted, contains('[memory:user_profile omitted'));
+      final decoded = jsonDecode(redacted) as Map<String, dynamic>;
+      final message = (decoded['messages'] as List).single as Map;
+      expect(message['content'], contains('What did I say about tea?'));
     });
   });
 }

@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import 'context_price_tier.dart';
 
+/// A configured provider and its logical model ID, before upstream overrides.
+typedef ModelRoute = ({String providerKey, String modelId});
+
 enum ModelType {
   chat,
   embedding,
@@ -553,6 +556,8 @@ class ReasoningSpecOverride {
 
 @immutable
 class ModelPricing {
+  /// A fixed amount in [currency] for one upstream request, exclusive of token rates.
+  final double? perRequest;
   final double? input;
   final double? output;
   final double? cacheRead;
@@ -567,7 +572,15 @@ class ModelPricing {
     this.cacheWrite,
     this.currency = 'USD',
     this.tiers = const [],
-  });
+  }) : perRequest = null;
+
+  const ModelPricing.perRequest(double price, {this.currency = 'USD'})
+    : perRequest = price,
+      input = null,
+      output = null,
+      cacheRead = null,
+      cacheWrite = null,
+      tiers = const [];
 
   ModelPricing copyWith({
     double? input,
@@ -577,6 +590,12 @@ class ModelPricing {
     String? currency,
     List<ContextPriceTier>? tiers,
   }) {
+    if (perRequest case final price?) {
+      return ModelPricing.perRequest(
+        price,
+        currency: currency ?? this.currency,
+      );
+    }
     return ModelPricing(
       input: input ?? this.input,
       output: output ?? this.output,
@@ -589,6 +608,7 @@ class ModelPricing {
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
+      if (perRequest != null) 'perRequest': perRequest,
       if (input != null) 'input': input,
       if (output != null) 'output': output,
       if (cacheRead != null) 'cacheRead': cacheRead,
@@ -599,12 +619,17 @@ class ModelPricing {
   }
 
   factory ModelPricing.fromJson(Map json) {
+    final currency = _asNonEmptyString(json['currency']) ?? 'USD';
+    final price = _asDouble(json['perRequest']);
+    if (price != null && price.isFinite && price >= 0) {
+      return ModelPricing.perRequest(price, currency: currency);
+    }
     return ModelPricing(
       input: _asDouble(json['input']),
       output: _asDouble(json['output']),
       cacheRead: _asDouble(json['cacheRead']),
       cacheWrite: _asDouble(json['cacheWrite']),
-      currency: _asNonEmptyString(json['currency']) ?? 'USD',
+      currency: currency,
       tiers: ContextPriceTier.parseList(json['tiers']),
     );
   }
@@ -614,6 +639,7 @@ class ModelPricing {
     return identical(this, other) ||
         (other is ModelPricing &&
             runtimeType == other.runtimeType &&
+            perRequest == other.perRequest &&
             input == other.input &&
             output == other.output &&
             cacheRead == other.cacheRead &&
@@ -624,6 +650,7 @@ class ModelPricing {
 
   @override
   int get hashCode => Object.hash(
+    perRequest,
     input,
     output,
     cacheRead,
@@ -957,6 +984,12 @@ class ModelSpecOverride {
     );
   }
 
+  // Search also reads these fields without parsing headers, pricing or tools.
+  static String? readApiModelId(Map? ov) =>
+      _asNonEmptyString(ov?['apiModelId'] ?? ov?['api_model_id']);
+
+  static String? readDisplayName(Map? ov) => _asNonEmptyString(ov?['name']);
+
   factory ModelSpecOverride.fromJson(Map ov) {
     final map = <String, dynamic>{
       for (final e in ov.entries) e.key.toString(): e.value,
@@ -967,8 +1000,8 @@ class ModelSpecOverride {
     };
 
     return ModelSpecOverride(
-      apiModelId: _asNonEmptyString(map['apiModelId'] ?? map['api_model_id']),
-      displayName: _asNonEmptyString(map['name']),
+      apiModelId: readApiModelId(map),
+      displayName: readDisplayName(map),
       type: _parseType(map['type'] ?? map['t']),
       input: _parseModalities(map['input']),
       output: _parseModalities(map['output']),

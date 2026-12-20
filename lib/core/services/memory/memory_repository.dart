@@ -4,6 +4,7 @@ import '../../database/business_data.dart';
 import '../../models/memory_entry.dart';
 import '../../models/user_profile_field.dart';
 import '../json_blob_store.dart';
+import 'memory_engine_models.dart';
 
 class MemoryCreateDraft {
   const MemoryCreateDraft({
@@ -43,6 +44,117 @@ class MemoryCreateManyResult {
 /// payload and derived typed columns stay in the same transaction.
 class MemoryRepository extends JsonBlobStore<MemoryEntry> {
   MemoryRepository(super.preferences);
+
+  /// Returns the operation-owned entry for [operationId] if it already
+  /// exists. Used by crash recovery to resume without guessing by text.
+  Future<MemoryEntry?> findOperationManual(String operationId) async {
+    if (operationId.trim().isEmpty) return null;
+    final all = await readAll();
+    for (final entry in all) {
+      if (entry.status == MemoryStatus.active &&
+          entry.migrationIds.contains(operationId)) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  /// Idempotently creates (or finds) the manual replacement for one durable
+  /// correction operation. A pre-existing identical manual item is reused
+  /// with `owned=false`, so rollback never deletes something the user saved
+  /// independently. Entries created here carry the operation id in
+  /// `migrationIds` so recovery can find them after a restart.
+  Future<MemoryOperationManualEntry> ensureOperationManual({
+    required String operationId,
+    required MemoryScope scope,
+    String? assistantId,
+    required MemoryType type,
+    required String content,
+    required MemorySource source,
+  }) {
+    final op = operationId.trim();
+    if (op.isEmpty) throw ArgumentError.value(operationId, 'operationId');
+    return runExclusive(() async {
+      _validateScope(scope, assistantId);
+      final all = await readAll();
+      final normalized = MemoryEntry.normalizeContent(content);
+      bool sameIdentity(MemoryEntry entry) =>
+          entry.status == MemoryStatus.active &&
+          entry.source == source &&
+          entry.type == type &&
+          entry.scope == scope &&
+          entry.assistantId == assistantId &&
+          MemoryEntry.normalizeContent(entry.content) == normalized;
+      for (final entry in all) {
+        if (entry.migrationIds.contains(op) &&
+            entry.status == MemoryStatus.active) {
+          // A user edit/type/scope change keeps migrationIds but must not be
+          // reported as owned by this operation: recovery cannot roll it
+          // back, and completion must respect the user's edited entry.
+          return (entry: entry, owned: sameIdentity(entry));
+        }
+      }
+      for (final entry in all) {
+        if (entry.status == MemoryStatus.active &&
+            entry.source == MemorySource.manual &&
+            entry.type == type &&
+            entry.scope == scope &&
+            entry.assistantId == assistantId &&
+            MemoryEntry.normalizeContent(entry.content) == normalized) {
+          return (entry: entry, owned: false);
+        }
+      }
+      final taken = {for (final entry in all) entry.id};
+      final id = _newUniqueId(taken);
+      final now = DateTime.now().toUtc();
+      final created = MemoryEntry(
+        id: id,
+        scope: scope,
+        assistantId: assistantId,
+        type: type,
+        status: MemoryStatus.active,
+        content: content,
+        source: source,
+        migrationIds: <String>[op],
+        createdAt: now,
+        updatedAt: now,
+      );
+      all.add(created);
+      await writeAll(all);
+      return (entry: created, owned: true);
+    });
+  }
+
+  /// Removes only an entry that still belongs to [operationId] and still has
+  /// the exact revision this operation created/last observed. A user edit
+  /// makes this return false and leaves their manual memory intact.
+  Future<bool> removeOperationManual({
+    required String operationId,
+    required MemoryEntry entry,
+  }) {
+    return runExclusive(() async {
+      final all = await readAll();
+      final index = all.indexWhere((item) => item.id == entry.id);
+      if (index == -1) return false;
+      final current = all[index];
+      if (!current.migrationIds.contains(operationId) ||
+          current.updatedAt.microsecondsSinceEpoch !=
+              entry.updatedAt.microsecondsSinceEpoch) {
+        return false;
+      }
+      all.removeAt(index);
+      for (var i = 0; i < all.length; i++) {
+        if (!all[i].relatedIds.contains(entry.id)) continue;
+        all[i] = all[i].copyWith(
+          relatedIds: all[i].relatedIds
+              .where((related) => related != entry.id)
+              .toList(growable: false),
+        );
+      }
+      await writeAll(all);
+      return true;
+    });
+  }
 
   // Share the copy transaction's lock, including across repository instances.
   @override

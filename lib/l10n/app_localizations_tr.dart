@@ -4483,7 +4483,11 @@ class AppLocalizationsTr extends AppLocalizations {
   String get modelSpecFormMaxOutput => 'Maksimum çıktı';
 
   @override
-  String get modelSpecFormPricingSection => 'Fiyatlandırma / 1M';
+  String get modelSpecFormPricingSection => 'Fiyatlandırma';
+
+  @override
+  String get modelSpecFormPerRequestHint =>
+      'Her model isteği aynı ücrete tabidir. Araç kullanan bir yanıt birden fazla istek gerektirebilir.';
 
   @override
   String get modelSpecFormPricingInput => 'Girdi';
@@ -4617,6 +4621,126 @@ class AppLocalizationsTr extends AppLocalizations {
   String get providerDetailPageModelsTab => 'Modeller';
 
   @override
+  String get providerDetailWebsite => 'Web sitesi';
+
+  @override
+  String get providerDetailBuy => 'Satın al';
+
+  @override
+  String get providerDetailEditName => 'Adı düzenle';
+
+  @override
+  String get providerDetailChangeAvatar => 'Simgeyi değiştir';
+
+  @override
+  String get providerDetailEnabled => 'Etkin';
+
+  @override
+  String get providerDetailDisabled => 'Devre dışı';
+
+  @override
+  String get providerDetailBalanceOff => 'Kapalı';
+
+  @override
+  String get providerDetailBalanceFailed => 'Sorgu başarısız';
+
+  @override
+  String get providerDetailConnection => 'Bağlantı';
+
+  @override
+  String get providerDetailInterface => 'API';
+
+  @override
+  String get providerDetailResponsesTitle => 'Response API';
+
+  @override
+  String get providerDetailResponsesHint =>
+      'İstekleri /responses adresine gönder';
+
+  @override
+  String get providerDetailCacheKeyHint =>
+      'Destekleniyorsa prompt_cache_key ekle';
+
+  @override
+  String get providerDetailVertexHint =>
+      'Bölge, proje kimliği ve hizmet hesabı JSON\'u kullan';
+
+  @override
+  String get providerDetailClaudeCacheHint =>
+      'Claude isteklerine cache_control ekle';
+
+  @override
+  String get providerDetailMultiKeyHint =>
+      'Anahtarları yük dengeleme stratejisiyle döndür';
+
+  @override
+  String get providerDetailMoreHint =>
+      'Bağlam penceresi, istek bütçesi, proxy, özel istekler ve fiyatlandırma';
+
+  @override
+  String get providerDetailTestHeading => 'Bağlantı testi';
+
+  @override
+  String get providerDetailUntested => 'Henüz test edilmedi';
+
+  @override
+  String get providerDetailTestHint =>
+      'Anahtarı ve URL\'yi kontrol etmek için küçük bir istek gönder';
+
+  @override
+  String get providerDetailAwaiting => 'Sağlayıcı bekleniyor';
+
+  @override
+  String get providerDetailTestFailed => 'Test başarısız';
+
+  @override
+  String get providerDetailModified => 'Yapılandırma değişti';
+
+  @override
+  String get providerDetailRetestHint => 'Değişiklikler henüz test edilmedi';
+
+  @override
+  String get providerDetailTestModel => 'Test modeli';
+
+  @override
+  String get providerDetailRequestDetails => 'İstek ayrıntıları';
+
+  @override
+  String get providerDetailResponse => 'Yanıt';
+
+  @override
+  String get providerDetailSearch => 'Model ara';
+
+  @override
+  String providerDetailMatches(int count) {
+    return '$count eşleşme';
+  }
+
+  @override
+  String providerDetailNoMatch(String query) {
+    return '“$query” içeren model kimliği yok';
+  }
+
+  @override
+  String providerDetailEmptyHint(String provider) {
+    return '$provider sağlayıcısından kullanılabilir modelleri getir veya model kimliğini elle gir.';
+  }
+
+  @override
+  String get providerDetailManualAdd => 'Elle ekle';
+
+  @override
+  String get providerDetailStream => 'Akış';
+
+  @override
+  String providerDetailRemoved(String model) {
+    return '$model kaldırıldı';
+  }
+
+  @override
+  String get providerDetailRestored => 'Geri yüklendi';
+
+  @override
   String get providerDetailPageMore => 'Daha fazla';
 
   @override
@@ -4645,6 +4769,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       '20 ücretsiz denemeyle hemen sohbet etmeye başlayın; kayıt veya API anahtarı gerekmez. Resmi web sitesindeki aylık planlar, kredi takibi olmadan sınırsız sohbet sunar. Kaydolun ve her gün giriş yaparak ücretsiz kredi kazanın. Rumeng (入梦), DeepSeek, Gemini ve Claude dahil popüler modeller; arkadaşlık, yaratıcı yazarlık ve günlük sohbet için kullanılabilir.';
+
+  @override
+  String get providerSponsorLaysoAiDescription =>
+      'Claude, GPT, Gemini, DeepSeek, Grok, Codex ve daha fazlası için tek bir API anahtarı kullanın. LAYSO AI, OpenAI API\'siyle tamamen uyumludur ve Kelivo ile diğer AI istemcilerine bağlanmak için akıllı yönlendirme kullanır. Abonelik olmadan kullandığınız kadar ödeyin. Seçili modeller resmi fiyatın %10\'undan daha ucuza gelir. Kaydolun ve 1🍪 kazanın. Bir arkadaşınız davetinizle kaydolduğunda her biriniz 1🍪 kazanır ve arkadaşınız her bakiye yüklediğinde komisyon kazanırsınız.';
 
   @override
   String get providerSponsorX6AiDescription =>
@@ -6647,6 +6775,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get ttsServicesVolcengineApiKeyLabel => 'Doubao Konuşma API Anahtarı';
+
+  @override
+  String get ttsServicesVolcengineApiKeyHint => 'Yalnızca X-Api-Key';
 
   @override
   String ttsServicesVolcengineVoice(String voice) {
@@ -19145,6 +19276,12 @@ class AppLocalizationsTr extends AppLocalizations {
   String get creationQuality => 'Kalite';
 
   @override
+  String get creationStandardQuality => 'Standart';
+
+  @override
+  String get creationHdQuality => 'HD';
+
+  @override
   String get creationLowQuality => 'Düşük';
 
   @override
@@ -19188,8 +19325,22 @@ class AppLocalizationsTr extends AppLocalizations {
       'Daha büyük gruplar birden çok isteğe bölünür ve tek bir grupta tutulur.';
 
   @override
+  String get creationSplitLayers => 'Katmanlara ayır';
+
+  @override
+  String get creationLayerCount => 'Hedef katman sayısı';
+
+  @override
+  String get creationLayerHelp =>
+      'Bir referans görseli ekleyin. Model tek bir istekte arka plan ve saydam PNG katmanları döndürür. Gerçek katman sayısı farklılık gösterebilir ve her katman ayrı ayrı ücretlendirilebilir.';
+
+  @override
+  String get creationLayerPrompt =>
+      'İsteğe bağlı: hangi öğelerin ayrılacağını açıklayın';
+
+  @override
   String get creationGeminiCountHelp =>
-      'Gemini, istenen sayıdan farklı sayıda görsel döndürebilir. Toplam sayıyı Oluşturma bölümünde seçin. Kelivo her seferinde bir görsel ister ve sonuçları gruplar.';
+      'Gemini bir seferde birden fazla görsel döndürebilir. Kelivo hepsini saklar ve seçilen toplam sayıya ulaştığında istek göndermeyi durdurur.';
 
   @override
   String get creationReferenceLimit => 'Referans görseller';
@@ -19669,6 +19820,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get creationLocalToolTitle => 'Görsel oluşturma';
+
+  @override
+  String get creationToolDefaultsHelp =>
+      'Bu varsayılanlar bu asistan ve görsel modeli için geçerlidir. Tek bir istek için farklı ayarlar istemek üzere sohbette belirtin.';
 
   @override
   String get creationLocalToolHelp =>
@@ -20259,6 +20414,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get appUpdateWhatsNew => 'Nelerin değiştiğini görün';
 
   @override
+  String get appUpdateNotesAction => 'Yenilikler';
+
+  @override
   String appUpdateNotes(String version) {
     return 'Kelivo $version sürümündeki yenilikler';
   }
@@ -20756,7 +20914,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get appControlAskBody =>
-      'Silme, kimlik bilgilerini değiştirme, uç noktaları değiştirme, yerel MCP komutları, zamanlanmış görevler ve toplu düzenlemeler onay ister.';
+      'Silmeler, kimlik bilgilerini değiştirme, uç noktaları değiştirme, yerel MCP komutları, zamanlanmış görevler, daha yüksek alt görev limitleri ve toplu düzenlemeler onay ister.';
 
   @override
   String get appControlLimitsTitle => 'İzinlerinin dışında';
@@ -20863,6 +21021,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Değişiklik geri alındı, ancak sohbet güncellenen adımı kaydedemedi.';
 
   @override
+  String get toolApprovalFullAccessScope =>
+      'Üst sohbet ve tüm alt görevleri için bekleyen istekleri onaylar.';
+
+  @override
+  String get appControlSubagentLimit =>
+      'Bu limiti yükseltmek tüm asistanları etkiler ve kullanım maliyetlerini artırabilir.';
+
+  @override
   String get subagentDelegation => 'Yetkilendirme';
 
   @override
@@ -20888,6 +21054,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get subagentRoster => 'Kullanılabilir alt asistanlar';
+
+  @override
+  String get subagentRosterEmpty =>
+      'Görev devretmek için en az bir alt asistan seçin.';
 
   @override
   String get subagentGeneral => 'Genel alt asistan';
@@ -20923,25 +21093,35 @@ class AppLocalizationsTr extends AppLocalizations {
   String get subagentConcurrency => 'Eşzamanlı alt görevler';
 
   @override
-  String get subagentRounds => 'Alt görev başına model isteği';
+  String get subagentRounds => 'Çalıştırma başına model isteği';
 
   @override
-  String get subagentModelChoices => 'Kullanılabilir modeller';
+  String get subagentRoundsHelp =>
+      'Çok turlu görevlerde son istek raporlamaya ayrılır. Sınıra ulaşıldığında ana asistan, görevi yeni bir istek bütçesiyle bir kez sürdürebilir.';
+
+  @override
+  String get subagentModelChoices => 'Model geçersiz kılmaları';
 
   @override
   String get subagentModelChoicesHelp =>
-      'Ana asistan, talebiniz üzerine favorileriniz arasından seçim yapabilir.';
+      'Ana asistan yalnızca burada seçtiğiniz modelleri belirtebilir. Burayı boş bırakırsanız, genel alt asistanlar geçerli sohbet modelini kullanır ve diğer asistanlar kendi varsayılanlarını kullanır.';
 
   @override
   String subagentModelChoicesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count favori',
-      one: '1 favori',
+      other: '$count seçili',
+      zero: 'Hiçbiri',
     );
     return '$_temp0';
   }
+
+  @override
+  String get modelSelectSheetClearSelection => 'Temizle';
+
+  @override
+  String get modelSelectSheetSelected => 'Seçili';
 
   @override
   String get subagentPlanning => 'Görev bölünüyor';
@@ -20996,7 +21176,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get subagentStop => 'Alt görevi durdur';
 
   @override
-  String get subagentContinue => 'Alt göreve devam et';
+  String get subagentContinue => 'Devam et ve ana asistana rapor ver';
 
   @override
   String get subagentFollowUp => 'Takip sorusu sor';
@@ -21039,7 +21219,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get subagentContinuePrompt =>
-      'Atanan görevi mevcut çalışmadan devam ettir ve sonucunu bildir.';
+      'Atanan göreve mevcut çalışmadan devam et ve sonucunu döndür.';
 
   @override
   String get subagentUsagePurpose => 'Alt görev';
@@ -21051,4 +21231,368 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get subagentSend => 'Talimat gönder';
+
+  @override
+  String get memoryInsightsTitle => 'Sizin hakkınızda bilinenler';
+
+  @override
+  String get memoryInsightsSubtitle =>
+      'Sohbetlerden öğrenilenler ile çıkarılan sonuçlar ayrı gösterilir. Kaynak geçersiz olursa öğe gizlenir.';
+
+  @override
+  String get memoryInsightsEmpty =>
+      'Bu asistan için henüz gösterilecek otomatik anı yok. Uzun süreli bellek ve otomatik öğrenme açıksa öğrenme, yanıt kaydedildikten sonra izninizle başlar.';
+
+  @override
+  String get memoryInsightsUnavailable =>
+      'Anılar şu anda okunamıyor. Kapalı, izinsiz veya geçici olarak kullanılamaz olabilir.';
+
+  @override
+  String get memoryInsightsExplicitSection => 'Açık talimatlar';
+
+  @override
+  String get memoryInsightsLearnedSection => 'Sohbetlerden öğrenilenler';
+
+  @override
+  String get memoryInsightsClaimsSection => 'Çıkarılan eğilimler';
+
+  @override
+  String memoryInsightsSourceCount(int count) {
+    return 'Kaynak: $count';
+  }
+
+  @override
+  String memoryInsightsRootCount(int count) {
+    return '$count sohbetten';
+  }
+
+  @override
+  String memoryInsightsRefCount(int count) {
+    return '$count olguya dayanıyor';
+  }
+
+  @override
+  String memoryInsightsWhen(String when) {
+    return 'Geçerli olduğu durum: $when';
+  }
+
+  @override
+  String memoryInsightsExcept(String exceptions) {
+    return 'İstisnalar: $exceptions';
+  }
+
+  @override
+  String get memoryInsightsEditedBadge => 'Sizin düzelttiğiniz';
+
+  @override
+  String get memoryInsightsObserveBadge => 'Gözlem';
+
+  @override
+  String get memoryInsightsFactBadge => 'Olgu';
+
+  @override
+  String get memoryInsightsCorrectionBadge => 'Düzeltme';
+
+  @override
+  String get memoryInsightsClaimBadge => 'Çıkarım';
+
+  @override
+  String get memoryInsightsClaimPreference => 'Eğilim';
+
+  @override
+  String get memoryInsightsClaimRule => 'Kural';
+
+  @override
+  String get memoryInsightsClaimBackground => 'Doğrulanmış geçmiş';
+
+  @override
+  String get memoryInsightsClaimProject => 'Süren iş';
+
+  @override
+  String get memoryInsightsEditImpact =>
+      'Kaydetmek bu otomatik anıyı sizin el yazması anınızla değiştirir. Eski içeriğe dayanan çıkarımlar artık kullanılmaz.';
+
+  @override
+  String get memoryInsightsDeleteImpact =>
+      'Silindikten sonra yanıtlarda kullanılmaz ve ona dayanan çıkarımlar da kullanılmaz. Sohbetler ve el yazması anılar silinmez.';
+
+  @override
+  String get memoryInsightsSaved => 'Kaydedildi';
+
+  @override
+  String get memoryInsightsDeleted => 'Silindi';
+
+  @override
+  String get memoryInsightsWriteConflict =>
+      'Bu anı bu arada değişti. Liste yenilendi; yeniden düzenlemeden önce kontrol edin.';
+
+  @override
+  String get memoryInsightsWriteDenied =>
+      'Şu anda bu anıyı değiştirme izniniz yok.';
+
+  @override
+  String get memoryInsightsWriteNotFound =>
+      'Bu anı artık yok. Liste yenilendi.';
+
+  @override
+  String get memoryInsightsWriteFailed =>
+      'Değişiklik kaydedilmedi. Lütfen tekrar deneyin.';
+
+  @override
+  String get memoryInsightsConsolidateHint =>
+      'Yalnızca zaten kayıtlı otomatik anıları düzenler; sohbet geçmişini yeniden okumaz.';
+
+  @override
+  String get memoryInsightsConsolidateDone => 'Çıkarılan eğilimler güncellendi';
+
+  @override
+  String get memoryInsightsConsolidateUnchanged =>
+      'Düzenlenecek yeni değişiklik yok. Bu işlem eski sohbetleri yeniden okumaz.';
+
+  @override
+  String get memoryInsightsConsolidateNoMaterial =>
+      'Henüz düzenlenecek kayıtlı olgu yok.';
+
+  @override
+  String get memoryInsightsConsolidateFailed =>
+      'Düzenleme tamamlanmadı. Lütfen daha sonra tekrar deneyin.';
+
+  @override
+  String get memoryInsightsConsolidateDenied =>
+      'Mevcut anı izinleri veya model ayarlarıyla düzenleme kullanılamıyor.';
+
+  @override
+  String get memoryInsightsConsolidateStale =>
+      'İşleme sırasında kayıtlı anılar değişti. Hiçbir şey yazılmadı; tekrar deneyin.';
+
+  @override
+  String get memoryInsightsModelLabel => 'Anı modeli';
+
+  @override
+  String get memoryInsightsStatusLabel => 'Öğrenme durumu';
+
+  @override
+  String get memoryInsightsStatusDisabled => 'Uzun süreli bellek kapalı';
+
+  @override
+  String get memoryInsightsStatusAutoOff => 'Otomatik öğrenme kapalı';
+
+  @override
+  String get memoryInsightsStatusRunning => 'Kayıtlı anılar düzenleniyor';
+
+  @override
+  String get memoryInsightsStatusWaiting =>
+      'Yanıt kaydedildikten sonra devam eder';
+
+  @override
+  String get memoryInsightsStatusBlocked =>
+      'Duraklatılmış bir öğrenme görevi inceleme bekliyor';
+
+  @override
+  String get memoryInsightsStatusIdle => 'İşlem bekleyen sohbet yok';
+
+  @override
+  String memoryInsightsStatusLastCompleted(String when) {
+    return 'Son başarılı: $when';
+  }
+
+  @override
+  String get memoryInsightsSourcesButton => 'Kaynakları gör';
+
+  @override
+  String get memoryInsightsSourcesTitle => 'Bu anının kaynakları';
+
+  @override
+  String get memoryInsightsSourcesEmpty => 'Hâlâ erişilebilir kaynak yok.';
+
+  @override
+  String get memoryInsightsSourcesPrivacy =>
+      'Yalnızca hâlâ erişilebilir alıntılar gösterilir; her açılışta yeniden denetlenir.';
+
+  @override
+  String get memoryInsightsClearAutomatic => 'Öğrenilen anıları temizle';
+
+  @override
+  String get memoryInsightsClearAutomaticTitle =>
+      'Öğrenilen anılar temizlensin mi?';
+
+  @override
+  String get memoryInsightsClearAutomaticConfirm =>
+      'Otomatik öğrenilen her şey, türetilen sonuçlar ve bekleyen öğrenme görevleri silinir. Elle kaydettiğiniz anılar, özgün sohbetler ve dışlanan kaynaklar korunur. Bu işlem geri alınamaz.';
+
+  @override
+  String memoryInsightsClearAutomaticDone(int count) {
+    return '$count öğrenilmiş anı temizlendi';
+  }
+
+  @override
+  String get memoryInsightsRecentTitle => 'Son tartışmalar';
+
+  @override
+  String get memoryInsightsRecentDisabled =>
+      'Bu asistan için son tartışmaların hatırlanması kapalı.';
+
+  @override
+  String get memoryInsightsRecentEmpty => 'Gösterilebilecek son tartışma yok.';
+
+  @override
+  String get memoryInsightsRecentUntitled => 'Adsız sohbet';
+
+  @override
+  String get memoryInsightsRecentRemove => 'Kullanmayı bırak';
+
+  @override
+  String get memoryInsightsRecentRemoveTitle =>
+      'Bu son tartışmayı kullanmayı bırakılsın mı?';
+
+  @override
+  String get memoryInsightsRecentRemoveConfirm =>
+      'Son konuşma ipuçları ve kaynak alıntılarında artık kullanılmaz. Sohbetiniz ve kayıtlı anılarınız korunur.';
+
+  @override
+  String get memoryInsightsRecentRemoved => 'Son tartışmalardan çıkarıldı.';
+
+  @override
+  String get memoryInsightsRebuildButton =>
+      'Çıkarılan sonuçları yeniden oluştur';
+
+  @override
+  String get memoryInsightsRebuildTitle =>
+      'Çıkarılan sonuçlar yeniden oluşturulsun mu?';
+
+  @override
+  String get memoryInsightsRebuildConfirm =>
+      'Çıkarılan sonuçlar yalnızca kayıtlı ve hâlâ geçerli anılar kullanılarak yeniden düzenlenir. Her toplu işlem en fazla 6 olguyu kapsar ve bellek modeli birkaç kez çağrılarak buna karşılık gelen ücret oluşabilir. Sohbetler yeniden okunmaz. Mevcut sonuçlar ancak tüm işlemler başarılı olduktan sonra değiştirilir. Yeniden oluşturma sırasında durdurabilirsiniz; tamamlanan işlemler daha sonra devam etmek için saklanır.';
+
+  @override
+  String get memoryInsightsRebuildStart => 'Yeniden oluşturmayı başlat';
+
+  @override
+  String get memoryInsightsRebuildPreparing =>
+      'Yeniden oluşturma hazırlanıyor…';
+
+  @override
+  String memoryInsightsRebuildProgress(int completed, int total) {
+    return 'Sonuçlar yeniden oluşturuluyor: $total toplu işlemin $completed tanesi tamamlandı';
+  }
+
+  @override
+  String get memoryInsightsRebuildCancel => 'Yeniden oluşturmayı durdur';
+
+  @override
+  String get memoryInsightsRebuildCancelling =>
+      'Geçerli toplu işlem bitince durdurulacak…';
+
+  @override
+  String get memoryInsightsRebuildCancelled =>
+      'Yeniden oluşturma durduruldu. Tamamlanan işlemler saklandı; daha sonra devam edebilirsiniz.';
+
+  @override
+  String memoryInsightsRebuildResume(int completed, int total) {
+    return 'Son yeniden oluşturmada $total toplu işlemin $completed tanesi tamamlandı. Devam edebilirsiniz.';
+  }
+
+  @override
+  String get memoryInsightsRebuildDone =>
+      'Çıkarılan sonuçlar yeniden oluşturuldu.';
+
+  @override
+  String get memoryInsightsRebuildFailed =>
+      'Yeniden oluşturma tamamlanmadı. Mevcut sonuçlar korunur ve tamamlanan işlemlerden devam edilebilir.';
+
+  @override
+  String get memoryInsightsReviewTitle => 'İncelenmesi gerekiyor';
+
+  @override
+  String get memoryInsightsReviewNotice =>
+      'Bu öneriler uygulanmadı ve hiçbir zaman anı olarak kullanılmaz.';
+
+  @override
+  String get memoryInsightsReviewUnresolved =>
+      'Bunun düzelteceği önceki öğe benzersiz olarak bulunamadı.';
+
+  @override
+  String get memoryInsightsReviewProtected =>
+      'Hedef, el ile yaptığınız düzeltme tarafından korunuyor.';
+
+  @override
+  String get memoryInsightsReviewMissing =>
+      'Düzeltilecek bir hedef belirtilmedi.';
+
+  @override
+  String get memoryInsightsReviewOther => 'Bu öneri onayınızı gerektiriyor.';
+
+  @override
+  String get memoryInsightsReviewDismiss => 'Yoksay';
+
+  @override
+  String get memoryInsightsReviewDismissTitle => 'Bu öneri yoksayılsın mı?';
+
+  @override
+  String get memoryInsightsReviewDismissConfirm =>
+      'İncelemeden kaldırılır ve anı olarak kaydedilmez.';
+
+  @override
+  String get memoryInsightsReviewDismissed => 'Öneri yoksayıldı.';
+
+  @override
+  String get memoryInsightsForgetButton => 'Kaynakları unut';
+
+  @override
+  String get memoryInsightsForgetTitle =>
+      'Bu kaynaklar unutulup hariç tutulsun mu?';
+
+  @override
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved) {
+    return 'Öğrenilen $facts olgu ve çıkarılan $claims sonuç gizlenir; kaynak mesajları ve kopyaları hariç tutulur. Sohbetler ve el ile kaydedilen anılar korunur. Bulunamayan hedefler: $unresolved.';
+  }
+
+  @override
+  String get memoryInsightsForgetDone => 'Kaynaklar anılardan hariç tutuldu.';
+
+  @override
+  String get memoryInsightsForgetUnavailable =>
+      'Bu kaynaklar şu anda hariç tutulamıyor.';
+
+  @override
+  String get memoryInsightsSkipTaskConfirm =>
+      'Bu işlenmemiş aralıktaki mesajlar artık otomatik olarak öğrenilmeyecek. Sohbetler ve kayıtlı anılar korunur.';
+
+  @override
+  String get memoryInsightsReviewAdopt => 'Manuel anı olarak kaydet';
+
+  @override
+  String get memoryInsightsReviewAdoptImpact =>
+      'Düzenlenen metin bu asistan için elle kaydedilen anı olarak kaydedilir ve incelemeden kaldırılır.';
+
+  @override
+  String get memoryInsightsReviewConflict =>
+      'Bu, kayıtlı başka bir anıyla çelişiyor. Otomatik uygulanmadı; ikisini inceleyip seçin.';
+
+  @override
+  String get memoryInsightsScopeUnsupportedTitle =>
+      'Yalıtılmış anı bu yazma kapsamını desteklemiyor';
+
+  @override
+  String get memoryInsightsScopeUnsupportedBody =>
+      'Bu asistan için otomatik öğrenme duraklatıldı. Yalnızca bu asistana geçmek yalnızca gelecekte izin verilen mesajları öğrenir; eski anıları taşımaz, geçmişi yeniden taramaz veya mevcut dışlamaları kaldırmaz ve elle genel yazma izni bu ayarla değişir.';
+
+  @override
+  String get memoryInsightsScopeMigrateAction => 'Yalnızca bu asistana geç';
+
+  @override
+  String get memoryInsightsLegacyFreezeTitle =>
+      'Önceki anı ilerlemesi otomatik olarak sürdürülemiyor';
+
+  @override
+  String get memoryInsightsLegacyFreezeBody =>
+      'Bu asistanın önceki anı ilerlemesi yeni motora güvenle eşlenemediği için otomatik öğrenme duraklatıldı. Eski sohbetler değiştirilmedi veya silinmedi; zaten kayıtlı anıları buradan görüntülemeye ve yönetmeye devam edebilirsiniz.';
+
+  @override
+  String get memoryInsightsLegacyFreezeConfirm =>
+      'Eski mesajlar ve önceki anı ilerlemesi içe aktarılmayacak veya yeniden öğrenilmeyecek; eski dışlamalarınız ve elle girilen anılarınız korunur. Bu asistan yalnızca şu andan itibaren gelen yeni mesajları öğrenir.';
+
+  @override
+  String get memoryInsightsLegacyFreezeAction =>
+      'Yalnızca yeni mesajları öğren';
 }

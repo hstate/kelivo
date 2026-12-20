@@ -1,4 +1,5 @@
 import 'request_tool_declarations.dart';
+import '../memory/isolated_writer_request.dart';
 import 'providers/openai/native_compaction.dart';
 import 'providers/openai/responses_request.dart';
 import 'providers/openai/responses_media.dart';
@@ -368,6 +369,11 @@ class ChatApiService {
     required ProviderConfig config,
     required String modelId,
     required List<Map<String, dynamic>> messages,
+    Future<List<Map<String, dynamic>>> Function(
+      List<Map<String, dynamic>> messages,
+    )?
+    resolveDispatchMessages,
+    Future<String> Function(int extraInputTokens)? resolveFollowUpMemoryBlock,
     List<String>? userImagePaths,
     ReasoningRequest reasoning = ReasoningRequest.auto,
     double? temperature,
@@ -558,6 +564,8 @@ class ChatApiService {
               config: config,
               modelId: modelId,
               messages: safeMessages,
+              resolveDispatchMessages: resolveDispatchMessages,
+              resolveFollowUpMemoryBlock: resolveFollowUpMemoryBlock,
               userImagePaths: safeUserImagePaths,
               reasoning: reasoning,
               temperature: temperature,
@@ -579,6 +587,7 @@ class ChatApiService {
                   textOnly || skipImageParsing || !parseMarkdownImageLinks,
               kind: kind,
               useZhipuLayoutParsing: useZhipuLayoutParsing,
+              redactSensitiveLogs: attribution?.purpose == UsagePurpose.memory,
               sessionToken: sessionToken,
               onRequestDispatched: meter == null
                   ? onRequestDispatched
@@ -709,6 +718,11 @@ class ChatApiService {
     String? serviceTier,
     required String modelId,
     required List<Map<String, dynamic>> messages,
+    Future<List<Map<String, dynamic>>> Function(
+      List<Map<String, dynamic>> messages,
+    )?
+    resolveDispatchMessages,
+    Future<String> Function(int extraInputTokens)? resolveFollowUpMemoryBlock,
     List<String>? userImagePaths,
     ReasoningRequest reasoning = ReasoningRequest.auto,
     double? temperature,
@@ -723,6 +737,7 @@ class ChatApiService {
     required bool skipImageParsing,
     required ProviderKind kind,
     required bool useZhipuLayoutParsing,
+    bool redactSensitiveLogs = false,
     required CancelToken sessionToken,
     required void Function()? onRequestDispatched,
     required CodexTurnState? codexTurnState,
@@ -731,13 +746,37 @@ class ChatApiService {
     if (sessionToken.isCancelled) {
       throw http.ClientException('cancelled');
     }
+    // Re-evaluate access, provenance and current request content for every
+    // actual attempt, including transport retries after a backoff. The
+    // callback sees the already-safe host messages and can replace only the
+    // app-owned memory block; its result is sanitized again below.
+    final resolvedMessages = resolveDispatchMessages == null
+        ? messages
+        : await resolveDispatchMessages(messages);
+    // Capture the app-owned block before the internal marker is removed, then
+    // strip it from any later HTTP round on this same client (provider tool
+    // follow-ups) when the resolver cannot run for that continuation.
+    final isolatedBlocks = isolatedMemoryBlocks(resolvedMessages);
+    final memoryStripBlocks = List<String>.of(isolatedBlocks);
+    final redactSensitiveBodies =
+        redactSensitiveLogs || isolatedBlocks.isNotEmpty;
+    // Keep the app-owned memory block for the provider request and remove
+    // only the internal marker field. Stripping the whole block here made
+    // preview and send disagree and dropped every isolated memory injection.
+    final dispatchMessages = _sanitizeMessages(
+      withoutIsolatedMemoryMarkers(resolvedMessages),
+    );
+    if (sessionToken.isCancelled) {
+      throw http.ClientException('cancelled');
+    }
     final cancelToken = CancelToken();
     _bridgeCancel(sessionToken, cancelToken);
-    final client = ProviderOAuthService.instance.authenticatedClient(
+    final transport = ProviderOAuthService.instance.authenticatedClient(
       ModelRequestAttempts.wrap(
         providerHttpClient(
           config,
           cancelToken: cancelToken,
+          redactBodies: redactSensitiveBodies,
           onRequestDispatched: onRequestDispatched == null
               ? null
               : (request) {
@@ -750,14 +789,26 @@ class ChatApiService {
       config,
       codexTurnState: codexTurnState,
       cancelToken: cancelToken,
+      sanitizeRetryBody: isolatedBlocks.isEmpty
+          ? null
+          : (body) =>
+                stripIsolatedMemoryFromRequestBody(body, memoryStripBlocks),
     );
+    final client = isolatedBlocks.isEmpty
+        ? transport
+        : IsolatedMemoryContinuationClient(
+            transport,
+            memoryBlocks: isolatedBlocks,
+            seenBlocks: memoryStripBlocks,
+            resolveFollowUpBlock: resolveFollowUpMemoryBlock,
+          );
     try {
       if (useZhipuLayoutParsing) {
         yield* sendZhipuLayoutParsingStream(
           client,
           config,
           modelId,
-          messages,
+          dispatchMessages,
           userImagePaths: userImagePaths,
           extraHeaders: extraHeaders,
         );
@@ -767,7 +818,7 @@ class ChatApiService {
             client,
             config,
             modelId,
-            messages,
+            dispatchMessages,
             conversationId: conversationId,
             serviceTier: serviceTier,
             userImagePaths: userImagePaths,
@@ -789,7 +840,7 @@ class ChatApiService {
             client,
             config,
             modelId,
-            messages,
+            dispatchMessages,
             conversationId: conversationId,
             serviceTier: serviceTier,
             userImagePaths: userImagePaths,
@@ -812,7 +863,7 @@ class ChatApiService {
           client,
           config,
           modelId,
-          messages,
+          dispatchMessages,
           userImagePaths: userImagePaths,
           reasoning: reasoning,
           temperature: temperature,
@@ -836,7 +887,7 @@ class ChatApiService {
             client: client,
             config: config,
             modelId: modelId,
-            messages: messages,
+            messages: dispatchMessages,
             userImagePaths: userImagePaths,
             reasoning: reasoning,
             temperature: temperature,
@@ -855,7 +906,7 @@ class ChatApiService {
             client,
             config,
             modelId,
-            messages,
+            dispatchMessages,
             userImagePaths: userImagePaths,
             reasoning: reasoning,
             temperature: temperature,
@@ -874,7 +925,7 @@ class ChatApiService {
             client,
             config,
             modelId,
-            messages,
+            dispatchMessages,
             userImagePaths: userImagePaths,
             reasoning: reasoning,
             temperature: temperature,

@@ -8077,11 +8077,17 @@ abstract class AppLocalizations {
   /// **'Max output'**
   String get modelSpecFormMaxOutput;
 
-  /// Field header label 'Pricing / 1M' for the per-million-token pricing inputs.
+  /// Heading in the model editor above the choice between token pricing and a fixed price per request.
   ///
   /// In en, this message translates to:
-  /// **'Pricing / 1M'**
+  /// **'Pricing'**
   String get modelSpecFormPricingSection;
+
+  /// Help below per-request pricing in the model editor. The fixed price applies to each call to the model, including follow-up requests after tool results.
+  ///
+  /// In en, this message translates to:
+  /// **'Each model request costs the same. A reply that uses tools may require several requests.'**
+  String get modelSpecFormPerRequestHint;
 
   /// Text field label for the input token price in the pricing section.
   ///
@@ -8329,6 +8335,216 @@ abstract class AppLocalizations {
   /// **'Models'**
   String get providerDetailPageModelsTab;
 
+  /// Provider details. Link to the provider website in the sponsor card.
+  ///
+  /// In en, this message translates to:
+  /// **'Website'**
+  String get providerDetailWebsite;
+
+  /// Provider details. Link to the sponsor’s purchase page.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy'**
+  String get providerDetailBuy;
+
+  /// Provider details. Accessibility label for editing the provider name in place.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit name'**
+  String get providerDetailEditName;
+
+  /// Provider details. Accessibility label for choosing a new provider avatar.
+  ///
+  /// In en, this message translates to:
+  /// **'Change icon'**
+  String get providerDetailChangeAvatar;
+
+  /// Provider details. Status under the provider name when enabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get providerDetailEnabled;
+
+  /// Provider details. Status under the provider name when disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get providerDetailDisabled;
+
+  /// Provider details. Value on the account balance row when balance queries are disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get providerDetailBalanceOff;
+
+  /// Provider details. Short error replacing the account balance after a failed query.
+  ///
+  /// In en, this message translates to:
+  /// **'Query failed'**
+  String get providerDetailBalanceFailed;
+
+  /// Provider details. Heading above the API credentials, base URL and path.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get providerDetailConnection;
+
+  /// Provider details. Section heading for the provider protocol and API options.
+  ///
+  /// In en, this message translates to:
+  /// **'API'**
+  String get providerDetailInterface;
+
+  /// Title of the OpenAI Response API switch on the mobile provider detail page. The separate subtitle gives the endpoint. Keep the API name in English.
+  ///
+  /// In en, this message translates to:
+  /// **'Response API'**
+  String get providerDetailResponsesTitle;
+
+  /// Provider details. Subtitle of the Response API toggle. Keep the endpoint literal.
+  ///
+  /// In en, this message translates to:
+  /// **'Send requests to /responses'**
+  String get providerDetailResponsesHint;
+
+  /// Provider details. Short subtitle of the conversation cache key switch. Preserve prompt_cache_key.
+  ///
+  /// In en, this message translates to:
+  /// **'Include prompt_cache_key if supported'**
+  String get providerDetailCacheKeyHint;
+
+  /// Provider details. Subtitle of the Vertex AI authentication switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a region, project ID and service account JSON'**
+  String get providerDetailVertexHint;
+
+  /// Provider details. Subtitle of the Claude prompt caching switch. Preserve cache_control.
+  ///
+  /// In en, this message translates to:
+  /// **'Include cache_control for Claude requests'**
+  String get providerDetailClaudeCacheHint;
+
+  /// Provider details. Subtitle explaining how multiple API keys are used.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate keys using the load balancing strategy'**
+  String get providerDetailMultiKeyHint;
+
+  /// Provider details. Subtitle summarizing settings behind More.
+  ///
+  /// In en, this message translates to:
+  /// **'Context window, request budget, proxy, custom requests and pricing'**
+  String get providerDetailMoreHint;
+
+  /// Provider details. Section heading for the inline connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection test'**
+  String get providerDetailTestHeading;
+
+  /// Provider details. Title before the first connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Not tested yet'**
+  String get providerDetailUntested;
+
+  /// Provider details. Subtitle explaining the connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a minimal request to check the key and URL'**
+  String get providerDetailTestHint;
+
+  /// Provider details. Subtitle while a connection test is in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the provider'**
+  String get providerDetailAwaiting;
+
+  /// Provider details. Title of a failed connection test on mobile and desktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Test failed'**
+  String get providerDetailTestFailed;
+
+  /// Provider details. Title replacing a previous result after editing the connection or API options.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration changed'**
+  String get providerDetailModified;
+
+  /// Provider details. Subtitle explaining that the previous result is out of date.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes haven’t been tested yet'**
+  String get providerDetailRetestHint;
+
+  /// Provider details. Row for selecting the model used in the connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Test model'**
+  String get providerDetailTestModel;
+
+  /// Provider details. Expand or collapse the failed connection test request and response.
+  ///
+  /// In en, this message translates to:
+  /// **'Request details'**
+  String get providerDetailRequestDetails;
+
+  /// Provider details. Heading above the response or error in the failed connection test details.
+  ///
+  /// In en, this message translates to:
+  /// **'Response'**
+  String get providerDetailResponse;
+
+  /// Provider details. Placeholder for the mobile provider model ID filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Search models'**
+  String get providerDetailSearch;
+
+  /// Provider details. Number of models matching the current filter. count is the number of matches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} matches'**
+  String providerDetailMatches(int count);
+
+  /// Provider details. Empty result in model search. query is the entered filter.
+  ///
+  /// In en, this message translates to:
+  /// **'No model IDs contain “{query}”'**
+  String providerDetailNoMatch(String query);
+
+  /// Provider details. Empty model list. provider is the display name of this provider.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch available models from {provider} or enter a model ID manually.'**
+  String providerDetailEmptyHint(String provider);
+
+  /// Provider details. Secondary action on an empty model list to enter a model ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Add manually'**
+  String get providerDetailManualAdd;
+
+  /// Provider details. Short label for the switch to use streaming in batch model tests.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream'**
+  String get providerDetailStream;
+
+  /// Provider details. Desktop undo notification for a single removed model. model is the model ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {model}'**
+  String providerDetailRemoved(String model);
+
+  /// Provider details. Confirmation after undoing a model removal.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored'**
+  String get providerDetailRestored;
+
   /// Navigation row label and page title in mobile provider settings for image and request budgets, network proxy, custom requests, and pricing.
   ///
   /// In en, this message translates to:
@@ -8382,6 +8598,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.'**
   String get providerSponsorSeanAiDescription;
+
+  /// Sponsor copy on the LAYSO AI provider detail card. Describes its OpenAI-compatible API, pay-as-you-go pricing below 10% of the official price for select models, signup and referral rewards, and commissions on each referred top-up. Keep the 1🍪 credit amounts and brand names unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Use one API key for Claude, GPT, Gemini, DeepSeek, Grok, Codex, and more. LAYSO AI is fully compatible with the OpenAI API and uses smart routing to connect to Kelivo and other AI clients. Pay as you go without a subscription. Select models cost less than 10% of the official price. Sign up to get 1🍪. When a friend signs up through your invite, you each get 1🍪, and you earn a commission every time they top up.'**
+  String get providerSponsorLaysoAiDescription;
 
   /// Sponsor copy on the x6.ai provider detail card. Describes its OpenAI-compatible API, supported clients, monthly price in US dollars, approximate daily cost in Chinese yuan, and 20% discount on the first top-up after registration.
   ///
@@ -11874,6 +12096,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Doubao Speech API Key'**
   String get ttsServicesVolcengineApiKeyLabel;
+
+  /// Short placeholder in the empty Doubao Speech API key field in the mobile and desktop Volcengine text-to-speech editor. Only the new API key is supported. Legacy access tokens cannot be used. Keep the HTTP header name X-Api-Key unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'X-Api-Key only'**
+  String get ttsServicesVolcengineApiKeyHint;
 
   /// Voice selector in the mobile and desktop Volcengine text-to-speech editor. The voice placeholder is the preset name key. Preserve all select keys, transliterate the Chinese voice names as appropriate, and use the other branch for entering a custom voice ID.
   ///
@@ -32699,7 +32927,7 @@ abstract class AppLocalizations {
   /// **'Aspect ratio'**
   String get creationAspectRatio;
 
-  /// Heading of the number of images picker.
+  /// Label for image count in the Creation picker and the model editor, where the model may decide how many images it returns per request.
   ///
   /// In en, this message translates to:
   /// **'Image count'**
@@ -32825,7 +33053,7 @@ abstract class AppLocalizations {
   /// **'Generation options'**
   String get creationParameters;
 
-  /// Default aspect ratio that lets a media provider pick image dimensions.
+  /// Automatic setting in Creation and the model editor. The provider chooses the aspect ratio or the number of images returned in a single request.
   ///
   /// In en, this message translates to:
   /// **'Auto'**
@@ -33131,6 +33359,18 @@ abstract class AppLocalizations {
   /// **'Quality'**
   String get creationQuality;
 
+  /// Standard output quality option in image generation controls for models with standard and HD tiers.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get creationStandardQuality;
+
+  /// High-definition output quality option in image generation controls. This is the provider's HD tier.
+  ///
+  /// In en, this message translates to:
+  /// **'HD'**
+  String get creationHdQuality;
+
   /// Choice for a low rendering quality in the creation composer.
   ///
   /// In en, this message translates to:
@@ -33209,10 +33449,34 @@ abstract class AppLocalizations {
   /// **'Larger batches are split into multiple requests and kept in one group.'**
   String get creationMaxPerRequestHelp;
 
-  /// Help below the fixed per-request image count in the model editor for Gemini generateContent. Creation is the app's image creation page, where users can still choose the total number of images.
+  /// Image creation mode and active mode label. Split a single reference image into aligned raster layers in one request.
   ///
   /// In en, this message translates to:
-  /// **'Gemini may return a different number of images than requested. Choose the total in Creation. Kelivo requests one image at a time and groups the results.'**
+  /// **'Split into layers'**
+  String get creationSplitLayers;
+
+  /// Label above the suggested number of output layers including the background, or Auto for a model-selected count.
+  ///
+  /// In en, this message translates to:
+  /// **'Target layers'**
+  String get creationLayerCount;
+
+  /// Help below the layer count picker in Creation. Explain the one-image input, possible variation in count, and billing per output.
+  ///
+  /// In en, this message translates to:
+  /// **'Add one reference image. The model returns a background and transparent PNG layers in one request. The actual count may vary and each layer may be billed separately.'**
+  String get creationLayerHelp;
+
+  /// Placeholder in the Creation prompt field when splitting an image into layers. An empty prompt lets the model choose the elements.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional: describe which elements to separate'**
+  String get creationLayerPrompt;
+
+  /// Help in the Gemini generateContent model editor and the image count picker in Creation. The chosen count is a target for the batch. All images in the last response are kept even if they exceed that target.
+  ///
+  /// In en, this message translates to:
+  /// **'Gemini may return several images at once. Kelivo keeps them all and stops sending requests once it reaches the selected total.'**
   String get creationGeminiCountHelp;
 
   /// Model editor field for the maximum number of input images accepted by this model.
@@ -34061,6 +34325,12 @@ abstract class AppLocalizations {
   /// **'Image generation'**
   String get creationLocalToolTitle;
 
+  /// Help above image options in the assistant local tool settings. Only these generation parameters are saved per assistant and model. The model selection is shared.
+  ///
+  /// In en, this message translates to:
+  /// **'These defaults apply to this assistant and image model. Ask for different settings in chat to override them for one request.'**
+  String get creationToolDefaultsHelp;
+
   /// Help below the image generation toggle in the assistant local tools tab.
   ///
   /// In en, this message translates to:
@@ -34139,7 +34409,7 @@ abstract class AppLocalizations {
   /// **'Image creation cancelled'**
   String get creationChatCancelled;
 
-  /// Action that retries a cancelled chat image generation with its saved prompt.
+  /// Action to generate images again with the saved prompt after cancellation, interruption or a failed download in chat or Creation. Previously saved images are kept.
   ///
   /// In en, this message translates to:
   /// **'Generate again'**
@@ -34931,6 +35201,12 @@ abstract class AppLocalizations {
   /// **'See what changed'**
   String get appUpdateWhatsNew;
 
+  /// Short text button beside the installed version in the About header. Opens release notes for this version. Keep it brief and omit the app name and version number.
+  ///
+  /// In en, this message translates to:
+  /// **'What’s new'**
+  String get appUpdateNotesAction;
+
   /// Heading above release notes for the newly installed version.
   ///
   /// In en, this message translates to:
@@ -35237,13 +35513,13 @@ abstract class AppLocalizations {
   /// **'Billing unit'**
   String get mediaPricingUnit;
 
-  /// Amount paid per selected billing unit in the image or video model editor.
+  /// Numeric field in the model editor for the price of one request or one selected media billing unit.
   ///
   /// In en, this message translates to:
   /// **'Unit price'**
   String get mediaPricingRate;
 
-  /// Media billing unit. One successful upstream generation request, including one that returns multiple outputs.
+  /// Billing unit in the model editor for one upstream model request, even when it generates multiple outputs. Keep the label short for a two-option selector.
   ///
   /// In en, this message translates to:
   /// **'Per request'**
@@ -35273,7 +35549,7 @@ abstract class AppLocalizations {
   /// **'Per megapixel'**
   String get mediaPricingMegapixel;
 
-  /// Media pricing unit for one million tokens. The image or video editor accepts separate input and output token rates.
+  /// Billing unit in the model editor for one million tokens, with separate input and output rates. Keep the label short for a two-option selector.
   ///
   /// In en, this message translates to:
   /// **'Per 1M tokens'**
@@ -35717,10 +35993,10 @@ abstract class AppLocalizations {
   /// **'Asks first'**
   String get appControlAskTitle;
 
-  /// Explains sensitive actions in the app control introduction.
+  /// Lists actions that normally ask for approval, including increases to shared subtask limits, in the app control introduction.
   ///
   /// In en, this message translates to:
-  /// **'Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, and bulk edits ask for approval.'**
+  /// **'Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, higher subtask limits, and bulk edits ask for approval.'**
   String get appControlAskBody;
 
   /// Heading for unavailable app control operations.
@@ -35819,6 +36095,18 @@ abstract class AppLocalizations {
   /// **'The change was undone, but the chat could not save the updated step.'**
   String get appControlUndoHistoryFailed;
 
+  /// Subtitle for full access in the tool approval and chat permissions menus. Switching also approves pending calls in the parent chat and all of its delegated subtasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Approves pending requests for the parent chat and all its subtasks.'**
+  String get toolApprovalFullAccessScope;
+
+  /// Warning on the app control approval card when increasing the shared number of parallel subtasks or requests per subtask.
+  ///
+  /// In en, this message translates to:
+  /// **'Raising this limit affects all assistants and may increase usage costs.'**
+  String get appControlSubagentLimit;
+
   /// Assistant settings tab for assigning independent tasks to subagents.
   ///
   /// In en, this message translates to:
@@ -35867,6 +36155,12 @@ abstract class AppLocalizations {
   /// **'Available subagents'**
   String get subagentRoster;
 
+  /// Hint below the list in Assistant settings > Delegation when delegation is enabled but no selected subagent is available. The assistant cannot delegate until the user selects an available subagent.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one subagent to delegate tasks.'**
+  String get subagentRosterEmpty;
+
   /// Built-in subagent name. It inherits the current chat model and tools.
   ///
   /// In en, this message translates to:
@@ -35891,7 +36185,7 @@ abstract class AppLocalizations {
   /// **'What tasks is this assistant suited for?'**
   String get subagentDescriptionHint;
 
-  /// Section heading above the shared concurrency, request limit and desktop notification settings on the delegation tab.
+  /// Section heading above the shared concurrency, request limit, model choices and desktop notification settings on the delegation tab.
   ///
   /// In en, this message translates to:
   /// **'Run settings for all assistants'**
@@ -35915,29 +36209,47 @@ abstract class AppLocalizations {
   /// **'Concurrent subtasks'**
   String get subagentConcurrency;
 
-  /// Global request budget per delegated task before returning partial results.
+  /// Global model request limit for each run of a delegated task, including a final text-only request on long tasks. A continuation starts a new run.
   ///
   /// In en, this message translates to:
-  /// **'Model requests per subtask'**
+  /// **'Model requests per run'**
   String get subagentRounds;
 
-  /// Read-only row in assistant delegation settings for the models the parent assistant can explicitly choose for individual subtasks.
+  /// Footer below the shared run settings in Assistant settings > Delegation. Explain when a subagent wraps up, and that the parent assistant may continue a limited task once with a new allowance. Explicit user continuations remain available.
   ///
   /// In en, this message translates to:
-  /// **'Available models'**
+  /// **'For multi-round tasks, the last request is reserved for reporting. At the limit, the main assistant can resume the task once with a fresh request budget.'**
+  String get subagentRoundsHelp;
+
+  /// Row label in Assistant settings > Delegation and heading of its multi-select model picker. These models can be explicitly requested for individual subtasks. The list applies to all assistants.
+  ///
+  /// In en, this message translates to:
+  /// **'Model overrides'**
   String get subagentModelChoices;
 
-  /// Subtitle below Available models in delegation settings. The parent assistant uses a favorite model when the user asks for one or requests a comparison.
+  /// Tooltip next to the title in the delegation model picker. Explain what the selection restricts and which defaults apply when no models are selected.
   ///
   /// In en, this message translates to:
-  /// **'The parent assistant can choose from your favorites on request.'**
+  /// **'The parent assistant can only specify models you select here. If you leave this empty, general subagents use the current chat model and other assistants use their own default.'**
   String get subagentModelChoicesHelp;
 
-  /// Value on the read-only Available models row in delegation settings. {count} is the number of eligible favorite chat models offered to the parent assistant, from 0 to 12.
+  /// Value on the model picker row in delegation settings. {count} is the number of selected, available chat models for explicit overrides. Zero means overrides are disabled.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 favorite} other{{count} favorites}}'**
+  /// **'{count, plural, =0{None} other{{count} selected}}'**
   String subagentModelChoicesCount(int count);
+
+  /// Button in the multi-select chat model picker to uncheck all selected models, including those hidden by search or filters. The change is saved only on Done.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get modelSelectSheetClearSelection;
+
+  /// Filter in the multi-select chat model picker to show only the models currently checked. Followed by the selected count and limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected'**
+  String get modelSelectSheetSelected;
 
   /// Timeline header while the model streams delegate arguments.
   ///
@@ -36011,10 +36323,10 @@ abstract class AppLocalizations {
   /// **'Stop subtask'**
   String get subagentStop;
 
-  /// Action to explicitly resume an interrupted subtask.
+  /// Tooltip on the play button in a delegation card and subtask details. Explicitly continue an interrupted or request-limited task and send the new result back to the parent assistant.
   ///
   /// In en, this message translates to:
-  /// **'Continue subtask'**
+  /// **'Continue and report back to the main assistant'**
   String get subagentContinue;
 
   /// Composer placeholder in a finished subtask conversation.
@@ -36077,7 +36389,7 @@ abstract class AppLocalizations {
   /// **'This subtask is no longer available.'**
   String get subagentGone;
 
-  /// Instruction sent when the user explicitly resumes an interrupted task.
+  /// Instruction sent to a subagent when the user resumes an interrupted or request-limited task with its existing conversation history.
   ///
   /// In en, this message translates to:
   /// **'Continue the assigned task from the existing work and return your conclusion.'**
@@ -36100,6 +36412,600 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send instructions'**
   String get subagentSend;
+
+  /// Heading of the isolated memory section in assistant memory settings that shows what was learned automatically about the user.
+  ///
+  /// In en, this message translates to:
+  /// **'What it knows about you'**
+  String get memoryInsightsTitle;
+
+  /// Subtitle below the learned-memory heading; explains that learned facts and inferred conclusions are shown separately and hidden when their sources become invalid.
+  ///
+  /// In en, this message translates to:
+  /// **'What was learned from chats and inferred conclusions are shown separately. Items disappear when their sources are no longer valid.'**
+  String get memoryInsightsSubtitle;
+
+  /// Empty state in the learned-memory section explaining that no automatic memory is available yet and when learning starts.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been learned for this assistant yet. With memory and automatic learning enabled, processing starts after a chat reply is saved.'**
+  String get memoryInsightsEmpty;
+
+  /// Status shown when the isolated memory engine cannot be read because memory is disabled, unauthorized, or temporarily unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory can\'t be read right now. It may be disabled, unauthorized, or temporarily unavailable.'**
+  String get memoryInsightsUnavailable;
+
+  /// Section label and badge for explicit user instructions remembered by the isolated memory engine.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit instructions'**
+  String get memoryInsightsExplicitSection;
+
+  /// Section label for facts learned from chats that are not explicit instructions or inferred patterns.
+  ///
+  /// In en, this message translates to:
+  /// **'Learned from chats'**
+  String get memoryInsightsLearnedSection;
+
+  /// Section label for conclusions inferred from multiple saved facts by the memory engine.
+  ///
+  /// In en, this message translates to:
+  /// **'Inferred patterns'**
+  String get memoryInsightsClaimsSection;
+
+  /// Metadata line showing how many message sources support a remembered fact; {count} is the source count.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources: {count}'**
+  String memoryInsightsSourceCount(int count);
+
+  /// Metadata line showing how many root conversations support a remembered fact; {count} is the conversation count.
+  ///
+  /// In en, this message translates to:
+  /// **'From {count} conversations'**
+  String memoryInsightsRootCount(int count);
+
+  /// Metadata line showing how many saved facts an inferred claim is based on; {count} is the fact count.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on {count} facts'**
+  String memoryInsightsRefCount(int count);
+
+  /// Line showing the condition under which an inferred memory claim applies; {when} is the condition text.
+  ///
+  /// In en, this message translates to:
+  /// **'When: {when}'**
+  String memoryInsightsWhen(String when);
+
+  /// Line showing exceptions to an inferred memory claim; {exceptions} is the semicolon-separated exception list.
+  ///
+  /// In en, this message translates to:
+  /// **'Exceptions: {exceptions}'**
+  String memoryInsightsExcept(String exceptions);
+
+  /// Badge on an inferred claim indicating that the user corrected or edited it.
+  ///
+  /// In en, this message translates to:
+  /// **'Corrected by you'**
+  String get memoryInsightsEditedBadge;
+
+  /// Badge on a single context-limited observation learned from a chat.
+  ///
+  /// In en, this message translates to:
+  /// **'Observation'**
+  String get memoryInsightsObserveBadge;
+
+  /// Badge on a fact learned from chats.
+  ///
+  /// In en, this message translates to:
+  /// **'Fact'**
+  String get memoryInsightsFactBadge;
+
+  /// Badge on a correction item learned from the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Correction'**
+  String get memoryInsightsCorrectionBadge;
+
+  /// Badge on an automatically inferred pattern to distinguish it from explicit or directly learned facts.
+  ///
+  /// In en, this message translates to:
+  /// **'Inferred'**
+  String get memoryInsightsClaimBadge;
+
+  /// Label for the preference claim type in the learned-memory list.
+  ///
+  /// In en, this message translates to:
+  /// **'Preference'**
+  String get memoryInsightsClaimPreference;
+
+  /// Label for the rule claim type in the learned-memory list.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule'**
+  String get memoryInsightsClaimRule;
+
+  /// Label for the confirmed-background claim type in the learned-memory list.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmed background'**
+  String get memoryInsightsClaimBackground;
+
+  /// Label for the ongoing-project claim type in the learned-memory list.
+  ///
+  /// In en, this message translates to:
+  /// **'Ongoing project'**
+  String get memoryInsightsClaimProject;
+
+  /// Warning shown in the edit dialog for automatic memory explaining that saving replaces it with a manual memory and invalidates dependent inferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving replaces this automatic memory with a manual memory of yours. Inferences that relied on the old content stop being used.'**
+  String get memoryInsightsEditImpact;
+
+  /// Confirmation text for deleting an automatic memory; explains that dependent inferences stop being used but chats and manual memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'After deletion it will no longer be used in replies, and inferences that rely on it will stop being used. Chats and manual memories are not deleted.'**
+  String get memoryInsightsDeleteImpact;
+
+  /// Snackbar confirming that a memory edit was saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get memoryInsightsSaved;
+
+  /// Snackbar confirming that a memory item was deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get memoryInsightsDeleted;
+
+  /// Snackbar shown when a memory edit conflicts with a newer revision and the list is refreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'This memory changed in the meantime. The list was refreshed; review it before editing again.'**
+  String get memoryInsightsWriteConflict;
+
+  /// Snackbar shown when the user lacks permission to change a memory item.
+  ///
+  /// In en, this message translates to:
+  /// **'You don\'t have permission to change this memory right now.'**
+  String get memoryInsightsWriteDenied;
+
+  /// Snackbar shown when a memory item was already removed and the list is refreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'This memory no longer exists. The list was refreshed.'**
+  String get memoryInsightsWriteNotFound;
+
+  /// Snackbar shown when editing or deleting a memory item failed for an unexpected reason.
+  ///
+  /// In en, this message translates to:
+  /// **'The change wasn\'t saved. Please try again.'**
+  String get memoryInsightsWriteFailed;
+
+  /// Tooltip for the organize button in isolated memory mode; explains that only already saved automatic memory is organized and history is not reread.
+  ///
+  /// In en, this message translates to:
+  /// **'Only organizes already saved automatic memory. It does not reread chat history.'**
+  String get memoryInsightsConsolidateHint;
+
+  /// Snackbar after manual incremental consolidation successfully updated inferred patterns.
+  ///
+  /// In en, this message translates to:
+  /// **'Inferred patterns updated'**
+  String get memoryInsightsConsolidateDone;
+
+  /// Snackbar when manual consolidation found no dirty saved memory and therefore did not call the model or reread chats.
+  ///
+  /// In en, this message translates to:
+  /// **'No new changes to organize. This does not reread old chats.'**
+  String get memoryInsightsConsolidateUnchanged;
+
+  /// Snackbar when manual consolidation has no saved facts available to organize.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved facts to organize yet.'**
+  String get memoryInsightsConsolidateNoMaterial;
+
+  /// Snackbar when manual consolidation did not complete because the model call or output validation failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizing didn\'t finish. Please try again later.'**
+  String get memoryInsightsConsolidateFailed;
+
+  /// Snackbar when manual consolidation is denied by current memory permissions, automatic-learning settings, or unavailable model configuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizing isn\'t available with the current memory permissions or model.'**
+  String get memoryInsightsConsolidateDenied;
+
+  /// Snackbar when saved memory changed during consolidation and the batch was discarded without writing.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved memory changed during processing. Nothing was written; try again.'**
+  String get memoryInsightsConsolidateStale;
+
+  /// Label in the isolated memory status card for the configured memory-processing model.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory model'**
+  String get memoryInsightsModelLabel;
+
+  /// Label in the isolated memory status card for the current automatic learning state.
+  ///
+  /// In en, this message translates to:
+  /// **'Learning status'**
+  String get memoryInsightsStatusLabel;
+
+  /// Learning status shown when the assistant has long-term memory disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Long-term memory is off'**
+  String get memoryInsightsStatusDisabled;
+
+  /// Learning status shown when long-term memory is enabled but automatic learning is off.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic learning is off'**
+  String get memoryInsightsStatusAutoOff;
+
+  /// Learning status shown while the isolated writer is processing a saved conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizing saved memory'**
+  String get memoryInsightsStatusRunning;
+
+  /// Learning status shown when one or more saved replies are queued for background learning.
+  ///
+  /// In en, this message translates to:
+  /// **'Continues after the chat reply is saved'**
+  String get memoryInsightsStatusWaiting;
+
+  /// Learning status shown when a learning task is blocked after repeated failures and needs attention.
+  ///
+  /// In en, this message translates to:
+  /// **'A learning task is paused and needs review'**
+  String get memoryInsightsStatusBlocked;
+
+  /// Learning status shown when automatic learning is available and no conversation is waiting.
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations waiting to be processed'**
+  String get memoryInsightsStatusIdle;
+
+  /// Line in the learning status card showing when a background learning window last completed; {when} is a localized date and time.
+  ///
+  /// In en, this message translates to:
+  /// **'Last succeeded: {when}'**
+  String memoryInsightsStatusLastCompleted(String when);
+
+  /// Button on an isolated learned memory item that opens the list of currently accessible source excerpts.
+  ///
+  /// In en, this message translates to:
+  /// **'View sources'**
+  String get memoryInsightsSourcesButton;
+
+  /// Title of the dialog listing the currently accessible conversation excerpts behind a memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources for this memory'**
+  String get memoryInsightsSourcesTitle;
+
+  /// Empty-state message when no source behind a memory is still accessible, without revealing old titles or cached excerpts.
+  ///
+  /// In en, this message translates to:
+  /// **'No sources are still accessible.'**
+  String get memoryInsightsSourcesEmpty;
+
+  /// Privacy note in the source dialog explaining that only still-accessible excerpts are shown and access is rechecked every time it opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Only excerpts that are still accessible are shown. Each opening is checked again.'**
+  String get memoryInsightsSourcesPrivacy;
+
+  /// Button in the isolated memory section that starts clearing automatically learned memories after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear learned memory'**
+  String get memoryInsightsClearAutomatic;
+
+  /// Confirmation dialog title before clearing automatically learned memories.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear learned memory?'**
+  String get memoryInsightsClearAutomaticTitle;
+
+  /// Confirmation body explaining that clearing learned memory deletes automatic facts, derived conclusions and pending tasks, keeps manual memories, chats and exclusions, and cannot be undone.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes everything learned automatically, derived conclusions and pending learning tasks. Your manually saved memories, original chats and excluded sources are kept. This cannot be undone.'**
+  String get memoryInsightsClearAutomaticConfirm;
+
+  /// Success snackbar after clearing automatically learned memories; {count} is the number of removed automatic facts.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared {count} learned memories'**
+  String memoryInsightsClearAutomaticDone(int count);
+
+  /// Section title for recent discussions that may be used for continuity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent discussions'**
+  String get memoryInsightsRecentTitle;
+
+  /// Message shown when recent discussion recall is disabled for the assistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent discussion recall is off for this assistant.'**
+  String get memoryInsightsRecentDisabled;
+
+  /// Empty-state message when there are no recent discussions to show.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent discussions can be shown.'**
+  String get memoryInsightsRecentEmpty;
+
+  /// Fallback title for a recent discussion whose conversation title is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled conversation'**
+  String get memoryInsightsRecentUntitled;
+
+  /// Button that stops using one recent discussion for continuity.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop using'**
+  String get memoryInsightsRecentRemove;
+
+  /// Confirmation dialog title before removing a recent discussion from use.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop using this recent discussion?'**
+  String get memoryInsightsRecentRemoveTitle;
+
+  /// Confirmation dialog body explaining that the chat and saved memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'It will no longer be used for continuity hints or source excerpts. Your chat and saved memories are kept.'**
+  String get memoryInsightsRecentRemoveConfirm;
+
+  /// Snackbar shown after a recent discussion is removed from use.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from recent discussions.'**
+  String get memoryInsightsRecentRemoved;
+
+  /// Button that starts a full rebuild of inferred conclusions after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild conclusions'**
+  String get memoryInsightsRebuildButton;
+
+  /// Confirmation dialog title before rebuilding inferred conclusions.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild inferred conclusions?'**
+  String get memoryInsightsRebuildTitle;
+
+  /// Confirmation body explaining scope, batch size, possible model cost, that chats are not reread, replacement only after all batches succeed, and that rebuild can be stopped and continued.
+  ///
+  /// In en, this message translates to:
+  /// **'This reorganizes inferred conclusions using only saved, still-valid memories. Each batch covers up to 6 facts and can call the memory model, possibly several times and at corresponding cost. Chats are not reread. Existing conclusions are replaced only after every batch succeeds. You can stop during the rebuild; finished batches are kept so you can continue later.'**
+  String get memoryInsightsRebuildConfirm;
+
+  /// Confirmation button that starts the full rebuild of inferred conclusions.
+  ///
+  /// In en, this message translates to:
+  /// **'Start rebuild'**
+  String get memoryInsightsRebuildStart;
+
+  /// Status shown while a full rebuild is preparing before the first batch finishes.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing rebuild…'**
+  String get memoryInsightsRebuildPreparing;
+
+  /// Status shown during a full rebuild; {completed} and {total} are batch counts.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuilding conclusions: {completed} of {total} batches completed'**
+  String memoryInsightsRebuildProgress(int completed, int total);
+
+  /// Button that requests stopping the current full rebuild after the in-flight batch.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop rebuild'**
+  String get memoryInsightsRebuildCancel;
+
+  /// Status shown after stopping the rebuild was requested.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopping after the current batch…'**
+  String get memoryInsightsRebuildCancelling;
+
+  /// Snackbar shown after a full rebuild was stopped with finished batches kept.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild stopped. Finished batches are kept so you can continue later.'**
+  String get memoryInsightsRebuildCancelled;
+
+  /// Status showing how many batches a previous rebuild finished and that it can continue; {completed} and {total} are batch counts.
+  ///
+  /// In en, this message translates to:
+  /// **'Last rebuild completed {completed} of {total} batches. You can continue.'**
+  String memoryInsightsRebuildResume(int completed, int total);
+
+  /// Snackbar shown after a full rebuild completed and replaced inferred conclusions.
+  ///
+  /// In en, this message translates to:
+  /// **'Inferred conclusions were rebuilt.'**
+  String get memoryInsightsRebuildDone;
+
+  /// Snackbar shown when a full rebuild did not finish; existing conclusions stay and finished batches remain.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild did not finish. Existing conclusions are kept and finished batches can be continued.'**
+  String get memoryInsightsRebuildFailed;
+
+  /// Section title for unverified suggestions that need the user to review them.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs review'**
+  String get memoryInsightsReviewTitle;
+
+  /// Explanation that suggestions in the review section are not applied and are never used as memory.
+  ///
+  /// In en, this message translates to:
+  /// **'These suggestions were not applied and are never used as memory.'**
+  String get memoryInsightsReviewNotice;
+
+  /// Reason shown when a correction cannot uniquely locate the earlier memory it targets.
+  ///
+  /// In en, this message translates to:
+  /// **'The earlier item this would correct could not be located uniquely.'**
+  String get memoryInsightsReviewUnresolved;
+
+  /// Reason shown when a correction targets a manually protected memory.
+  ///
+  /// In en, this message translates to:
+  /// **'The target is protected by your manual correction.'**
+  String get memoryInsightsReviewProtected;
+
+  /// Reason shown when a correction candidate has no target.
+  ///
+  /// In en, this message translates to:
+  /// **'No target to correct was provided.'**
+  String get memoryInsightsReviewMissing;
+
+  /// Fallback review reason when the specific reason is unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This suggestion needs your confirmation.'**
+  String get memoryInsightsReviewOther;
+
+  /// Button that dismisses one unverified suggestion without saving it.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get memoryInsightsReviewDismiss;
+
+  /// Confirmation dialog title before dismissing an unverified suggestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss this suggestion?'**
+  String get memoryInsightsReviewDismissTitle;
+
+  /// Confirmation body explaining that dismissing a suggestion removes it from review and never saves it as memory.
+  ///
+  /// In en, this message translates to:
+  /// **'It will be removed from review and will not be saved as memory.'**
+  String get memoryInsightsReviewDismissConfirm;
+
+  /// Snackbar shown after a review suggestion is dismissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestion dismissed.'**
+  String get memoryInsightsReviewDismissed;
+
+  /// Button that starts forgetting and excluding the source messages behind a learned fact.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget sources'**
+  String get memoryInsightsForgetButton;
+
+  /// Confirmation dialog title before excluding source messages from memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget and exclude these sources?'**
+  String get memoryInsightsForgetTitle;
+
+  /// Confirmation body showing affected fact count {facts}, inferred claim count {claims} and unresolved target count {unresolved}, and that chats/manual memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'This hides {facts} learned facts and {claims} inferred conclusions, and excludes their source messages and copies. Chats and manual memories are kept. Unresolved targets: {unresolved}.'**
+  String memoryInsightsForgetConfirm(int facts, int claims, int unresolved);
+
+  /// Snackbar shown after source messages are excluded from memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Sources excluded from memory.'**
+  String get memoryInsightsForgetDone;
+
+  /// Snackbar shown when the source targets cannot be excluded right now.
+  ///
+  /// In en, this message translates to:
+  /// **'These sources cannot be excluded right now.'**
+  String get memoryInsightsForgetUnavailable;
+
+  /// Confirmation body before skipping a blocked learning window; explains that chats and saved memories are kept.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages in this unprocessed window will no longer be learned automatically. Chats and saved memories are kept.'**
+  String get memoryInsightsSkipTaskConfirm;
+
+  /// Button that adopts an unverified suggestion as a manual memory after optional editing.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as manual memory'**
+  String get memoryInsightsReviewAdopt;
+
+  /// Warning in the review adoption dialog explaining that edited text is saved as a manual memory and removed from review.
+  ///
+  /// In en, this message translates to:
+  /// **'Saves the edited text as a manual memory for this assistant and removes this suggestion from review.'**
+  String get memoryInsightsReviewAdoptImpact;
+
+  /// Review reason shown when a new candidate conflicts with an already saved memory and was not applied.
+  ///
+  /// In en, this message translates to:
+  /// **'This conflicts with another saved memory. It was not applied automatically; review both and choose.'**
+  String get memoryInsightsReviewConflict;
+
+  /// Title of the warning shown when an assistant uses a legacy write scope unsupported by the isolated memory engine.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolated memory doesn\'t support this write scope'**
+  String get memoryInsightsScopeUnsupportedTitle;
+
+  /// Body explaining that isolated automatic learning is paused and exactly what an explicit migration to assistant-only scope changes.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic learning is paused for this assistant. Migrating to this assistant only learns from future authorized messages; it does not move old memories, rescan history, or revoke existing exclusions, and manual global write permission changes with the setting.'**
+  String get memoryInsightsScopeUnsupportedBody;
+
+  /// Action that explicitly migrates an assistant to the assistant-only memory write scope after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Migrate to this assistant'**
+  String get memoryInsightsScopeMigrateAction;
+
+  /// Title of the warning shown when the isolated memory writer froze automatic learning because earlier memory progress has no safe mapping, and title of the confirmation dialog for starting from future turns only.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier memory progress can\'t be resumed automatically'**
+  String get memoryInsightsLegacyFreezeTitle;
+
+  /// Body of that warning: earlier memory progress cannot be mapped safely, isolated automatic learning is paused, old chats were neither changed nor deleted and saved memories can still be viewed and managed.
+  ///
+  /// In en, this message translates to:
+  /// **'This assistant\'s earlier memory progress can\'t be safely mapped to the new engine, so automatic learning is paused. No old chats were changed or deleted, and memories you already saved can still be viewed and managed here.'**
+  String get memoryInsightsLegacyFreezeBody;
+
+  /// Confirmation dialog body explaining that old messages and earlier memory progress are not imported or relearned, old exclusions and manual memories are kept, and only new messages from now on are learned.
+  ///
+  /// In en, this message translates to:
+  /// **'Old messages and earlier memory progress won\'t be imported or learned again, and your old exclusions and manual memories are kept. Only new messages from now on will be learned for this assistant.'**
+  String get memoryInsightsLegacyFreezeConfirm;
+
+  /// Action that explicitly confirms a future-only learning start for a legacy-frozen assistant; used on the warning and as the confirmation dialog button.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn new messages only'**
+  String get memoryInsightsLegacyFreezeAction;
 }
 
 class _AppLocalizationsDelegate
