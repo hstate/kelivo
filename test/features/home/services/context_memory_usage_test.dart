@@ -2601,6 +2601,8 @@ void main() {
 
     Future<List<String>> sendFinal(List<Map<String, dynamic>> messages) async {
       final bodies = <String>[];
+      final previousHttp = HttpOverrides.current;
+      HttpOverrides.global = null;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       try {
         server.listen((request) async {
@@ -2652,6 +2654,7 @@ void main() {
         ).toList();
       } finally {
         await server.close(force: true);
+        HttpOverrides.global = previousHttp;
       }
       return bodies;
     }

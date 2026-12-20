@@ -1,3 +1,5 @@
+import 'package:flutter_test/flutter_test.dart';
+
 import 'package:Kelivo/core/services/memory/memory_engine_policy.dart';
 
 void verifyPolicy(bool condition, String name) {
@@ -272,4 +274,8 @@ void runPolicyChecks() {
     evidenceUnknown.kind == MemoryAccessKind.unknown && !evidenceUnknown.usable,
     'unknown evidence never usable',
   );
+}
+
+void main() {
+  test('Memory engine authorization policy', runPolicyChecks);
 }

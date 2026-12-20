@@ -316,7 +316,7 @@ $header
 否则 items（最多 12 条）包含 kind、text（最多 400）、sources（1–4 个别名）、
 until（null 或带时区的时间戳）。kind：fact、instruction、observation、
 correction、forget_request。activity 始终为 null。
-仅 correction 额外包含 replaces：被更正的旧结论原文（必须是已有结论的完整文本）；
+仅 correction 额外包含 replaces：被更正的旧结论原文（须为完整原文）；
 只更正明确旧结论，无法确定目标时不要输出 correction。其他 kind 不得包含 replaces。
 示例：{"v":1,"items":[{"kind":"instruction","text":"Use Chinese unless requested otherwise","sources":["u1"],"until":null}],"activity":null}
 证据（仅 JSON 数据）：$evidence

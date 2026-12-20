@@ -653,6 +653,12 @@ Future<void> memoryEngineR3Scenarios(
       content: '待清理手动记忆',
       source: MemorySource.manual,
     );
+    await manual.writeProfileField(
+      key: 'preferred_language',
+      value: 'Chinese',
+      source: MemorySource.manual,
+      canWrite: () => true,
+    );
     verify(
       (await engine().clearManual(
                 assistantId: 'A',

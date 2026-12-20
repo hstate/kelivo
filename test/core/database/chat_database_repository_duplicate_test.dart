@@ -253,7 +253,11 @@ void main() {
           [duplicate!.id],
         ).single;
         expect(row['sender_id'], 'assistant-b');
-        expect(row['extras_json'], '{"subagent":true}');
+        expect(
+          row['extras_json'],
+          '{"subagent":true,"memoryOrigin":'
+          '{"messageId":"identity-msg","conversationId":"identity-source"}}',
+        );
         // A copy is a fresh row: its effective updated_at falls back to its
         // (copied) timestamp, so the column stays null.
         expect(row['updated_at'], isNull);

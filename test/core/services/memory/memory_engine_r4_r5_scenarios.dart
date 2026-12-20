@@ -4946,8 +4946,9 @@ Future<void> memoryEngineBoundaryScenarios(
       verify(
         denied != null &&
             denied.contains('tool_disabled') &&
-            !denied.contains('memories') &&
-            !denied.contains('profile') &&
+            !denied.contains('"memories"') &&
+            !denied.contains('"profile"') &&
+            !denied.contains('"profileFields"') &&
             manual.profile.isEmpty,
         'RC1 rejects $name without returning private memory data',
       );

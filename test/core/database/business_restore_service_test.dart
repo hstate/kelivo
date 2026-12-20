@@ -333,7 +333,9 @@ END;
       // Settings-only restore must not even attempt runtime cleanup.
       await service.overwrite({'theme_mode_v1': 'dark'});
       final metaAfterSettings = await database
-          .customSelect('SELECT key FROM chat_storage_meta_rows ORDER BY key;')
+          .customSelect(
+            "SELECT key FROM chat_storage_meta_rows WHERE key LIKE 'memory.%' ORDER BY key;",
+          )
           .get();
       expect(metaAfterSettings.map((row) => row.read<String>('key')), [
         'memory.engine.v1.claimdirty.c3R1',

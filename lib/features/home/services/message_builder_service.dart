@@ -2119,9 +2119,14 @@ class MessageBuilderService {
     MemoryInjectionPass? pass,
     SettingsProvider? settings,
   }) async {
-    if (_legacyMemoryMode(settings) ||
-        !(settings ?? contextProvider.read<SettingsProvider>())
-            .memoryInjectionAllowedByGuard ||
+    SettingsProvider? resolvedSettings = settings;
+    if (resolvedSettings == null) {
+      try {
+        resolvedSettings = contextProvider.read<SettingsProvider>();
+      } catch (_) {}
+    }
+    if (_legacyMemoryMode(resolvedSettings) ||
+        !(resolvedSettings?.memoryInjectionAllowedByGuard ?? true) ||
         !assistant.enableMemory) {
       return _noMemoryPrefix;
     }

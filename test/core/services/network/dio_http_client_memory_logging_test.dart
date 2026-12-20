@@ -198,6 +198,9 @@ void main() {
   test(
     'memory purpose generation logs omit the synthetic private marker',
     () async {
+      final previousHttp = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = previousHttp);
       const marker = 'synthetic_secret_memory_marker';
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
@@ -256,6 +259,9 @@ void main() {
   test(
     'chat with an isolated memory block omits the marker from logs',
     () async {
+      final previousHttp = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = previousHttp);
       const marker = 'synthetic_secret_memory_marker';
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
