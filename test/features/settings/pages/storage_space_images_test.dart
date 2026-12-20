@@ -765,7 +765,13 @@ void main() {
             {'id': 'a', 'name': 'A', 'avatar': active.path},
           ]);
         });
-        await tester.pumpWidget(_storagePage(fixture));
+        late SettingsProvider settings;
+        await tester.runAsync(() async {
+          settings = SettingsProvider(fixture.preferences);
+          await settings.loaded;
+        });
+        addTearDown(settings.dispose);
+        await tester.pumpWidget(_storagePage(fixture, settings: settings));
         await _until(tester, () => find.text('图片').evaluate().isNotEmpty);
         expect(find.text('助手'), findsNothing);
         if (!desktop) {
