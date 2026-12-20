@@ -2093,6 +2093,11 @@ class _IsolatedLearnedMemorySectionState
             ),
           ),
           const SizedBox(height: 4),
+          IsolatedLegacyFreezeNotice(
+            assistantId: widget.assistantId,
+            reloadToken: _reloadSerial,
+            onChanged: _refreshAfterLegacyFreeze,
+          ),
           if (_working && !_rebuilding)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
@@ -2140,11 +2145,6 @@ class _IsolatedLearnedMemorySectionState
           if (!_loading) _recentSection(context, l10n),
           if (!_loading) _reviewSection(context, l10n),
           if (!_loading) _statusCard(context, l10n),
-          IsolatedLegacyFreezeNotice(
-            assistantId: widget.assistantId,
-            reloadToken: _reloadSerial,
-            onChanged: _refreshAfterLegacyFreeze,
-          ),
           if (!_loading && !_rebuilding && (_progress?.blocked ?? 0) > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
