@@ -108,8 +108,6 @@ abstract interface class MemoryManualPort {
   Future<bool> removeProfileField(String key);
 }
 
-typedef MemoryOperationManualEntry = ({MemoryEntry entry, bool owned});
-
 /// Optional durable-manual operations used by cross-store corrections.
 ///
 /// The production manual store and the isolated fact store live in different
@@ -186,9 +184,8 @@ final class MemoryEngine {
     this.searchHistory,
     DateTime Function()? now,
     this.policy = const MemoryEnginePolicy(),
-    bool Function()? allowMemoryWrites,
-  }) : _now = now ?? DateTime.now,
-       _allowMemoryWrites = allowMemoryWrites;
+    this._allowMemoryWrites,
+  }) : _now = now ?? DateTime.now;
 
   final MemoryWriterSqliteStore _store;
   final MemoryManualPort manual;

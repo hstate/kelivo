@@ -22,16 +22,13 @@ import '../../../support/business_test_harness.dart';
 
 class _PreviewPipeline extends MemoryPipelineService {
   _PreviewPipeline({
-    required ChatService chatService,
-    required MemoryRepository repository,
-    required ChatDatabaseRepository chatRepository,
+    required super.chatService,
+    required super.repository,
+    required super.chatRepository,
     required SettingsProvider settings,
     required AssistantProvider assistants,
     required MemoryProviderV2 memoryV2,
   }) : super(
-         chatService: chatService,
-         repository: repository,
-         chatRepository: chatRepository,
          settings: () => settings,
          assistants: () => assistants,
          memoryV2: () => memoryV2,

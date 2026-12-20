@@ -455,13 +455,13 @@ void main() {
       final suffix = formatDefaultsSuffix(['Be concise', '回答用中文']);
       expect(
         LogRedactor.redactMemoryBlocks(suffix),
-        '${defaultsSuffixPrefix}<omitted 22 chars>',
+        '$defaultsSuffixPrefix<omitted 22 chars>',
       );
       expect(
         LogRedactor.redactMemoryBlocks(
           'You are helpful.\n\n$suffix\n\nAfter the block.',
         ),
-        'You are helpful.\n\n${defaultsSuffixPrefix}<omitted 22 chars>'
+        'You are helpful.\n\n$defaultsSuffixPrefix<omitted 22 chars>'
         '\n\nAfter the block.',
       );
     });
@@ -483,16 +483,16 @@ void main() {
       final messages = decoded['messages'] as List;
       expect(
         (messages.first as Map)['content'],
-        'You are helpful.\n\n${defaultsSuffixPrefix}<omitted 26 chars>',
+        'You are helpful.\n\n$defaultsSuffixPrefix<omitted 26 chars>',
       );
       expect((messages[1] as Map)['content'], 'hi there');
     });
 
     test('fails closed on a truncated defaults array', () {
-      const truncated = '${defaultsSuffixPrefix}["Be concise","回答';
+      const truncated = '$defaultsSuffixPrefix["Be concise","回答';
       expect(
         LogRedactor.redactMemoryBlocks(truncated),
-        '${defaultsSuffixPrefix}<omitted 17 chars>',
+        '$defaultsSuffixPrefix<omitted 17 chars>',
       );
 
       final body = jsonEncode({
@@ -508,7 +508,7 @@ void main() {
       final messages = decoded['messages'] as List;
       expect(
         (messages.first as Map)['content'],
-        'You are helpful.\n\n${defaultsSuffixPrefix}<omitted 20 chars>',
+        'You are helpful.\n\n$defaultsSuffixPrefix<omitted 20 chars>',
       );
       // Only the broken string is dropped; the rest of the request survives.
       expect((messages[1] as Map)['content'], 'hi');
@@ -532,7 +532,7 @@ void main() {
       ]);
       expect(
         LogRedactor.redactMemoryBlocks(suffix),
-        '${defaultsSuffixPrefix}<omitted 55 chars>',
+        '$defaultsSuffixPrefix<omitted 55 chars>',
       );
       final wire = jsonEncode({
         'messages': [
@@ -545,7 +545,7 @@ void main() {
       final messages = decoded['messages'] as List;
       expect(
         (messages.first as Map)['content'],
-        '${defaultsSuffixPrefix}<omitted 65 chars>',
+        '$defaultsSuffixPrefix<omitted 65 chars>',
       );
     });
 

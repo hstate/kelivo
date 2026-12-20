@@ -47,7 +47,6 @@ import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/models/reasoning_request.dart';
 import '../../../core/services/api/chat_api_service.dart';
-import '../../../core/services/api/request_token_estimate.dart';
 import '../../../core/services/memory/isolated_writer_request.dart';
 import '../services/memory_pipeline_access.dart';
 import '../../../core/services/api/providers/openai/responses_history.dart';
@@ -3206,6 +3205,7 @@ class ChatActions {
     if (_generationBlocked || isStopping(ctx.assistantMessage.conversationId)) {
       return;
     }
+    final memoryPipeline = readMemoryPipelineSafely(contextProvider);
     final profileOwner = ctx.assistant;
     final profileAssistants =
         profileOwner?.canUseUserProfile == true &&
@@ -3447,7 +3447,6 @@ class ChatActions {
       // then-current permissions, dependencies and budget. Tool follow-ups
       // inside one attempt share the guarded outbound client, which removes
       // the stale block when it cannot re-run the resolver.
-      final memoryPipeline = readMemoryPipelineSafely(contextProvider);
       final memoryAssistant = assistant;
       final sentTools = _contextReaders.containsKey(state.messageId)
           ? [...ctx.toolDefs, readChatContextDefinition]
@@ -3493,7 +3492,7 @@ class ChatActions {
                       stream: conversationId,
                       assistant: owner.id,
                       hostMessages: stripped,
-                      hostTools: sentTools ?? const [],
+                      hostTools: sentTools,
                       estimateInputTokens: (messages, tools) =>
                           estimateRequestInput({
                             'messages': messages,
@@ -3520,7 +3519,7 @@ class ChatActions {
                         stream: conversationId,
                         assistant: owner.id,
                         hostMessages: hostMessages,
-                        hostTools: sentTools ?? const [],
+                        hostTools: sentTools,
                         estimateInputTokens: (messages, tools) =>
                             estimateRequestInput({
                               'messages': messages,

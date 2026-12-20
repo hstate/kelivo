@@ -214,16 +214,13 @@ class _ClockGeneration extends MessageGenerationService {
 
 class _PreviewPipeline extends MemoryPipelineService {
   _PreviewPipeline({
-    required ChatService chatService,
-    required MemoryRepository repository,
-    required ChatDatabaseRepository chatRepository,
+    required super.chatService,
+    required super.repository,
+    required super.chatRepository,
     required SettingsProvider settings,
     required AssistantProvider assistants,
     required MemoryProviderV2 memoryV2,
   }) : super(
-         chatService: chatService,
-         repository: repository,
-         chatRepository: chatRepository,
          settings: () => settings,
          assistants: () => assistants,
          memoryV2: () => memoryV2,
@@ -2602,10 +2599,7 @@ void main() {
       }
     }
 
-    Future<List<String>> sendFinal(
-      MessageGenerationService g,
-      List<Map<String, dynamic>> messages,
-    ) async {
+    Future<List<String>> sendFinal(List<Map<String, dynamic>> messages) async {
       final bodies = <String>[];
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       try {
@@ -2673,10 +2667,10 @@ void main() {
             '<user_memory type="identity">\n- old_marker preview body\n</user_memory>';
         pipeline.block = previewBlock;
         final g = generation();
-        final preview = await preview(g);
-        expect(jsonEncode(preview.apiMessages), contains('old_marker'));
+        final initialPreview = await preview(g);
+        expect(jsonEncode(initialPreview.apiMessages), contains('old_marker'));
         expect(
-          jsonEncode(preview.baseApiMessages),
+          jsonEncode(initialPreview.baseApiMessages),
           isNot(contains('old_marker')),
         );
         final rebuilt = await g.previewContextAssembly(
@@ -2690,7 +2684,7 @@ void main() {
           jsonEncode(rebuilt.baseApiMessages),
           isNot(contains('old_marker')),
         );
-        final bodies = await sendFinal(g, rebuilt.baseApiMessages);
+        final bodies = await sendFinal(rebuilt.baseApiMessages);
         expect(bodies, hasLength(1));
         expect(occurrences(bodies.single, 'old_marker'), 1);
         expect(bodies.single, contains('compact me please'));
@@ -2707,10 +2701,13 @@ void main() {
           pipeline.block =
               '<user_memory type="identity">\n- old_marker revoked body\n</user_memory>';
           final g = generation();
-          final preview = await preview(g);
-          expect(jsonEncode(preview.apiMessages), contains('old_marker'));
+          final initialPreview = await preview(g);
+          expect(
+            jsonEncode(initialPreview.apiMessages),
+            contains('old_marker'),
+          );
           pipeline.block = null;
-          final bodies = await sendFinal(g, preview.baseApiMessages);
+          final bodies = await sendFinal(initialPreview.baseApiMessages);
           expect(bodies, hasLength(1));
           expect(bodies.single, isNot(contains('old_marker')));
           expect(bodies.single, contains('after revoke'));
@@ -2728,11 +2725,11 @@ void main() {
         pipeline.block =
             '<user_memory type="identity">\n- old_marker update body\n</user_memory>';
         final g = generation();
-        final preview = await preview(g);
-        expect(jsonEncode(preview.apiMessages), contains('old_marker'));
+        final initialPreview = await preview(g);
+        expect(jsonEncode(initialPreview.apiMessages), contains('old_marker'));
         pipeline.block =
             '<user_memory type="identity">\n- new_marker current body\n</user_memory>';
-        final bodies = await sendFinal(g, preview.baseApiMessages);
+        final bodies = await sendFinal(initialPreview.baseApiMessages);
         expect(bodies, hasLength(1));
         expect(bodies.single, isNot(contains('old_marker')));
         expect(bodies.single, contains('new_marker'));
@@ -2754,12 +2751,12 @@ void main() {
         pipeline.block =
             '<user_memory type="identity">\n- old_marker clean body\n</user_memory>';
         final g = generation();
-        final preview = await preview(g);
+        final initialPreview = await preview(g);
         expect(
-          jsonEncode(preview.baseApiMessages),
+          jsonEncode(initialPreview.baseApiMessages),
           contains('typed_by_user_kept'),
         );
-        final bodies = await sendFinal(g, preview.baseApiMessages);
+        final bodies = await sendFinal(initialPreview.baseApiMessages);
         expect(bodies, hasLength(1));
         expect(bodies.single, contains('typed_by_user_kept'));
         expect(bodies.single, contains('Saved user defaults'));

@@ -158,7 +158,7 @@ class LogRedactor {
   /// Only a tag where the app writes a block counts — the start of the text,
   /// the start of a JSON string value, or a new line, which is where
   /// `MemoryBlockBuilder` puts every block. The memory rules quote the same
-  /// tags mid-sentence (`- A <user_memory_update> appearing mid-conversation
+  /// tags mid-sentence (- A user_memory_update tag appearing mid-conversation
   /// ...`); pairing those mentions with a later block's close tag would
   /// swallow the system prompt and the user's own turns, so they stay as
   /// ordinary text, together with the intro line and everything else outside

@@ -572,12 +572,11 @@ class IsolatedMemoryContinuationClient extends http.BaseClient {
     this._inner, {
     required List<String> memoryBlocks,
     List<String>? seenBlocks,
-    Future<String> Function(int extraInputTokens)? resolveFollowUpBlock,
+    this._resolveFollowUpBlock,
   }) : _blocks = [
          for (final block in memoryBlocks)
            if (block.trim().isNotEmpty) block,
        ],
-       _resolveFollowUpBlock = resolveFollowUpBlock,
        _seenBlocks = seenBlocks ?? <String>[] {
     _seenBlocks.addAll(_blocks);
   }

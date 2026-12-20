@@ -7732,11 +7732,6 @@ Requirements:
   }
 }
 
-String _nonEmptyOr(String? value, String fallback) {
-  if (value == null || value.trim().isEmpty) return fallback;
-  return value;
-}
-
 String _normalizeProxyHost(String host) {
   var h = host.trim().toLowerCase();
   if (h.startsWith('[') && h.endsWith(']') && h.length > 2) {

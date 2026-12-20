@@ -4104,7 +4104,7 @@ Future<void> memoryEngineClaimPaginationScenarios(
           assistant: assistant,
           statement: 'Mut B rule $i',
           factKeys: [factB],
-          keyOverride: '${prefix}${(15 + i).toString().padLeft(4, '0')}-b',
+          keyOverride: '$prefix${(15 + i).toString().padLeft(4, '0')}-b',
         ),
       );
     }

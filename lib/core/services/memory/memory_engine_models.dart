@@ -2,6 +2,8 @@ import '../../models/memory_entry.dart';
 import 'memory_cognition.dart';
 import 'memory_engine_policy.dart';
 
+typedef MemoryOperationManualEntry = ({MemoryEntry entry, bool owned});
+
 final class MemoryEngineSourceRef {
   const MemoryEngineSourceRef({
     required this.stream,

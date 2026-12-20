@@ -1294,8 +1294,9 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
     try {
       return await _db.transaction(() async {
         final state = await _running(task);
-        if (state == null || !stillAllowed())
+        if (state == null || !stillAllowed()) {
           throw const _WriterCommitRollback();
+        }
         final end = input.window.endPosition;
         final current = await _prepare(
           task,
@@ -1543,8 +1544,9 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
               '${_digest([kind, text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase()])}';
           if (await _get(correctedKey) != null) continue;
           final previous = byText[key] ?? await _get(key);
-          if (previous != null && previous['v'] != 1)
+          if (previous != null && previous['v'] != 1) {
             throw const _WriterCommitRollback();
+          }
           final previousStatus = previous?['status'] as String? ?? 'active';
           // A cross-store correction parks its target as pending until the
           // manual replacement commits. Writer output must never overwrite
@@ -3772,7 +3774,6 @@ WHERE ($where) AND m.id=${MessageTimelineIndex.selectedRevision('g')}''',
         row.readNullable<String>('assistant_id') != assistantId) {
       return 0;
     }
-    final key = '$_removedActivity${_key(stream)}';
     if (await isActivityRemoved(stream)) return 0;
     final bounds = await _db
         .customSelect(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+
+import '../../../icons/lucide_adapter.dart';
 
 import '../../../core/providers/memory_provider_v2.dart';
 import '../../../core/services/memory/legacy_memory_progress.dart';
@@ -467,10 +468,7 @@ class _IsolatedLearnedMemorySectionState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              style: const TextStyle(fontWeight: AppFontWeights.semibold),
-            ),
+            Text(title, style: TextStyle(fontWeight: AppFontWeights.semibold)),
             const SizedBox(height: 8),
             Text(l10n.memoryInsightsRecentRemoveConfirm),
           ],

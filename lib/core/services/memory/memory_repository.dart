@@ -4,6 +4,7 @@ import '../../database/business_data.dart';
 import '../../models/memory_entry.dart';
 import '../../models/user_profile_field.dart';
 import '../json_blob_store.dart';
+import 'memory_engine_models.dart';
 
 class MemoryCreateDraft {
   const MemoryCreateDraft({

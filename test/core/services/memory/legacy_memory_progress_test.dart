@@ -7,7 +7,7 @@ import 'package:Kelivo/core/database/message_timeline_index.dart';
 import 'package:Kelivo/core/services/memory/legacy_memory_progress.dart';
 import 'package:Kelivo/core/services/memory/memory_engine_policy.dart';
 import 'package:crypto/crypto.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -2,6 +2,7 @@ import '../../database/chat_database_repository.dart';
 import '../../models/memory_entry.dart';
 import '../../models/user_profile_field.dart';
 import 'memory_engine.dart';
+import 'memory_engine_models.dart';
 import 'memory_repository.dart';
 
 /// Production adapter over the existing authoritative memory/profile stores.
