@@ -7007,9 +7007,12 @@ WHERE g.conversation_id=? AND g.anchor_order>?
                 );
             final used = uses[entry.key] ?? const <String>{};
             if (!shifted && used.isEmpty) continue;
-            receiptOwners[entry.key] = {
-              for (final id in used) id: remapped[id],
-            };
+            final owners = <String, String>{};
+            for (final id in used) {
+              final destination = remapped[id];
+              if (destination != null) owners[id] = destination;
+            }
+            receiptOwners[entry.key] = owners;
           }
         }
 
