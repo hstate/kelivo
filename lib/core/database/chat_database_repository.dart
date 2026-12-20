@@ -6665,6 +6665,12 @@ WHERE g.conversation_id=? AND g.anchor_order>?
         snapshotFile.absolute.path,
       ]);
       attached = true;
+      // The v2 evidence check queries timeline selection rows. Timeline
+      // tables are installed lazily on ordinary reads; a backup merge can
+      // run before any conversation has been opened, so install them here
+      // before the transaction that copies messages (and fires their
+      // triggers) or validates imported memory evidence.
+      await _timelineIndex.ensureInstalled();
       // An otherwise identical local topic may point at a different copy of
       // an owner sorted later in the snapshot. Retry the transaction only when
       // the complete ID map proves a candidate would bind the wrong file.
@@ -6942,6 +6948,7 @@ WHERE g.conversation_id=? AND g.anchor_order>?
         }
         if (wrongTargets.isNotEmpty) throw _MergeSessionConflict(wrongTargets);
 
+        final receiptOwners = <String, Map<String, String>>{};
         if (remapped.isNotEmpty) {
           final shifts = <String, List<SessionTextShift>>{};
           final uses = <String, Set<String>>{};
@@ -7000,14 +7007,9 @@ WHERE g.conversation_id=? AND g.anchor_order>?
                 );
             final used = uses[entry.key] ?? const <String>{};
             if (!shifted && used.isEmpty) continue;
-            // ID-rewriting changes actual message bytes. Keep both fingerprints
-            // so a repeat import can reuse this copy only while it is unedited.
-            await receiptStore.upsert(_mergeLinksReceipt, target, {
-              'source': entry.key,
-              'before': await sourceFingerprint(entry.key),
-              'after': await _conversationFingerprint('main', target),
-              'owners': {for (final id in used) id: remapped[id]},
-            }, ownerId: target);
+            receiptOwners[entry.key] = {
+              for (final id in used) id: remapped[id],
+            };
           }
         }
 
@@ -7062,6 +7064,24 @@ WHERE g.conversation_id=? AND g.anchor_order>?
           skippedConversations: skippedIds,
           now: DateTime.now().toUtc(),
         );
+
+        // ID rewriting (session links/text shifts) and memory-origin remapping
+        // change actual message bytes. Keep both fingerprints so a repeat
+        // import can reuse this copy only while it is unedited, after all
+        // message mutations above have settled.
+        for (final entry in inserted.entries) {
+          final target = entry.value;
+          final before = await sourceFingerprint(entry.key);
+          final after = await _conversationFingerprint('main', target);
+          final owners = receiptOwners[entry.key];
+          if (owners == null && after == before) continue;
+          await receiptStore.upsert(_mergeLinksReceipt, target, {
+            'source': entry.key,
+            'before': before,
+            'after': after,
+            'owners': owners ?? const <String, String>{},
+          }, ownerId: target);
+        }
 
         final foreignKeyFailures = await _db
             .customSelect('PRAGMA foreign_key_check;')
