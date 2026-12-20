@@ -232,9 +232,27 @@ enum MemoryClaimReject {
   expired,
   corrected,
   missingRuleEvidence,
+  missingBackgroundEvidence,
+  missingProjectEvidence,
+  planAsOutcome,
   sensitive,
   observationGate,
 }
+
+final RegExp _completedOutcomePattern = RegExp(
+  r'(?:已经|已)(?:正式)?(?:开业|完成|成立|结束|启动|上线|举办|建成|开张)|'
+  r'已经?营业|正在营业|已完成|已完工|'
+  r'\b(?:has|have|had)\s+(?:already\s+)?(?:opened|launched|completed|'
+  r'finished|established|held)\b|'
+  r'\b(?:is|are)\s+now\s+(?:open|operating|live)\b',
+  caseSensitive: false,
+);
+final RegExp _futurePlanPattern = RegExp(
+  r'筹备|计划|打算|准备|即将|将要|预计|想要|希望|拟|'
+  r'\b(?:plan(?:s|ning)?|prepare|preparing|intend|intends|hope|hopes|'
+  r'will|going\s+to|upcoming|scheduled)\b',
+  caseSensitive: false,
+);
 
 /// Validates one model-proposed claim against the facts it cites. Ref aliases
 /// must already be resolved to stored fact keys in [draft.refs].
@@ -300,7 +318,7 @@ MemoryClaimReject validateMemoryClaimDraft(
   for (final item in evidence) {
     for (final root in item.roots) {
       if (root.rootStream.isEmpty || root.normalizedSource.isEmpty) {
-        // Missing event identity never counts toward the 3-observation gate.
+        // Missing event identity never counts toward an evidence gate.
         continue;
       }
       roots.add(root.rootStream);
@@ -309,9 +327,73 @@ MemoryClaimReject validateMemoryClaimDraft(
       events.add(root.normalizedSource);
     }
   }
-  if (roots.length < memoryClaimMinIndependentRoots ||
-      events.length < memoryClaimMinIndependentEvents) {
-    return MemoryClaimReject.observationGate;
+  final identified = roots.isNotEmpty && events.isNotEmpty;
+  bool hasDirectFact(String kind) {
+    if (kind != 'fact') return false;
+    return evidence.any(
+      (item) =>
+          item.kind == kind &&
+          item.roots.any(
+            (root) =>
+                root.rootStream.isNotEmpty && root.normalizedSource.isNotEmpty,
+          ),
+    );
+  }
+
+  // Every claim type has an evidence path matched to how it can be known.
+  // The model's type label alone never lowers a gate.
+  switch (draft.type) {
+    case MemoryClaimType.rule:
+      // Handled above: explicit instruction with real source identity.
+      break;
+    case MemoryClaimType.preference:
+      // An explicit user requirement/preference may be recorded directly;
+      // inferred preferences still need three independent root conversations
+      // and three distinct events.
+      final explicit = evidence.any(
+        (item) =>
+            item.kind == 'instruction' &&
+            item.roots.any(
+              (root) =>
+                  root.rootStream.isNotEmpty &&
+                  root.normalizedSource.isNotEmpty,
+            ),
+      );
+      if (!explicit &&
+          (roots.length < memoryClaimMinIndependentRoots ||
+              events.length < memoryClaimMinIndependentEvents)) {
+        return MemoryClaimReject.observationGate;
+      }
+    case MemoryClaimType.background:
+      if (!hasDirectFact('fact')) {
+        return MemoryClaimReject.missingBackgroundEvidence;
+      }
+    case MemoryClaimType.project:
+      if (!hasDirectFact('fact')) {
+        return MemoryClaimReject.missingProjectEvidence;
+      }
+  }
+  // A plan or preparation is not a completed fact. Refuse to turn it into a
+  // completed outcome when every cited source only speaks about a future plan.
+  if ((draft.type == MemoryClaimType.background ||
+          draft.type == MemoryClaimType.project) &&
+      _completedOutcomePattern.hasMatch('$statement ${draft.when}') &&
+      evidence.every(
+        (item) =>
+            !_completedOutcomePattern.hasMatch(item.text) &&
+            _futurePlanPattern.hasMatch(item.text),
+      )) {
+    return MemoryClaimReject.planAsOutcome;
+  }
+  // Both direct-fact paths require at least one identified source; keep the
+  // all-observations three-event gate as the default fallback for other
+  // unforeseen combinations.
+  if (!identified) {
+    return draft.type == MemoryClaimType.background
+        ? MemoryClaimReject.missingBackgroundEvidence
+        : draft.type == MemoryClaimType.project
+        ? MemoryClaimReject.missingProjectEvidence
+        : MemoryClaimReject.observationGate;
   }
   return MemoryClaimReject.none;
 }
@@ -355,4 +437,115 @@ String formatMemoryClaimLine({
     );
   }
   return buffer.toString();
+}
+
+final RegExp _oneOffInstructionPattern = RegExp(
+  r'(这次|本次|这一回|此次|这个任务|当前任务|此任务|这个功能|当前功能|'
+  r'当前这个项目|这个项目里|本项目|当前项目|这次回答|本次回答|'
+  r'\b(?:this\s+time|this\s+task|this\s+request|this\s+feature|'
+  r'for\s+this\s+(?:task|project|feature|request)|'
+  r'current\s+(?:task|project|feature)|in\s+this\s+project)\b)',
+  caseSensitive: false,
+);
+final RegExp _durableInstructionPattern = RegExp(
+  r'(以后|今后|往后|从今以后|今后都|每次|每次都|默认|总是|始终|一直|所有|'
+  r'无论何时|永远|长期|'
+  r'\b(?:from\s+now\s+on|always|by\s+default|every\s+time|whenever|'
+  r'permanently|long[- ]term|all\s+future)\b)',
+  caseSensitive: false,
+);
+
+/// True for a requirement whose wording limits it to one task/project without
+/// an explicit durable marker. Such a candidate must not become a permanent
+/// global assistant instruction.
+bool writerInstructionIsTaskScoped(String text) =>
+    _oneOffInstructionPattern.hasMatch(text) &&
+    !_durableInstructionPattern.hasMatch(text);
+
+/// True for an instruction that may be injected as a general default. Scoped
+/// instructions remain available only when their condition/topic matches the
+/// current query.
+bool isDurableInstructionText(String text) =>
+    !writerInstructionIsTaskScoped(text);
+
+final RegExp _factFillerHan = RegExp(
+  r'(?:用户|我们|我家|我的|本人|自己|一只|那个|这个|那只|这只|一个|一些|'
+  r'的|了|着|是|为|有只|名叫|名字叫|叫做|叫|名为)',
+);
+final RegExp _factAppositiveAfter = RegExp(
+  r'叫([\u4e00-\u9fffA-Za-z0-9]{1,12})的([\u4e00-\u9fffA-Za-z0-9]{1,8})',
+);
+final RegExp _factAppositiveBefore = RegExp(
+  r'([\u4e00-\u9fffA-Za-z0-9]{1,8})[，,]?(?:名字)?(?:叫|叫做|名为)([\u4e00-\u9fffA-Za-z0-9]{1,12})',
+);
+final RegExp _factSpaces = RegExp(r'\s+');
+
+/// Conservative canonical form for directly stated facts that differ only by
+/// filler words and appositive word order ("叫年糕的橘猫" / "橘猫，叫年糕").
+/// It preserves negation, predicates and digits; it is only an equality hint,
+/// never sufficient evidence by itself.
+String memoryFactCanonicalText(String raw) {
+  var text = raw.trim().toLowerCase().replaceAll(_factSpaces, ' ');
+  text = text.replaceAllMapped(_factAppositiveAfter, (m) => '${m[2]}${m[1]}');
+  text = text.replaceAllMapped(_factAppositiveBefore, (m) => '${m[1]}${m[2]}');
+  text = text.replaceAll(_factFillerHan, '');
+  text = text.replaceAll(
+    RegExp(
+      r'\b(?:a|an|the|is|are|was|were|of|to|for|my|our|user|i|have|has|named|'
+      r'called)\b',
+      caseSensitive: false,
+    ),
+    ' ',
+  );
+  text = text.replaceAll(RegExp(r'[^\u4e00-\u9fffA-Za-z0-9]+'), '');
+  return text;
+}
+
+bool memoryFactsCanonicallySame(String a, String b) {
+  final left = memoryFactCanonicalText(a);
+  final right = memoryFactCanonicalText(b);
+  return left.length >= 2 && left == right;
+}
+
+final RegExp _explicitValueUpdatePattern = RegExp(
+  r'(不再适用|不再使用|不再沿用|改为|改成|调整为|调整到|更新为|更新到|增加到|增加为|增至|'
+  r'变更为|变成|改为|实际为|新的(?:预算|价格|金额|地点|时间)是|'
+  r'\b(?:no\s+longer\s+(?:applies|valid)|updated\s+to|changed\s+to|'
+  r'increased\s+to|raised\s+to|replaced\s+with|now\s+(?:is|at))\b)',
+  caseSensitive: false,
+);
+final RegExp _numericValuePattern = RegExp(
+  r'[0-9]+(?:\.[0-9]+)?\s*(?:万|千|百|亿|元|块|k|m|%|年|月|日|天|小时)?',
+  caseSensitive: false,
+);
+
+String _factValueBase(String text) => memoryFactCanonicalText(
+  text
+      .replaceAll(_explicitValueUpdatePattern, '')
+      .replaceAll(_numericValuePattern, ''),
+);
+
+/// Conservatively detects a user-stated value update (for example a project
+/// budget changed from 12 to 18 with an explicit "old value no longer
+/// applies"). Requires an explicit replacement cue, a numeric value change and
+/// the same normalized surrounding subject/field; a newer number alone never
+/// retires an older fact.
+bool memoryFactExplicitlySupersedes({
+  required String candidateText,
+  required String sourceText,
+  required String oldText,
+}) {
+  final combined = '$candidateText $sourceText';
+  if (!_explicitValueUpdatePattern.hasMatch(combined)) return false;
+  final oldNumber = _numericValuePattern.firstMatch(oldText)?.group(0)?.trim();
+  if (oldNumber == null || oldNumber.isEmpty) return false;
+  final candidateHasNumber = _numericValuePattern.hasMatch(combined);
+  if (!candidateHasNumber) return false;
+  final oldBase = _factValueBase(oldText);
+  final newBase = _factValueBase(candidateText);
+  if (oldBase.length < 2 || newBase.length < 2) return false;
+  if (oldBase != newBase) return false;
+  final oldNorm = normalizeClaimText(oldText);
+  final newNorm = normalizeClaimText('$candidateText $sourceText');
+  return oldNorm != newNorm;
 }

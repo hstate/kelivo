@@ -27,6 +27,7 @@ final class MemoryEngineRecall {
     required List<MemoryEngineFact> facts,
     required List<UserProfileField> profileFields,
     required List<MemoryEntry> memories,
+    List<String> scopedAutomaticInstructions = const [],
     List<MemoryEngineClaim> claims = const [],
     required this.denied,
     required this.unknown,
@@ -34,6 +35,9 @@ final class MemoryEngineRecall {
     this.claimsTruncated = false,
   }) : manualInstructions = List.unmodifiable(manualInstructions),
        automaticInstructions = List.unmodifiable(automaticInstructions),
+       scopedAutomaticInstructions = List.unmodifiable(
+         scopedAutomaticInstructions,
+       ),
        facts = List.unmodifiable(facts),
        profileFields = List.unmodifiable(profileFields),
        memories = List.unmodifiable(memories),
@@ -41,7 +45,12 @@ final class MemoryEngineRecall {
 
   final MemoryRecallStatus status;
   final List<String> manualInstructions;
+
+  /// Durable automatic instructions safe as general defaults.
   final List<String> automaticInstructions;
+
+  /// Task/project-scoped instructions kept for query-matched recall only.
+  final List<String> scopedAutomaticInstructions;
   final List<MemoryEngineFact> facts;
   final List<UserProfileField> profileFields;
   final List<MemoryEntry> memories;
@@ -296,13 +305,17 @@ final class MemoryEngine {
         limit: autoLimit,
       );
       final automaticInstructions = <String>[];
+      final scopedAutomaticInstructions = <String>[];
       if (purpose == MemoryEnginePurpose.recall ||
           purpose == MemoryEnginePurpose.preview) {
         for (final fact in facts.usable) {
           if (fact.kind != 'instruction') continue;
           final text = fact.text.trim();
-          if (text.isNotEmpty && seenInstructions.add(text)) {
+          if (text.isEmpty || !seenInstructions.add(text)) continue;
+          if (isDurableInstructionText(text)) {
             automaticInstructions.add(text);
+          } else {
+            scopedAutomaticInstructions.add(text);
           }
         }
       }
@@ -338,6 +351,9 @@ final class MemoryEngine {
         status: any ? MemoryRecallStatus.available : MemoryRecallStatus.empty,
         manualInstructions: List.unmodifiable(manualInstructions),
         automaticInstructions: List.unmodifiable(automaticInstructions),
+        scopedAutomaticInstructions: List.unmodifiable(
+          scopedAutomaticInstructions,
+        ),
         facts: facts.usable,
         profileFields: List.unmodifiable(profileFields),
         memories: List.unmodifiable(authorizedMemories),
@@ -361,6 +377,47 @@ final class MemoryEngine {
   /// Drops cached relevance selections (for example when the writer is
   /// disposed or permissions are revoked).
   void clearSelectionCache() => _selectionCache.clear();
+
+  /// Records content-free zero-selection metadata when the actual outbound
+  /// path had no block (denied, temporary, unavailable or zero budget).
+  Future<void> recordEmptySelection({
+    required String assistantId,
+    required String outcome,
+    bool permissionExcluded = false,
+    bool budgetExcluded = false,
+  }) async {
+    try {
+      await _store.recordSelectionMeta(
+        assistantId: assistantId,
+        meta: MemorySelectionMeta(
+          at: _now(),
+          outcome: outcome,
+          permissionExcluded: permissionExcluded,
+          budgetExcluded: budgetExcluded,
+        ),
+      );
+    } catch (_) {
+      // Diagnostic metadata must never alter the host request.
+    }
+  }
+
+  /// Most recent actual outbound selection metadata (content-free). Null when
+  /// no actual dispatch has been recorded or permission is not maintenance.
+  Future<MemorySelectionMeta?> lastSelectionMeta({
+    required String assistantId,
+  }) async {
+    final permissions = permissionsFor(assistantId, null);
+    final access = policy.evaluate(
+      _access(
+        permissions: permissions,
+        purpose: MemoryEnginePurpose.maintenance,
+        scope: MemoryEngineScope.assistant,
+        targetAssistantId: assistantId,
+      ),
+    );
+    if (!access.usable) return null;
+    return _store.readSelectionMeta(assistantId);
+  }
 
   int _manualVisible(
     List<MemoryEntry> source,
@@ -423,31 +480,86 @@ final class MemoryEngine {
     String? query,
     int budgetTokens = 0,
     Set<String> temporaryStreams = const {},
+    bool recordSelection = false,
   }) async {
     final result = await recall(
       assistantId: assistantId,
       stream: stream,
       purpose: purpose,
       autoLimit: 64,
+      includeProfile: true,
     );
     if (result.status != MemoryRecallStatus.available &&
         result.status != MemoryRecallStatus.empty) {
+      if (recordSelection) {
+        await recordEmptySelection(
+          assistantId: assistantId,
+          outcome: result.status == MemoryRecallStatus.denied
+              ? 'denied'
+              : 'unavailable',
+          permissionExcluded: result.status == MemoryRecallStatus.denied,
+        );
+      }
       return const [];
     }
+    final at = _now();
     if (query == null || query.trim().isEmpty) {
+      if (recordSelection) {
+        final instructionCount = result.instructions.length;
+        try {
+          await _store.recordSelectionMeta(
+            assistantId: assistantId,
+            meta: MemorySelectionMeta(
+              at: at,
+              outcome: instructionCount > 0 ? 'selected' : 'empty',
+              instructionCount: instructionCount,
+              itemCount: instructionCount,
+              estimatedTokens: memoryEstimateTokens(
+                result.instructions.join(' '),
+              ),
+              permissionExcluded: result.denied > 0 || result.unknown > 0,
+              truncated: result.truncated || result.claimsTruncated,
+            ),
+          );
+        } catch (_) {}
+      }
       return result.instructions;
     }
     final permissions = permissionsFor(assistantId, stream);
     final now = _now();
+    final scopedAutomatic = <String>[
+      for (final text in result.scopedAutomaticInstructions)
+        if (memoryCandidateScore(query, text) > 0) text,
+    ];
+    final selectedInstructions = <String>[
+      ...result.manualInstructions,
+      ...result.automaticInstructions,
+      ...scopedAutomatic,
+    ];
     final sortedTemp = temporaryStreams.toList()..sort();
-    final instructionDigest = _queryDigest(result.instructions.join('\u0000'));
+    final instructionDigest = _queryDigest(selectedInstructions.join('\u0000'));
+    final claimsDigest = _queryDigest(
+      result.claims
+          .map((claim) => '${claim.id}:${claim.revision}:${claim.until}')
+          .join('\u0000'),
+    );
+    final profileDigest = _queryDigest(
+      result.profileFields
+          .map(
+            (field) =>
+                '${field.key}:${field.value}:'
+                '${field.updatedAt.microsecondsSinceEpoch}',
+          )
+          .join('\u0000'),
+    );
     final cacheKey = jsonEncode([
       assistantId,
       purpose.name,
       stream ?? '',
       _queryDigest(query),
       budgetTokens,
-      result.instructions.length,
+      memoryIsCoreference(query) ? now.millisecondsSinceEpoch ~/ 60000 : 0,
+      selectedInstructions.length,
       instructionDigest,
       permissions.assistantId,
       permissions.memoryEnabled,
@@ -459,6 +571,8 @@ final class MemoryEngine {
       permissions.globalWriteEnabled,
       permissions.temporary,
       sortedTemp,
+      claimsDigest,
+      profileDigest,
     ]);
     final continuityFingerprint = permissions.historyEnabled
         ? await _store.recentContinuityFingerprint(
@@ -483,6 +597,14 @@ final class MemoryEngine {
           temporaryStreams: temporaryStreams,
         )) {
       selectionCacheHits++;
+      if (recordSelection && cached.selectionMeta != null) {
+        try {
+          await _store.recordSelectionMeta(
+            assistantId: assistantId,
+            meta: cached.selectionMeta!.withAt(at),
+          );
+        } catch (_) {}
+      }
       return cached.items;
     }
     selectionCacheMisses++;
@@ -499,7 +621,7 @@ final class MemoryEngine {
         : const <MemoryContinuityCandidate>[];
     final selection = memorySelectDefaults(
       query: query,
-      instructions: result.instructions,
+      instructions: selectedInstructions,
       facts: [
         for (final fact in result.facts)
           if (fact.kind != 'instruction')
@@ -513,10 +635,16 @@ final class MemoryEngine {
             statement: claim.statement,
             when: claim.when,
             exceptions: claim.exceptions,
+            refs: claim.refs,
           ),
       ],
       continuity: continuity,
       budgetTokens: budgetTokens,
+      now: now,
+      coreProfileLines: [
+        for (final field in result.profileFields)
+          '${field.key}: ${field.value}',
+      ],
     );
     final items = <String>[
       ...selection.items,
@@ -549,6 +677,38 @@ final class MemoryEngine {
         if (selection.continuityStreams.contains(candidate.stream))
           candidate.stream: candidate.updatedAtMicros,
     };
+    final itemKeys = selection.items.toSet();
+    final selectedInstructionCount = selectedInstructions
+        .where(itemKeys.contains)
+        .length;
+    final meta = MemorySelectionMeta(
+      at: at,
+      outcome: selection.clarifyHint != null && selection.items.isEmpty
+          ? 'clarified'
+          : selection.items.isEmpty
+          ? 'empty'
+          : 'selected',
+      instructionCount: selectedInstructionCount,
+      factCount: selection.factIds.length,
+      claimCount: selection.claimIds.length,
+      coreContextCount: selection.coreContextCount,
+      itemCount: selection.items.length,
+      estimatedTokens: selection.items.fold<int>(
+        0,
+        (sum, item) => sum + memoryEstimateTokens(item),
+      ),
+      usedRecentContinuity: selection.continuityStreams.isNotEmpty,
+      usedCoreContext: selection.coreContextCount > 0,
+      clarified: selection.clarifyHint != null,
+      permissionExcluded: result.denied > 0 || result.unknown > 0,
+      budgetExcluded: selection.budgetDropped > 0,
+      truncated: result.truncated || result.claimsTruncated,
+    );
+    if (recordSelection) {
+      try {
+        await _store.recordSelectionMeta(assistantId: assistantId, meta: meta);
+      } catch (_) {}
+    }
     if (items.isNotEmpty) {
       _selectionCache[cacheKey] = _SelectionCacheEntry(
         items: List.unmodifiable(items),
@@ -558,6 +718,7 @@ final class MemoryEngine {
         continuityFingerprint: continuityFingerprint,
         earliestExpiry: earliest,
         epoch: _store.mutationEpoch,
+        selectionMeta: meta,
       );
       if (_selectionCache.length > 8) {
         _selectionCache.remove(_selectionCache.keys.first);
@@ -1079,17 +1240,10 @@ final class MemoryEngine {
     return _store.readClaimRebuildProgress(assistantId);
   }
 
-  /// R4: synthesizes or rebuilds limited claims. The model is called at most
-  /// once per incremental pass and once per rebuild batch, always under the
-  /// process-wide single model permit. Claims never re-trigger consolidation.
-  Future<MemoryConsolidationOutcome> consolidateClaims({
+  /// Content-free diagnostic metadata for the latest consolidation run.
+  /// Revalidates maintenance permission before reading local metadata.
+  Future<MemoryConsolidationDiagnostic?> claimRebuildDiagnostic({
     required String assistantId,
-    required Future<String> Function(String prompt) generate,
-    bool rebuild = false,
-    bool force = false,
-    bool Function()? isCancelled,
-    FutureOr<bool> Function()? permitReady,
-    void Function(int completed, int total)? onProgress,
   }) async {
     final permissions = permissionsFor(assistantId, null);
     final access = policy.evaluate(
@@ -1100,7 +1254,88 @@ final class MemoryEngine {
         targetAssistantId: assistantId,
       ),
     );
-    if (!access.usable) return MemoryConsolidationOutcome.denied;
+    if (!access.usable) return null;
+    return _store.readConsolidationDiagnostic(assistantId);
+  }
+
+  /// R4: synthesizes or rebuilds limited claims. The model is called at most
+  /// once per incremental pass and once per rebuild batch, always under the
+  /// process-wide single model permit. Claims never re-trigger consolidation.
+  Future<MemoryConsolidationOutcome> consolidateClaims({
+    required String assistantId,
+    required Future<String> Function(String prompt) generate,
+    Future<MemoryGeneratedText> Function(String prompt)? generateDetailed,
+    bool rebuild = false,
+    bool force = false,
+    bool Function()? isCancelled,
+    FutureOr<bool> Function()? permitReady,
+    void Function(int completed, int total)? onProgress,
+  }) async {
+    final watch = Stopwatch()..start();
+    var batchTotal = 0;
+    var batchIndex = 0;
+    var candidateCount = 0;
+    var acceptedCount = 0;
+    var rejectedCount = 0;
+    var rejectReasons = const <String, int>{};
+    String? finishReason;
+    var emptyContent = false;
+    var truncated = false;
+
+    Future<MemoryConsolidationOutcome> finish(
+      MemoryConsolidationOutcome outcome, {
+      required MemoryConsolidationStage stage,
+      required String errorCode,
+      bool oldClaimsPreserved = true,
+      int? completedBatches,
+      int? totalBatches,
+    }) async {
+      truncated = truncated || _isTruncatedFinishReason(finishReason);
+      try {
+        await _store.recordConsolidationDiagnostic(
+          assistantId: assistantId,
+          diagnostic: MemoryConsolidationDiagnostic(
+            rebuild: rebuild,
+            stage: stage,
+            errorCode: errorCode,
+            at: _now(),
+            batchIndex: batchIndex,
+            batchTotal: batchTotal,
+            candidateCount: candidateCount,
+            acceptedCount: acceptedCount,
+            rejectedCount: rejectedCount,
+            rejectReasons: rejectReasons,
+            finishReason: _safeFinishReason(finishReason),
+            emptyContent: emptyContent,
+            truncated: truncated,
+            elapsedMs: watch.elapsedMilliseconds,
+            oldClaimsPreserved: oldClaimsPreserved,
+            completedBatches: completedBatches,
+            totalBatches: totalBatches,
+          ),
+        );
+      } catch (_) {
+        // Diagnostics are optional and must never change chat or memory.
+      }
+      return outcome;
+    }
+
+    final permissions = permissionsFor(assistantId, null);
+    final access = policy.evaluate(
+      _access(
+        permissions: permissions,
+        purpose: MemoryEnginePurpose.maintenance,
+        scope: MemoryEngineScope.assistant,
+        targetAssistantId: assistantId,
+      ),
+    );
+    if (!access.usable) {
+      return finish(
+        MemoryConsolidationOutcome.denied,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'permission_denied',
+      );
+    }
     bool stillAllowed() {
       final current = permissionsFor(assistantId, null);
       return policy
@@ -1115,25 +1350,39 @@ final class MemoryEngine {
           .usable;
     }
 
-    Future<({String? raw, MemoryConsolidationOutcome? aborted})>
+    Future<({String? raw, String? reason, MemoryConsolidationOutcome? aborted})>
     generateUnderPermit({
       required String prompt,
       required String snapshot,
       required List<MemoryConsolidationFact> facts,
-    }) => MemoryModelPermit.shared
-        .run<({String? raw, MemoryConsolidationOutcome? aborted})>(() async {
+    }) =>
+        MemoryModelPermit.shared.run<
+          ({String? raw, String? reason, MemoryConsolidationOutcome? aborted})
+        >(() async {
           // The model call is queued behind a process-wide permit. Permission,
           // cancellation, model configuration and source dependencies can all
           // change while it waits, so every one is rechecked after the permit is
           // acquired and before the model is called.
           if (isCancelled?.call() ?? false) {
-            return (raw: null, aborted: MemoryConsolidationOutcome.cancelled);
+            return (
+              raw: null,
+              reason: null,
+              aborted: MemoryConsolidationOutcome.cancelled,
+            );
           }
           if (!stillAllowed()) {
-            return (raw: null, aborted: MemoryConsolidationOutcome.denied);
+            return (
+              raw: null,
+              reason: null,
+              aborted: MemoryConsolidationOutcome.denied,
+            );
           }
           if (permitReady != null && !await permitReady()) {
-            return (raw: null, aborted: MemoryConsolidationOutcome.denied);
+            return (
+              raw: null,
+              reason: null,
+              aborted: MemoryConsolidationOutcome.denied,
+            );
           }
           final unchanged = await _store.consolidationDependenciesUnchanged(
             assistantId: assistantId,
@@ -1144,89 +1393,295 @@ final class MemoryEngine {
             snapshot: snapshot,
           );
           if (!unchanged) {
-            return (raw: null, aborted: MemoryConsolidationOutcome.stale);
+            return (
+              raw: null,
+              reason: null,
+              aborted: MemoryConsolidationOutcome.stale,
+            );
           }
           if (isCancelled?.call() ?? false) {
-            return (raw: null, aborted: MemoryConsolidationOutcome.cancelled);
+            return (
+              raw: null,
+              reason: null,
+              aborted: MemoryConsolidationOutcome.cancelled,
+            );
           }
           if (!stillAllowed()) {
-            return (raw: null, aborted: MemoryConsolidationOutcome.denied);
+            return (
+              raw: null,
+              reason: null,
+              aborted: MemoryConsolidationOutcome.denied,
+            );
           }
-          return (raw: await generate(prompt), aborted: null);
+          if (generateDetailed != null) {
+            final generated = await generateDetailed(prompt);
+            return (
+              raw: generated.text,
+              reason: generated.finishReason,
+              aborted: null,
+            );
+          }
+          return (raw: await generate(prompt), reason: null, aborted: null);
         });
 
-    final input = await _store.readConsolidationInput(
-      assistantId: assistantId,
-      now: _now(),
-      permissions: permissions,
-      policy: policy,
-    );
-    if (!rebuild && !input.dirty) return MemoryConsolidationOutcome.unchanged;
+    Future<MemoryConsolidationOutcome?> noteGenerated(
+      String? raw,
+      String? reason, {
+      required int completedBatches,
+      required int totalBatches,
+    }) async {
+      finishReason = reason ?? finishReason;
+      emptyContent = (raw ?? '').trim().isEmpty;
+      truncated = truncated || _isTruncatedFinishReason(reason);
+      if (_isRefusalFinishReason(reason)) {
+        return finish(
+          MemoryConsolidationOutcome.failed,
+          stage: MemoryConsolidationStage.modelCall,
+          errorCode: 'model_refused',
+          completedBatches: completedBatches,
+          totalBatches: totalBatches,
+        );
+      }
+      if (truncated) {
+        return finish(
+          MemoryConsolidationOutcome.failed,
+          stage: MemoryConsolidationStage.parse,
+          errorCode: 'truncated_output',
+          completedBatches: completedBatches,
+          totalBatches: totalBatches,
+        );
+      }
+      if (emptyContent) {
+        return finish(
+          MemoryConsolidationOutcome.failed,
+          stage: MemoryConsolidationStage.parse,
+          errorCode: 'empty_content',
+          completedBatches: completedBatches,
+          totalBatches: totalBatches,
+        );
+      }
+      return null;
+    }
+
+    MemoryConsolidationOutcome abortOutcome(
+      MemoryConsolidationOutcome aborted,
+    ) => aborted;
+
+    Future<
+      ({
+        String? raw,
+        String? reason,
+        MemoryConsolidationOutcome? aborted,
+        String? errorCode,
+      })
+    >
+    guardedModelCall({
+      required String prompt,
+      required String snapshot,
+      required List<MemoryConsolidationFact> facts,
+    }) async {
+      try {
+        final result = await generateUnderPermit(
+          prompt: prompt,
+          snapshot: snapshot,
+          facts: facts,
+        );
+        return (
+          raw: result.raw,
+          reason: result.reason,
+          aborted: result.aborted,
+          errorCode: null,
+        );
+      } on TimeoutException {
+        return (
+          raw: null,
+          reason: null,
+          aborted: null,
+          errorCode: 'model_timeout',
+        );
+      } catch (_) {
+        return (
+          raw: null,
+          reason: null,
+          aborted: null,
+          errorCode: 'model_call_failed',
+        );
+      }
+    }
+
+    MemoryConsolidationInput input;
+    try {
+      input = await _store.readConsolidationInput(
+        assistantId: assistantId,
+        now: _now(),
+        permissions: permissions,
+        policy: policy,
+      );
+    } catch (_) {
+      return finish(
+        MemoryConsolidationOutcome.failed,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'input_read_failed',
+      );
+    }
+    if (!rebuild && !input.dirty) {
+      return finish(
+        MemoryConsolidationOutcome.unchanged,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'no_new_changes',
+      );
+    }
     if (rebuild && !force && !input.dirty) {
-      return MemoryConsolidationOutcome.unchanged;
+      return finish(
+        MemoryConsolidationOutcome.unchanged,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'no_new_changes',
+      );
     }
-    if (input.facts.isEmpty) return MemoryConsolidationOutcome.noMaterial;
+    if (input.facts.isEmpty) {
+      return finish(
+        MemoryConsolidationOutcome.noMaterial,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'no_material',
+      );
+    }
     if (rebuild && input.truncated) {
-      return MemoryConsolidationOutcome.failed;
+      return finish(
+        MemoryConsolidationOutcome.failed,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'input_truncated',
+      );
     }
-    if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
-    final existingPromptClaims = <MemoryClaimPromptClaim>[];
+    if (!stillAllowed()) {
+      return finish(
+        MemoryConsolidationOutcome.denied,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'permission_denied',
+      );
+    }
     final factAliasById = <String, String>{};
     for (var i = 0; i < input.facts.length; i++) {
       factAliasById[input.facts[i].fact.id] = 'f${i + 1}';
     }
-    for (final claim in input.claims.take(40)) {
-      existingPromptClaims.add(
-        MemoryClaimPromptClaim(
-          type: memoryClaimTypeName(claim.type),
-          statement: claim.statement,
-          when: claim.when,
-          exceptions: claim.exceptions,
-          refs: [
-            for (final ref in claim.refs)
-              if (factAliasById[ref] != null) factAliasById[ref]!,
-          ],
-        ),
-      );
-    }
     if (!rebuild) {
+      final referenced = <String>{
+        for (final claim in input.claims)
+          for (final ref in claim.refs) ref,
+      };
+      final ordered = [...input.facts];
+      ordered.sort((a, b) {
+        final aNew = referenced.contains(a.fact.id) ? 1 : 0;
+        final bNew = referenced.contains(b.fact.id) ? 1 : 0;
+        if (aNew != bNew) return aNew.compareTo(bNew);
+        final aAt = a.fact.updatedAt?.microsecondsSinceEpoch ?? 0;
+        final bAt = b.fact.updatedAt?.microsecondsSinceEpoch ?? 0;
+        if (aAt != bAt) return bAt.compareTo(aAt);
+        return a.fact.id.compareTo(b.fact.id);
+      });
+      // Bounded material window: all facts for a small store, otherwise new
+      // unreferenced evidence first and recent supporting facts up to 24.
+      final selected = input.facts.length <= 24
+          ? input.facts
+          : ordered.take(24).toList(growable: false);
       final aliases = <String, String>{
-        for (final entry in factAliasById.entries) entry.value: entry.key,
+        for (final item in selected) factAliasById[item.fact.id]!: item.fact.id,
+      };
+      final existingPromptClaims = <MemoryClaimPromptClaim>[];
+      for (final claim in input.claims.take(40)) {
+        existingPromptClaims.add(
+          MemoryClaimPromptClaim(
+            type: memoryClaimTypeName(claim.type),
+            statement: claim.statement,
+            when: claim.when,
+            exceptions: claim.exceptions,
+            refs: [
+              for (final ref in claim.refs)
+                if (aliases.containsKey(factAliasById[ref]))
+                  factAliasById[ref]!,
+            ],
+          ),
+        );
+      }
+      final newAliases = <String>{
+        for (final item in selected)
+          if (!referenced.contains(item.fact.id)) factAliasById[item.fact.id]!,
       };
       final prompt = buildMemoryClaimPrompt(
         facts: [
-          for (var i = 0; i < input.facts.length; i++)
+          for (final item in selected)
             MemoryClaimPromptFact(
-              alias: 'f${i + 1}',
-              kind: input.facts[i].fact.kind,
-              text: input.facts[i].fact.text,
-              roots: input.facts[i].roots,
+              alias: factAliasById[item.fact.id]!,
+              kind: item.fact.kind,
+              text: item.fact.text,
+              roots: item.roots,
             ),
         ],
         existingClaims: existingPromptClaims,
-        focusRefs: aliases.keys.toSet(),
+        focusRefs: newAliases.isEmpty ? aliases.keys.toSet() : newAliases,
         now: _now(),
       );
-      final String raw;
-      try {
-        final generated = await generateUnderPermit(
-          prompt: prompt,
-          snapshot: input.snapshot,
-          facts: input.facts,
+      final generated = await guardedModelCall(
+        prompt: prompt,
+        snapshot: input.snapshot,
+        facts: selected,
+      );
+      if (generated.errorCode != null) {
+        return finish(
+          MemoryConsolidationOutcome.failed,
+          stage: MemoryConsolidationStage.modelCall,
+          errorCode: generated.errorCode!,
         );
-        if (generated.aborted != null) return generated.aborted!;
-        raw = generated.raw!;
-      } catch (_) {
-        return MemoryConsolidationOutcome.failed;
       }
-      if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
+      if (generated.aborted != null) {
+        return finish(
+          abortOutcome(generated.aborted!),
+          stage: MemoryConsolidationStage.modelCall,
+          errorCode: generated.aborted == MemoryConsolidationOutcome.cancelled
+              ? 'cancelled'
+              : generated.aborted == MemoryConsolidationOutcome.stale
+              ? 'stale_dependencies'
+              : 'permission_denied',
+        );
+      }
+      final raw = generated.raw!;
+      final noted = await noteGenerated(
+        raw,
+        generated.reason,
+        completedBatches: 0,
+        totalBatches: 0,
+      );
+      if (noted != null) return noted;
+      if (!stillAllowed()) {
+        return finish(
+          MemoryConsolidationOutcome.denied,
+          stage: MemoryConsolidationStage.parse,
+          errorCode: 'permission_denied',
+        );
+      }
       final parsed = parseMemoryClaimResponse(
         raw,
         allowedFactAliases: aliases.keys.toSet(),
         permitsText: isR2WriterSafeText,
       );
+      candidateCount = parsed.claims.length + parsed.rejectedCount;
+      rejectedCount = parsed.rejectedCount;
+      rejectReasons = _snakeReasonCounts(parsed.rejectionReasons);
       if (parsed.status == MemoryClaimResponseStatus.invalid) {
-        return MemoryConsolidationOutcome.failed;
+        return finish(
+          MemoryConsolidationOutcome.failed,
+          stage: MemoryConsolidationStage.parse,
+          errorCode: parsed.failure == MemoryClaimParseFailure.emptyContent
+              ? 'empty_content'
+              : parsed.failure == MemoryClaimParseFailure.tooLong
+              ? 'response_too_long'
+              : parsed.failure == MemoryClaimParseFailure.invalidEnvelope
+              ? 'invalid_response_envelope'
+              : parsed.failure == MemoryClaimParseFailure.allCandidatesRejected
+              ? 'candidates_rejected'
+              : parsed.failure == MemoryClaimParseFailure.forbiddenText
+              ? 'forbidden_text'
+              : 'invalid_response_json',
+        );
       }
       final drafts = [
         for (final draft in parsed.claims)
@@ -1239,82 +1694,221 @@ final class MemoryEngine {
             until: draft.until,
           ),
       ];
-      return _store.applyIncrementalClaims(
+      final checked = await _store.checkClaimDrafts(
+        assistantId: assistantId,
+        drafts: drafts,
+        now: _now(),
+      );
+      final accepted = [
+        for (final index in checked.acceptedIndexes) drafts[index],
+      ];
+      acceptedCount = accepted.length;
+      final allRejectReasons = <String, int>{
+        ...rejectReasons,
+        ..._snakeReasonCounts(checked.rejectedReasons),
+      };
+      rejectedCount += checked.rejectedCount;
+      rejectReasons = Map.unmodifiable(allRejectReasons);
+      final allBusinessRejected = drafts.isNotEmpty && accepted.isEmpty;
+      final onlyCorrectedNoop =
+          allBusinessRejected &&
+          parsed.rejectedCount == 0 &&
+          checked.rejectedReasons.length == 1 &&
+          checked.rejectedReasons.containsKey('corrected');
+      final outcome = await _store.applyIncrementalClaims(
         assistantId: assistantId,
         now: _now(),
-        drafts: drafts,
+        drafts: accepted,
         expectedSnapshot: input.snapshot,
         stillAllowed: stillAllowed,
       );
+      if (allBusinessRejected &&
+          (outcome == MemoryConsolidationOutcome.applied ||
+              outcome == MemoryConsolidationOutcome.unchanged)) {
+        return finish(
+          onlyCorrectedNoop ? MemoryConsolidationOutcome.unchanged : outcome,
+          stage: MemoryConsolidationStage.validate,
+          errorCode: onlyCorrectedNoop
+              ? 'corrected_noop'
+              : 'candidates_rejected',
+          oldClaimsPreserved: true,
+        );
+      }
+      final partial =
+          rejectedCount > 0 &&
+          (outcome == MemoryConsolidationOutcome.applied ||
+              outcome == MemoryConsolidationOutcome.unchanged);
+      final code = switch (outcome) {
+        MemoryConsolidationOutcome.applied => 'applied',
+        MemoryConsolidationOutcome.unchanged => 'no_new_claims',
+        MemoryConsolidationOutcome.stale => 'stale_dependencies',
+        MemoryConsolidationOutcome.denied => 'permission_denied',
+        MemoryConsolidationOutcome.partial => 'partial',
+        _ => 'save_failed',
+      };
+      return finish(
+        partial ? MemoryConsolidationOutcome.partial : outcome,
+        stage: MemoryConsolidationStage.commit,
+        errorCode: partial ? 'partial_candidates_rejected' : code,
+        oldClaimsPreserved: outcome != MemoryConsolidationOutcome.applied,
+      );
     }
     const batchSize = 6;
-    final totalBatches = (input.facts.length + batchSize - 1) ~/ batchSize;
+    batchTotal = (input.facts.length + batchSize - 1) ~/ batchSize;
     if (isCancelled?.call() ?? false) {
-      return MemoryConsolidationOutcome.cancelled;
+      return finish(
+        MemoryConsolidationOutcome.cancelled,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'cancelled',
+      );
     }
-    if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
+    if (!stillAllowed()) {
+      return finish(
+        MemoryConsolidationOutcome.denied,
+        stage: MemoryConsolidationStage.input,
+        errorCode: 'permission_denied',
+      );
+    }
     await _store.startClaimRebuild(
       assistantId: assistantId,
       snapshot: input.snapshot,
-      totalBatches: totalBatches,
+      totalBatches: batchTotal,
     );
     var state = await _store.readClaimRebuildState(assistantId);
     int completedCount() => state.completed
-        .where((batch) => batch >= 0 && batch < totalBatches)
+        .where((batch) => batch >= 0 && batch < batchTotal)
         .toSet()
         .length;
-    onProgress?.call(completedCount(), totalBatches);
-    for (var batch = 0; batch < totalBatches; batch++) {
+    onProgress?.call(completedCount(), batchTotal);
+    var partialCandidates = false;
+    for (var batch = 0; batch < batchTotal; batch++) {
+      batchIndex = batch;
       if (isCancelled?.call() ?? false) {
-        return MemoryConsolidationOutcome.cancelled;
+        return finish(
+          MemoryConsolidationOutcome.cancelled,
+          stage: MemoryConsolidationStage.write,
+          errorCode: 'cancelled',
+          completedBatches: completedCount(),
+          totalBatches: batchTotal,
+        );
       }
-      if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
+      if (!stillAllowed()) {
+        return finish(
+          MemoryConsolidationOutcome.denied,
+          stage: MemoryConsolidationStage.write,
+          errorCode: 'permission_denied',
+          completedBatches: completedCount(),
+          totalBatches: batchTotal,
+        );
+      }
       if (state.completed.contains(batch)) continue;
       final start = batch * batchSize;
       final end = start + batchSize > input.facts.length
           ? input.facts.length
           : start + batchSize;
       final slice = input.facts.sublist(start, end);
-      final aliases = <String, String>{
-        for (var i = 0; i < slice.length; i++) 'f${i + 1}': slice[i].fact.id,
+      // Up to four batches see the same verified material window so a claim
+      // may cite evidence from a sibling batch; larger sets stay bounded and
+      // use only the current batch. Aliases always map to global fact ids.
+      final contextFacts = input.facts.length <= 24 ? input.facts : slice;
+      final contextAliases = <String, String>{
+        for (final item in contextFacts)
+          factAliasById[item.fact.id]!: item.fact.id,
+      };
+      final focusRefs = <String>{
+        for (final item in slice) factAliasById[item.fact.id]!,
       };
       final prompt = buildMemoryClaimPrompt(
         facts: [
-          for (var i = 0; i < slice.length; i++)
+          for (final item in contextFacts)
             MemoryClaimPromptFact(
-              alias: 'f${i + 1}',
-              kind: slice[i].fact.kind,
-              text: slice[i].fact.text,
-              roots: slice[i].roots,
+              alias: factAliasById[item.fact.id]!,
+              kind: item.fact.kind,
+              text: item.fact.text,
+              roots: item.roots,
             ),
         ],
         existingClaims: const [],
-        focusRefs: aliases.keys.toSet(),
+        focusRefs: focusRefs,
         rebuild: true,
         batchIndex: batch + 1,
-        batchCount: totalBatches,
+        batchCount: batchTotal,
         now: _now(),
       );
-      final String raw;
-      try {
-        final generated = await generateUnderPermit(
-          prompt: prompt,
-          snapshot: input.snapshot,
-          facts: slice,
+      final generated = await guardedModelCall(
+        prompt: prompt,
+        snapshot: input.snapshot,
+        facts: contextFacts,
+      );
+      if (generated.errorCode != null) {
+        return finish(
+          MemoryConsolidationOutcome.failed,
+          stage: MemoryConsolidationStage.modelCall,
+          errorCode: generated.errorCode!,
+          completedBatches: completedCount(),
+          totalBatches: batchTotal,
         );
-        if (generated.aborted != null) return generated.aborted!;
-        raw = generated.raw!;
-      } catch (_) {
-        return MemoryConsolidationOutcome.failed;
       }
-      if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
+      if (generated.aborted != null) {
+        return finish(
+          abortOutcome(generated.aborted!),
+          stage: MemoryConsolidationStage.modelCall,
+          errorCode: generated.aborted == MemoryConsolidationOutcome.cancelled
+              ? 'cancelled'
+              : generated.aborted == MemoryConsolidationOutcome.stale
+              ? 'stale_dependencies'
+              : 'permission_denied',
+          completedBatches: completedCount(),
+          totalBatches: batchTotal,
+        );
+      }
+      final raw = generated.raw!;
+      final noted = await noteGenerated(
+        raw,
+        generated.reason,
+        completedBatches: completedCount(),
+        totalBatches: batchTotal,
+      );
+      if (noted != null) return noted;
+      if (!stillAllowed()) {
+        return finish(
+          MemoryConsolidationOutcome.denied,
+          stage: MemoryConsolidationStage.parse,
+          errorCode: 'permission_denied',
+          completedBatches: completedCount(),
+          totalBatches: batchTotal,
+        );
+      }
       final parsed = parseMemoryClaimResponse(
         raw,
-        allowedFactAliases: aliases.keys.toSet(),
+        allowedFactAliases: contextAliases.keys.toSet(),
         permitsText: isR2WriterSafeText,
       );
+      candidateCount += parsed.claims.length + parsed.rejectedCount;
+      acceptedCount += parsed.claims.length;
+      rejectedCount += parsed.rejectedCount;
+      rejectReasons = _mergeReasonCounts(
+        rejectReasons,
+        _snakeReasonCounts(parsed.rejectionReasons),
+      );
       if (parsed.status == MemoryClaimResponseStatus.invalid) {
-        return MemoryConsolidationOutcome.failed;
+        return finish(
+          MemoryConsolidationOutcome.failed,
+          stage: MemoryConsolidationStage.parse,
+          errorCode: parsed.failure == MemoryClaimParseFailure.emptyContent
+              ? 'empty_content'
+              : parsed.failure == MemoryClaimParseFailure.tooLong
+              ? 'response_too_long'
+              : parsed.failure == MemoryClaimParseFailure.invalidEnvelope
+              ? 'invalid_response_envelope'
+              : parsed.failure == MemoryClaimParseFailure.allCandidatesRejected
+              ? 'candidates_rejected'
+              : parsed.failure == MemoryClaimParseFailure.forbiddenText
+              ? 'forbidden_text'
+              : 'invalid_response_json',
+          completedBatches: completedCount(),
+          totalBatches: batchTotal,
+        );
       }
       final drafts = [
         for (final draft in parsed.claims)
@@ -1323,40 +1917,106 @@ final class MemoryEngine {
             statement: draft.statement,
             when: draft.when,
             exceptions: draft.exceptions,
-            refs: [for (final alias in draft.refs) aliases[alias]!],
+            refs: [for (final alias in draft.refs) contextAliases[alias]!],
             until: draft.until,
           ),
       ];
-      if (!await _store.validateClaimRebuildDrafts(
+      final checked = await _store.checkClaimDrafts(
         assistantId: assistantId,
         drafts: drafts,
         now: _now(),
-      )) {
-        return MemoryConsolidationOutcome.failed;
+      );
+      final accepted = [
+        for (final index in checked.acceptedIndexes) drafts[index],
+      ];
+      acceptedCount -= drafts.length - accepted.length;
+      rejectedCount += checked.rejectedCount;
+      rejectReasons = _mergeReasonCounts(
+        rejectReasons,
+        _snakeReasonCounts(checked.rejectedReasons),
+      );
+      if (accepted.isEmpty && drafts.isNotEmpty) {
+        return finish(
+          MemoryConsolidationOutcome.failed,
+          stage: MemoryConsolidationStage.validate,
+          errorCode: 'candidates_rejected',
+          completedBatches: completedCount(),
+          totalBatches: batchTotal,
+        );
       }
+      if (rejectedCount > 0) partialCandidates = true;
       final written = await _store.writeClaimRebuildBatch(
         assistantId: assistantId,
         snapshot: input.snapshot,
         batch: batch,
-        drafts: drafts,
+        drafts: accepted,
         stillAllowed: stillAllowed,
       );
       if (!written) {
-        if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
-        return MemoryConsolidationOutcome.stale;
+        final allowed = stillAllowed();
+        return finish(
+          allowed
+              ? MemoryConsolidationOutcome.stale
+              : MemoryConsolidationOutcome.denied,
+          stage: MemoryConsolidationStage.write,
+          errorCode: allowed ? 'stale_dependencies' : 'permission_denied',
+          completedBatches: completedCount(),
+          totalBatches: batchTotal,
+        );
       }
       state = await _store.readClaimRebuildState(assistantId);
-      onProgress?.call(completedCount(), totalBatches);
+      onProgress?.call(completedCount(), batchTotal);
+      await finish(
+        MemoryConsolidationOutcome.applied,
+        stage: MemoryConsolidationStage.write,
+        errorCode: 'batch_saved',
+        oldClaimsPreserved: true,
+        completedBatches: completedCount(),
+        totalBatches: batchTotal,
+      );
     }
     if (isCancelled?.call() ?? false) {
-      return MemoryConsolidationOutcome.cancelled;
+      return finish(
+        MemoryConsolidationOutcome.cancelled,
+        stage: MemoryConsolidationStage.commit,
+        errorCode: 'cancelled',
+        completedBatches: completedCount(),
+        totalBatches: batchTotal,
+      );
     }
-    if (!stillAllowed()) return MemoryConsolidationOutcome.denied;
-    return _store.commitClaimRebuild(
+    if (!stillAllowed()) {
+      return finish(
+        MemoryConsolidationOutcome.denied,
+        stage: MemoryConsolidationStage.commit,
+        errorCode: 'permission_denied',
+        completedBatches: completedCount(),
+        totalBatches: batchTotal,
+      );
+    }
+    final outcome = await _store.commitClaimRebuild(
       assistantId: assistantId,
       now: _now(),
       snapshot: input.snapshot,
       stillAllowed: stillAllowed,
+    );
+    final code = switch (outcome) {
+      MemoryConsolidationOutcome.applied => 'applied',
+      MemoryConsolidationOutcome.stale => 'stale_dependencies',
+      MemoryConsolidationOutcome.denied => 'permission_denied',
+      _ => 'commit_failed',
+    };
+    return finish(
+      partialCandidates && outcome == MemoryConsolidationOutcome.applied
+          ? MemoryConsolidationOutcome.partial
+          : outcome,
+      stage: MemoryConsolidationStage.commit,
+      errorCode:
+          partialCandidates && outcome == MemoryConsolidationOutcome.applied
+          ? 'partial_candidates_rejected'
+          : code,
+      oldClaimsPreserved: outcome != MemoryConsolidationOutcome.applied,
+      completedBatches: completedCount(),
+      totalBatches: batchTotal,
     );
   }
 
@@ -2066,6 +2726,7 @@ final class _SelectionCacheEntry {
     required this.continuityFingerprint,
     required this.earliestExpiry,
     required this.epoch,
+    this.selectionMeta,
   });
 
   final List<String> items;
@@ -2075,4 +2736,56 @@ final class _SelectionCacheEntry {
   final String continuityFingerprint;
   final DateTime? earliestExpiry;
   final int epoch;
+  final MemorySelectionMeta? selectionMeta;
+}
+
+Map<String, int> _snakeReasonCounts(Map<String, int> raw) {
+  final result = <String, int>{};
+  for (final entry in raw.entries) {
+    final name = entry.key.replaceAllMapped(
+      RegExp(r'(?<!^)[A-Z]'),
+      (match) => '_${match.group(0)!.toLowerCase()}',
+    );
+    result[name] = (result[name] ?? 0) + entry.value;
+  }
+  return Map.unmodifiable(result);
+}
+
+Map<String, int> _mergeReasonCounts(
+  Map<String, int> first,
+  Map<String, int> second,
+) {
+  final result = <String, int>{...first};
+  for (final entry in second.entries) {
+    result[entry.key] = (result[entry.key] ?? 0) + entry.value;
+  }
+  return Map.unmodifiable(result);
+}
+
+String? _safeFinishReason(String? reason) {
+  if (reason == null) return null;
+  final normalized = reason.trim().toLowerCase().replaceAll(
+    RegExp(r'[^a-z0-9_:-]+'),
+    '_',
+  );
+  if (normalized.isEmpty) return null;
+  return normalized.length <= 32 ? normalized : normalized.substring(0, 32);
+}
+
+bool _isTruncatedFinishReason(String? reason) {
+  final normalized = _safeFinishReason(reason);
+  return normalized != null &&
+      (normalized.contains('length') ||
+          normalized.contains('max_token') ||
+          normalized.contains('max_output') ||
+          normalized.contains('truncated'));
+}
+
+bool _isRefusalFinishReason(String? reason) {
+  final normalized = _safeFinishReason(reason);
+  return normalized != null &&
+      (normalized.contains('content_filter') ||
+          normalized.contains('safety') ||
+          normalized.contains('refusal') ||
+          normalized.contains('policy_block'));
 }

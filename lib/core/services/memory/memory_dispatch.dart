@@ -34,8 +34,18 @@ Future<String> selectMemoryDispatchSuffix({
   required int budgetTokens,
   required Set<String> temporaryStreams,
   MemoryEnginePurpose purpose = MemoryEnginePurpose.recall,
+  bool recordSelection = false,
 }) async {
-  if (budgetTokens <= 0) return '';
+  if (budgetTokens <= 0) {
+    if (recordSelection) {
+      await engine.recordEmptySelection(
+        assistantId: assistantId,
+        outcome: 'zero_budget',
+        budgetExcluded: true,
+      );
+    }
+    return '';
+  }
   final defaults = await engine.recallInstructionDefaults(
     assistantId,
     purpose,
@@ -43,6 +53,7 @@ Future<String> selectMemoryDispatchSuffix({
     query: query,
     budgetTokens: budgetTokens,
     temporaryStreams: temporaryStreams,
+    recordSelection: recordSelection,
   );
   if (defaults.isEmpty) return '';
   return MemoryEngine.formatDefaultsSuffixWithinTokenBudget(
@@ -96,6 +107,7 @@ Future<MemoryBlockSelection> selectMemoryBlockForHostRequest({
   int? memoryBudgetTokens,
   required Set<String> temporaryStreams,
   MemoryEnginePurpose purpose = MemoryEnginePurpose.recall,
+  bool recordSelection = false,
 }) async {
   try {
     final budget = isolatedMemoryTokenBudget(
@@ -115,6 +127,7 @@ Future<MemoryBlockSelection> selectMemoryBlockForHostRequest({
       budgetTokens: budget,
       temporaryStreams: temporaryStreams,
       purpose: purpose,
+      recordSelection: recordSelection,
     );
     return (
       block: block,
@@ -123,6 +136,12 @@ Future<MemoryBlockSelection> selectMemoryBlockForHostRequest({
           : MemoryBlockOutcome.stacked,
     );
   } catch (_) {
+    if (recordSelection) {
+      await engine.recordEmptySelection(
+        assistantId: assistantId,
+        outcome: 'unavailable',
+      );
+    }
     return (block: '', outcome: MemoryBlockOutcome.unavailable);
   }
 }

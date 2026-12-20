@@ -33,6 +33,9 @@ import 'memory_repository.dart';
 import 'memory_smart_add.dart';
 import 'memory_trace.dart';
 
+/// Bounded output budget for structured writer/claim JSON calls.
+const int memoryWriterOutputTokenBudget = 2048;
+
 class _MemoryPromptTail {
   _MemoryPromptTail(this.lang);
 
@@ -141,6 +144,14 @@ class MemoryPipelineService {
       String? requestId,
     })?
     generateWriterText,
+    Future<MemoryGeneratedText> Function({
+      required ProviderConfig config,
+      required String modelId,
+      required String prompt,
+      String? conversationId,
+      String? requestId,
+    })?
+    generateWriterTextDetailed,
   }) : traceRecorder = traceRecorder ?? MemoryTraceRecorder.instance,
        _generateText = generateText ?? _defaultGenerateText,
        _writerGenerateText = generateWriterText ?? _defaultWriterGenerateText,
@@ -153,6 +164,34 @@ class MemoryPipelineService {
          chatRepository: chatRepository,
        ) {
     if (useIsolatedWriter) {
+      final detailed =
+          generateWriterTextDetailed ??
+          ({
+            required ProviderConfig config,
+            required String modelId,
+            required String prompt,
+            String? conversationId,
+            String? requestId,
+          }) async {
+            if (generateWriterText != null) {
+              return MemoryGeneratedText(
+                await generateWriterText(
+                  config: config,
+                  modelId: modelId,
+                  prompt: prompt,
+                  conversationId: conversationId,
+                  requestId: requestId,
+                ),
+              );
+            }
+            return _defaultWriterGenerateTextDetailed(
+              config: config,
+              modelId: modelId,
+              prompt: prompt,
+              conversationId: conversationId,
+              requestId: requestId,
+            );
+          };
       _writer = IsolatedMemoryWriter(
         chat: chatService,
         repository: chatRepository,
@@ -180,6 +219,7 @@ class MemoryPipelineService {
               conversationId: conversationId,
               requestId: requestId,
             ),
+        generatePromptDetailed: detailed,
       );
     }
   }
@@ -207,6 +247,7 @@ class MemoryPipelineService {
     int? maxTokens,
     int? maxOutput,
     int? memoryBudgetTokens,
+    bool recordSelection = false,
   }) =>
       _writer?.stackOntoHostRequest(
         stream: stream,
@@ -218,6 +259,7 @@ class MemoryPipelineService {
         maxTokens: maxTokens,
         maxOutput: maxOutput,
         memoryBudgetTokens: memoryBudgetTokens,
+        recordSelection: recordSelection,
       ) ??
       Future.value(null);
 
@@ -264,6 +306,15 @@ class MemoryPipelineService {
   }) =>
       _writer?.claimRebuildProgress(assistantId) ??
       Future.value(ClaimRebuildProgress.empty);
+
+  Future<MemorySelectionMeta?> isolatedLastSelectionMeta({
+    required String assistantId,
+  }) => _writer?.lastSelectionMeta(assistantId) ?? Future.value(null);
+
+  /// Content-free diagnosis of the latest consolidation run.
+  Future<MemoryConsolidationDiagnostic?> isolatedConsolidationDiagnostic({
+    required String assistantId,
+  }) => _writer?.consolidationDiagnostic(assistantId) ?? Future.value(null);
 
   /// User-invoked full rebuild of inferred claims over saved isolated memory.
   Future<MemoryConsolidationOutcome> rebuildIsolatedClaims({
@@ -323,6 +374,7 @@ class MemoryPipelineService {
       ],
       reasoning: ReasoningRequest.off,
       textOnly: true,
+      maxTokens: memoryWriterOutputTokenBudget,
       builtInToolMode: BuiltInToolMode.none,
       retryOverride: const AutoRetryOptions.defaults().copyWith(
         enabled: false,
@@ -331,6 +383,41 @@ class MemoryPipelineService {
       requestTimeout: const Duration(seconds: 120),
     );
     return result.text;
+  }
+
+  /// Same bounded writer request as [_defaultWriterGenerateText], preserving
+  /// the provider's finish reason so an empty or truncated reply is never
+  /// mistaken for a legal empty memory result.
+  static Future<MemoryGeneratedText> _defaultWriterGenerateTextDetailed({
+    required ProviderConfig config,
+    required String modelId,
+    required String prompt,
+    String? conversationId,
+    String? requestId,
+  }) async {
+    final result = await ChatApiService.generateMessage(
+      attribution: UsageAttribution(
+        UsagePurpose.memory,
+        conversationId: conversationId,
+      ),
+      conversationId: conversationId,
+      requestId: requestId,
+      config: config,
+      modelId: modelId,
+      messages: [
+        {'role': 'user', 'content': prompt},
+      ],
+      reasoning: ReasoningRequest.off,
+      textOnly: true,
+      maxTokens: memoryWriterOutputTokenBudget,
+      builtInToolMode: BuiltInToolMode.none,
+      retryOverride: const AutoRetryOptions.defaults().copyWith(
+        enabled: false,
+        maxRetries: 0,
+      ),
+      requestTimeout: const Duration(seconds: 120),
+    );
+    return MemoryGeneratedText(result.text, finishReason: result.finishReason);
   }
 
   final ChatService chatService;

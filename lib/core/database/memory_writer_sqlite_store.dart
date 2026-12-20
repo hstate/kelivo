@@ -1339,6 +1339,25 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
                 true
             ? await activeConflictCandidates(assistantId: task.assistant)
             : const <({String id, String text, int revision})>[];
+        final activeFactsForMerge = <String, Map<String, Object?>>{};
+        if (response?.items.any(
+              (item) => item.kind == MemoryWriterCandidateKind.fact,
+            ) ==
+            true) {
+          for (final entry in await _factRows(task.assistant)) {
+            final fact = _parseFact(entry.key, entry.value);
+            if (fact == null ||
+                fact.status != MemoryEngineStatus.active ||
+                fact.kind != 'fact' ||
+                entry.value['pendingOperation'] != null) {
+              continue;
+            }
+            activeFactsForMerge[entry.key] = Map<String, Object?>.from(
+              entry.value,
+            );
+          }
+        }
+        final retiredFactKeys = <String>{};
         for (final item in response?.items ?? const <MemoryWriterCandidate>[]) {
           if (!isR2WriterSafeText(item.text) ||
               !item.sources.every(sources.containsKey)) {
@@ -1368,6 +1387,11 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
             continue;
           }
           String kind = item.kind.name;
+          // A one-off or task-scoped requirement is kept as a scoped fact,
+          // never promoted to an always-on assistant instruction.
+          if (kind == 'instruction' && writerInstructionIsTaskScoped(text)) {
+            kind = 'fact';
+          }
           var oldFacts = const <String, Map<String, dynamic>>{};
           var oldClaims = const <String, Map<String, dynamic>>{};
           if (item.kind == MemoryWriterCandidateKind.forgetRequest) {
@@ -1537,6 +1561,124 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
               continue;
             }
           }
+          final futureFactKey =
+              '$_facts${_key(task.assistant)}.${_digest([kind, text, item.until?.toIso8601String()])}';
+          final itemSourceText = [
+            text,
+            for (final alias in item.sources) sources[alias]?.text ?? '',
+          ].join(' ');
+          if (kind == 'fact') {
+            final supersededMatches =
+                <MapEntry<String, Map<String, Object?>>>[];
+            for (final entry in activeFactsForMerge.entries) {
+              if (retiredFactKeys.contains(entry.key)) continue;
+              final existing = byText[entry.key] ?? entry.value;
+              if (existing['status'] != 'active') continue;
+              final existingText = existing['text'];
+              if (existingText is! String) continue;
+              if (memoryFactExplicitlySupersedes(
+                candidateText: text,
+                sourceText: itemSourceText,
+                oldText: existingText,
+              )) {
+                supersededMatches.add(
+                  MapEntry(entry.key, Map<String, Object?>.from(existing)),
+                );
+              }
+            }
+            // Only a unique explicit target is archived; ambiguous matches
+            // stay untouched for review or later consolidation.
+            if (supersededMatches.length == 1) {
+              final target = supersededMatches.single;
+              retiredFactKeys.add(target.key);
+              byText.remove(target.key);
+              activeFactsForMerge.remove(target.key);
+              await _put(target.key, {
+                ...target.value,
+                'status': 'corrected',
+                'revision':
+                    (target.value['revision'] is int
+                        ? target.value['revision'] as int
+                        : 0) +
+                    1,
+                'correctedAt': nowMs,
+                'supersededBy': futureFactKey,
+              });
+            }
+          }
+          final newRefKeysForMerge = {for (final ref in refs) jsonEncode(ref)};
+          if (kind == 'fact') {
+            String? mergeKey;
+            Map<String, Object?>? mergeValue;
+            for (final entry in activeFactsForMerge.entries) {
+              if (retiredFactKeys.contains(entry.key)) continue;
+              final existing = byText[entry.key] ?? entry.value;
+              final status = existing['status'];
+              final existingText = existing['text'];
+              final existingKind = existing['kind'];
+              if (status != 'active' ||
+                  existingKind != 'fact' ||
+                  existingText is! String ||
+                  existing['pendingOperation'] != null) {
+                continue;
+              }
+              if (!memoryFactsCanonicallySame(existingText, text)) continue;
+              mergeKey = entry.key;
+              mergeValue = Map<String, Object?>.from(existing);
+              break;
+            }
+            if (mergeKey == null) {
+              for (final entry in byText.entries) {
+                if (retiredFactKeys.contains(entry.key) ||
+                    activeFactsForMerge.containsKey(entry.key)) {
+                  continue;
+                }
+                final existing = entry.value;
+                final existingText = existing['text'];
+                final existingKind = existing['kind'];
+                if (existing['status'] != 'active' ||
+                    existingKind != 'fact' ||
+                    existingText is! String) {
+                  continue;
+                }
+                if (!memoryFactsCanonicallySame(existingText, text)) continue;
+                mergeKey = entry.key;
+                mergeValue = Map<String, Object?>.from(existing);
+                break;
+              }
+            }
+            if (mergeKey != null && mergeValue != null) {
+              final oldRefs = mergeValue['refs'] is List
+                  ? (mergeValue['refs'] as List)
+                  : const [];
+              final oldRefKeys = {for (final ref in oldRefs) jsonEncode(ref)};
+              if (newRefKeysForMerge.every(oldRefKeys.contains)) {
+                // Repeated wording with no new evidence is idempotent.
+                continue;
+              }
+              final mergedByKey = <String, Object?>{
+                for (final ref in oldRefs) jsonEncode(ref): ref,
+                for (final ref in refs) jsonEncode(ref): ref,
+              };
+              final mergedRefs = mergedByKey.values.toList(growable: false);
+              if (mergedRefs.length > 64) {
+                throw const _WriterCommitRollback();
+              }
+              final merged = <String, Object?>{
+                ...mergeValue,
+                'refs': mergedRefs,
+                'revision':
+                    (mergeValue['revision'] is int
+                        ? mergeValue['revision'] as int
+                        : 0) +
+                    1,
+                'updatedAt': nowMs,
+              };
+              byText[mergeKey] = merged;
+              activeFactsForMerge[mergeKey] = merged;
+              continue;
+            }
+          }
           final key =
               '$_facts${_key(task.assistant)}.${_digest([kind, text, item.until?.toIso8601String()])}';
           final correctedKey =
@@ -1565,6 +1707,7 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
             for (final entry in oldFacts.entries) {
               // A same-window update queued for the retired target must not
               // flush afterwards and reactivate what this correction retires.
+              retiredFactKeys.add(entry.key);
               byText.remove(entry.key);
               final old = entry.value;
               final oldKind = old['kind'] is String
@@ -1743,6 +1886,7 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
         : queued > 0
         ? MemoryWriterActivity.waiting
         : MemoryWriterActivity.idle;
+    final diagnostic = await readConsolidationDiagnostic(assistantId);
     return MemoryWriterProgress(
       activity: activity,
       queued: queued,
@@ -1751,6 +1895,8 @@ WHERE m.conversation_id=? ORDER BY m.message_order LIMIT ? OFFSET ?
       lastCompletedAt: lastCompletedMs == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(lastCompletedMs, isUtc: true),
+      lastOrganizedAt: diagnostic?.at,
+      lastOrganizedOutcome: diagnostic?.errorCode,
       legacyFrozen: legacyGate.isFrozen,
       legacyFreezeReason: legacyGate.isFrozen ? legacyGate.reason : '',
     );
@@ -2052,6 +2198,7 @@ WHERE m.conversation_id=? AND m.message_order<? ORDER BY m.message_order DESC LI
         return null;
       }
     }
+    final rawUpdated = json['updatedAt'];
     return MemoryEngineFact(
       id: key,
       assistantId: assistant,
@@ -2061,6 +2208,11 @@ WHERE m.conversation_id=? AND m.message_order<? ORDER BY m.message_order DESC LI
       status: status,
       revision: revision,
       validUntil: until,
+      updatedAt: rawUpdated is int
+          ? DateTime.fromMillisecondsSinceEpoch(rawUpdated, isUtc: true)
+          : rawUpdated is num
+          ? DateTime.fromMillisecondsSinceEpoch(rawUpdated.toInt(), isUtc: true)
+          : null,
     );
   }
 
@@ -4003,6 +4155,9 @@ WHERE ($where) AND m.id=${MessageTimelineIndex.selectedRevision('g')}''',
           ? reasons.sublist(reasons.length - 8)
           : reasons,
     });
+    // New or changed material gets one fresh automatic attempt instead of
+    // remaining parked behind an old multi-hour deterministic-failure backoff.
+    await _clearClaimRetry(assistant);
   }
 
   Future<bool> claimsDirty(String assistant) async =>
@@ -5694,21 +5849,17 @@ WHERE ($where)
               now: now,
             );
             if (refRevisions == null) continue;
-            final draftRefs = draft.refs.toSet();
             for (final claim in active) {
               if (claim.id == key ||
                   claim.userCorrected ||
                   archived.contains(claim.id)) {
                 continue;
               }
-              // Only supersede a claim of the same type when the new draft
-              // covers all of its supporting facts. Unrelated conclusions
-              // survive a model omission.
-              if (claim.type == draft.type &&
-                  claim.refs.every(draftRefs.contains) &&
-                  await archive(claim, 'superseded', supersededBy: key)) {
-                changed = true;
-              }
+              // A shared type or overlapping fact set is not enough to retire
+              // an existing conclusion: different conditions/project fields
+              // may coexist. Only an identical claim identity above replaces
+              // it; explicit corrections retire older targets through their
+              // own validated transaction.
             }
             final previous = await _get(key);
             final revision =
@@ -5754,6 +5905,42 @@ WHERE ($where)
   Future<Map<String, dynamic>?> _rebuildState(String assistant) =>
       _get(_claimStateKey(assistant));
 
+  String _claimDiagnosticKey(String assistant) =>
+      '$_claimRebuild${_key(assistant)}.diagnostic';
+
+  /// Persists only fixed, content-free diagnostic metadata for the latest
+  /// consolidation run. Never called with prompts, responses or memory text.
+  Future<void> recordConsolidationDiagnostic({
+    required String assistantId,
+    required MemoryConsolidationDiagnostic diagnostic,
+  }) async {
+    await _put(_claimDiagnosticKey(assistantId), diagnostic.toJson());
+  }
+
+  Future<MemoryConsolidationDiagnostic?> readConsolidationDiagnostic(
+    String assistantId,
+  ) async {
+    final raw = await _get(_claimDiagnosticKey(assistantId));
+    return raw == null ? null : MemoryConsolidationDiagnostic.fromJson(raw);
+  }
+
+  String _selectionMetaKey(String assistant) =>
+      '$_claimRebuild${_key(assistant)}.selection';
+
+  /// Bounded, content-free metadata for the most recent actual dispatch. The
+  /// caller records only fixed counts/flags, never text or source identifiers.
+  Future<void> recordSelectionMeta({
+    required String assistantId,
+    required MemorySelectionMeta meta,
+  }) async {
+    await _put(_selectionMetaKey(assistantId), meta.toJson());
+  }
+
+  Future<MemorySelectionMeta?> readSelectionMeta(String assistantId) async {
+    final raw = await _get(_selectionMetaKey(assistantId));
+    return raw == null ? null : MemorySelectionMeta.fromJson(raw);
+  }
+
   Future<void> _clearClaimDrafts(String assistant) async {
     await _db.customStatement(
       'DELETE FROM chat_storage_meta_rows WHERE key GLOB ?',
@@ -5791,24 +5978,18 @@ WHERE ($where)
     return true;
   }
 
-  /// Counts only; never reads draft text. Used by the management UI before a
-  /// rebuild starts or after it was stopped.
+  /// Counts only; never returns draft text. Used by the management UI before
+  /// a rebuild starts or after it was stopped. Only batches with a present,
+  /// structurally intact draft row count as completed.
   Future<ClaimRebuildProgress> readClaimRebuildProgress(
     String assistantId,
   ) async {
-    final state = await _rebuildState(assistantId);
-    if (state == null || state['v'] != 1) {
-      return ClaimRebuildProgress.empty;
-    }
-    final total = state['totalBatches'];
-    if (total is! int || total <= 0) return ClaimRebuildProgress.empty;
-    final completedRaw = state['completed'];
-    final completed = <int>{
-      if (completedRaw is List)
-        for (final item in completedRaw)
-          if (item is int && item >= 0 && item < total) item,
-    }.length;
-    return ClaimRebuildProgress(completed: completed, total: total);
+    final state = await readClaimRebuildState(assistantId);
+    if (state.totalBatches <= 0) return ClaimRebuildProgress.empty;
+    return ClaimRebuildProgress(
+      completed: state.completed.length,
+      total: state.totalBatches,
+    );
   }
 
   Future<ClaimRebuildState> readClaimRebuildState(String assistantId) async {
@@ -5823,11 +6004,7 @@ WHERE ($where)
     }
     final snapshot = state['snapshot'];
     final total = state['totalBatches'];
-    final completedRaw = state['completed'];
-    if (snapshot is! String ||
-        total is! int ||
-        total <= 0 ||
-        completedRaw is! List) {
+    if (snapshot is! String || total is! int || total <= 0) {
       return const ClaimRebuildState(
         snapshot: '',
         totalBatches: 0,
@@ -5835,36 +6012,97 @@ WHERE ($where)
         drafts: [],
       );
     }
-    final completed = <int>{
-      for (final item in completedRaw)
-        if (item is int && item >= 0 && item < total) item,
-    }.toList()..sort();
     final draftEntries = await _db
         .customSelect(
           'SELECT value FROM chat_storage_meta_rows WHERE key GLOB ? ORDER BY key',
           variables: [Variable<String>('$_claimDraft${_key(assistantId)}.*')],
         )
         .get();
-    final drafts = <MemoryClaimDraft>[];
+    final draftsByBatch = <int, List<MemoryClaimDraft>>{};
+    final invalidBatches = <int>{};
     for (final row in draftEntries) {
       try {
         final value = jsonDecode(row.read<String>('value'));
-        if (value is! Map || value['snapshot'] != snapshot) continue;
+        if (value is! Map || value['v'] != 1 || value['snapshot'] != snapshot) {
+          continue;
+        }
+        final batch = value['batch'];
         final rawClaims = value['claims'];
-        if (rawClaims is! List) continue;
+        if (batch is! int ||
+            batch < 0 ||
+            batch >= total ||
+            rawClaims is! List) {
+          continue;
+        }
+        if (invalidBatches.contains(batch) ||
+            draftsByBatch.containsKey(batch)) {
+          invalidBatches.add(batch);
+          draftsByBatch.remove(batch);
+          continue;
+        }
+        final parsed = <MemoryClaimDraft>[];
+        var intact = true;
         for (final raw in rawClaims) {
           final draft = _parseStoredDraft(raw);
-          if (draft != null) drafts.add(draft);
+          if (draft == null) {
+            intact = false;
+            break;
+          }
+          parsed.add(draft);
         }
+        if (!intact) {
+          invalidBatches.add(batch);
+          continue;
+        }
+        draftsByBatch[batch] = parsed;
       } catch (_) {
-        // Corrupt drafts are ignored and the batch is treated as incomplete.
+        // Corrupt draft rows are ignored and their batch stays incomplete.
       }
+    }
+    final completed = draftsByBatch.keys.toList()..sort();
+    final drafts = <MemoryClaimDraft>[];
+    for (final batch in completed) {
+      drafts.addAll(draftsByBatch[batch]!);
     }
     return ClaimRebuildState(
       snapshot: snapshot,
       totalBatches: total,
       completed: List.unmodifiable(completed),
       drafts: List.unmodifiable(drafts),
+    );
+  }
+
+  /// Rechecks every proposed draft in one bounded read. Valid siblings remain
+  /// independently usable; rejected candidates are counted by safe reason.
+  Future<MemoryClaimDraftCheck> checkClaimDrafts({
+    required String assistantId,
+    required List<MemoryClaimDraft> drafts,
+    required DateTime now,
+  }) async {
+    if (drafts.isEmpty) return MemoryClaimDraftCheck.empty;
+    final evidence = await _usableEvidence(assistantId, now: now);
+    final corrected = await _correctedClaimStatements(assistantId);
+    final accepted = <int>[];
+    final reasons = <String, int>{};
+    for (var i = 0; i < drafts.length; i++) {
+      final draft = drafts[i];
+      final reason = validateMemoryClaimDraft(
+        draft,
+        evidence,
+        now,
+        correctedStatements: corrected,
+      );
+      final unsafe = !isR2WriterSafeText(draft.statement);
+      if (unsafe || reason != MemoryClaimReject.none) {
+        final name = unsafe ? 'unsafe_text' : reason.name;
+        reasons[name] = (reasons[name] ?? 0) + 1;
+        continue;
+      }
+      accepted.add(i);
+    }
+    return MemoryClaimDraftCheck(
+      acceptedIndexes: List.unmodifiable(accepted),
+      rejectedReasons: Map.unmodifiable(reasons),
     );
   }
 
@@ -6006,9 +6244,31 @@ WHERE ($where)
           kept[entry.key] = {...entry.value};
           continue;
         }
-        if (claim != null &&
-            claim.userCorrected &&
-            claim.status == MemoryClaimStatus.active) {
+        if (claim == null ||
+            claim.assistantId != assistantId ||
+            claim.status != MemoryClaimStatus.active) {
+          continue;
+        }
+        if (claim.userCorrected) {
+          keptIds.add(claim.id);
+          kept[claim.id] = {...entry.value};
+          keptClaims.add(claim);
+          continue;
+        }
+        // Model omission is not evidence that an old conclusion became false.
+        // Keep an existing active claim only when its own cited evidence still
+        // validates under the current gate; a new draft with the same key
+        // below overwrites it, and a corrected/expired dependency removes it.
+        final stillValid =
+            claim.refs.every(evidence.containsKey) &&
+            validateMemoryClaimDraft(
+                  _draftOfClaim(claim),
+                  evidence,
+                  now,
+                  correctedStatements: corrected,
+                ) ==
+                MemoryClaimReject.none;
+        if (stillValid) {
           keptIds.add(claim.id);
           kept[claim.id] = {...entry.value};
           keptClaims.add(claim);
@@ -6019,7 +6279,41 @@ WHERE ($where)
           <String, ({String id, String statement, int revision})>{};
       for (final draft in read.drafts) {
         final key = _claimKeyFor(assistantId, draft);
-        if (keptIds.contains(key)) continue;
+        final keptExisting = keptClaims.where((claim) => claim.id == key);
+        if (keptExisting.isNotEmpty && keptExisting.first.userCorrected) {
+          continue;
+        }
+        if (keptIds.contains(key)) {
+          // The regenerated draft replaces an old valid claim with the same
+          // identity; it is revalidated and written below.
+          keptIds.remove(key);
+          kept.remove(key);
+          keptClaims.removeWhere((claim) => claim.id == key);
+        }
+        final alreadyWritten = written[key];
+        if (alreadyWritten != null) {
+          // Duplicate candidate across batches: merge evidence refs in a
+          // deterministic union instead of letting the last batch win or
+          // bumping the revision twice.
+          final oldRefs = (alreadyWritten['refs'] as List)
+              .cast<String>()
+              .toSet();
+          final beforeRefs = oldRefs.length;
+          oldRefs.addAll(draft.refs);
+          if (oldRefs.length != beforeRefs) {
+            final mergedRefs = oldRefs.toList()..sort();
+            final refRevisions = await _factRefRevisionsFor(
+              mergedRefs,
+              now: now,
+            );
+            if (refRevisions == null) {
+              return MemoryConsolidationOutcome.failed;
+            }
+            alreadyWritten['refs'] = mergedRefs;
+            alreadyWritten['refRevisions'] = refRevisions;
+          }
+          continue;
+        }
         ({String id, String statement, int revision})? conflictTarget;
         for (final claim in keptClaims) {
           if (detectMemoryConflict(
@@ -6251,6 +6545,14 @@ WHERE ($where)
     );
     await _clearClaimDrafts(assistantId);
     await _clearClaimsDirty(assistantId);
+    await _db.customStatement(
+      'DELETE FROM chat_storage_meta_rows WHERE key=?',
+      [_claimDiagnosticKey(assistantId)],
+    );
+    await _db.customStatement(
+      'DELETE FROM chat_storage_meta_rows WHERE key=?',
+      [_selectionMetaKey(assistantId)],
+    );
   }
 
   /// R5: reads recent allowed conversations directly from authoritative rows.
@@ -6313,7 +6615,7 @@ WHERE ($where)
       // simply not offered as continuity candidates.
       final messages = await _db
           .customSelect(
-            '''SELECT m.id FROM message_rows m
+            '''SELECT m.id, m.timestamp AS at FROM message_rows m
 JOIN timeline_group_rows g ON g.conversation_id=m.conversation_id
   AND g.group_id=COALESCE(m.group_id,m.id)
 LEFT JOIN timeline_selection_rows s ON s.conversation_id=g.conversation_id
@@ -6326,8 +6628,11 @@ ORDER BY m.message_order DESC LIMIT 4''',
           .get();
       final rawMessages = <String>[];
       var excludedByRoot = false;
+      int? latestUserAt;
       for (final message in messages) {
         final messageId = message.read<String>('id');
+        final at = message.read<int>('at');
+        if (latestUserAt == null || at > latestUserAt) latestUserAt = at;
         // Copies inherit their origin root; exclusion/forget must apply to
         // the root identity rather than only the candidate's own stream id.
         if (await _isSourceExcluded(stream, messageId)) {
@@ -6349,7 +6654,13 @@ ORDER BY m.message_order DESC LIMIT 4''',
         rawMessages.add(payload);
       }
       if (excludedByRoot) continue;
-      final snippets = memoryContinuitySnippets(rawMessages);
+      // Keep up to four bounded safe user snippets (newest first) so a final
+      // decision or correction later in a long conversation is not lost.
+      final snippets = memoryContinuitySnippets(
+        rawMessages,
+        maxSnippets: 4,
+        limit: 320,
+      );
       // §5/§9: this version never uses stored legacy conversation summaries
       // as recent continuity input. Only bounded immediate user snippets are
       // eligible; summary permission gates summary production elsewhere.
@@ -6361,6 +6672,7 @@ ORDER BY m.message_order DESC LIMIT 4''',
           snippets: List.unmodifiable(snippets),
           summary: null,
           updatedAtMicros: row.read<int>('updated_at'),
+          lastUserAtMicros: latestUserAt,
         ),
       );
     }

@@ -41,6 +41,7 @@ final class MemoryEngineFact {
     required this.status,
     required this.revision,
     this.validUntil,
+    this.updatedAt,
   });
 
   final String id;
@@ -51,6 +52,10 @@ final class MemoryEngineFact {
   final MemoryEngineStatus status;
   final int revision;
   final DateTime? validUntil;
+
+  /// Local write time when available; used only for bounded material ordering,
+  /// never as evidence or authorization.
+  final DateTime? updatedAt;
 }
 
 final class MemoryEngineFactDecision {
@@ -192,12 +197,169 @@ final class MemoryEngineExclusionImpact {
 
 enum MemoryConsolidationOutcome {
   applied,
+  partial,
   unchanged,
   noMaterial,
   stale,
   failed,
   denied,
   cancelled,
+}
+
+/// Result of one bounded memory-model call before any claim parsing. Keeping
+/// finishReason lets the engine distinguish an empty/truncated provider reply
+/// from a structurally invalid one without logging response content.
+final class MemoryGeneratedText {
+  const MemoryGeneratedText(this.text, {this.finishReason});
+
+  final String text;
+  final String? finishReason;
+}
+
+enum MemoryConsolidationStage {
+  input,
+  modelCall,
+  parse,
+  validate,
+  write,
+  commit,
+  done,
+}
+
+/// Content-free diagnostic metadata for the latest consolidation run. It is
+/// persisted for the management screen and never carries prompts, memory text,
+/// raw model output, user messages or credentials.
+final class MemoryConsolidationDiagnostic {
+  const MemoryConsolidationDiagnostic({
+    required this.rebuild,
+    required this.stage,
+    required this.errorCode,
+    required this.at,
+    this.batchIndex = 0,
+    this.batchTotal = 0,
+    this.candidateCount = 0,
+    this.acceptedCount = 0,
+    this.rejectedCount = 0,
+    this.rejectReasons = const {},
+    this.finishReason,
+    this.emptyContent = false,
+    this.truncated = false,
+    this.elapsedMs = 0,
+    this.oldClaimsPreserved = true,
+    this.completedBatches,
+    this.totalBatches,
+  });
+
+  final bool rebuild;
+  final MemoryConsolidationStage stage;
+  final String errorCode;
+  final DateTime at;
+  final int batchIndex;
+  final int batchTotal;
+  final int candidateCount;
+  final int acceptedCount;
+  final int rejectedCount;
+  final Map<String, int> rejectReasons;
+  final String? finishReason;
+  final bool emptyContent;
+  final bool truncated;
+  final int elapsedMs;
+  final bool oldClaimsPreserved;
+  final int? completedBatches;
+  final int? totalBatches;
+
+  static final RegExp _codePattern = RegExp(r'^[a-z0-9_]{1,64}$');
+  static final RegExp _reasonPattern = RegExp(r'^[a-z0-9_:-]{1,32}$');
+  static final RegExp _reasonKey = RegExp(r'^[a-z0-9_]{1,40}$');
+
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    'rebuild': rebuild,
+    'stage': stage.name,
+    'errorCode': _codePattern.hasMatch(errorCode) ? errorCode : 'unknown',
+    'at': at.toUtc().millisecondsSinceEpoch,
+    'batchIndex': batchIndex < 0 ? 0 : batchIndex,
+    'batchTotal': batchTotal < 0 ? 0 : batchTotal,
+    'candidateCount': candidateCount < 0 ? 0 : candidateCount,
+    'acceptedCount': acceptedCount < 0 ? 0 : acceptedCount,
+    'rejectedCount': rejectedCount < 0 ? 0 : rejectedCount,
+    'rejectReasons': {
+      for (final entry in rejectReasons.entries)
+        if (_reasonKey.hasMatch(entry.key) && entry.value > 0)
+          entry.key: entry.value,
+    },
+    if (finishReason != null && _reasonPattern.hasMatch(finishReason!))
+      'finishReason': finishReason,
+    'emptyContent': emptyContent,
+    'truncated': truncated,
+    'elapsedMs': elapsedMs < 0 ? 0 : elapsedMs,
+    'oldClaimsPreserved': oldClaimsPreserved,
+    if (completedBatches != null) 'completedBatches': completedBatches,
+    if (totalBatches != null) 'totalBatches': totalBatches,
+  };
+
+  static MemoryConsolidationDiagnostic? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final rebuild = raw['rebuild'];
+    final stageRaw = raw['stage'];
+    final errorCode = raw['errorCode'];
+    final at = raw['at'];
+    if (rebuild is! bool ||
+        stageRaw is! String ||
+        errorCode is! String ||
+        at is! int) {
+      return null;
+    }
+    MemoryConsolidationStage? stage;
+    for (final item in MemoryConsolidationStage.values) {
+      if (item.name == stageRaw) stage = item;
+    }
+    if (stage == null || !_codePattern.hasMatch(errorCode)) return null;
+    int intOf(Object? value, [int fallback = 0]) =>
+        value is int && value >= 0 ? value : fallback;
+    final reasons = <String, int>{};
+    final rawReasons = raw['rejectReasons'];
+    if (rawReasons is Map) {
+      for (final entry in rawReasons.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is String &&
+            _reasonKey.hasMatch(key) &&
+            value is int &&
+            value > 0 &&
+            reasons.length < 16) {
+          reasons[key] = value;
+        }
+      }
+    }
+    final rawFinish = raw['finishReason'];
+    final finish = rawFinish is String && _reasonPattern.hasMatch(rawFinish)
+        ? rawFinish
+        : null;
+    return MemoryConsolidationDiagnostic(
+      rebuild: rebuild,
+      stage: stage,
+      errorCode: errorCode,
+      at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+      batchIndex: intOf(raw['batchIndex']),
+      batchTotal: intOf(raw['batchTotal']),
+      candidateCount: intOf(raw['candidateCount']),
+      acceptedCount: intOf(raw['acceptedCount']),
+      rejectedCount: intOf(raw['rejectedCount']),
+      rejectReasons: Map.unmodifiable(reasons),
+      finishReason: finish,
+      emptyContent: raw['emptyContent'] == true,
+      truncated: raw['truncated'] == true,
+      elapsedMs: intOf(raw['elapsedMs']),
+      oldClaimsPreserved: raw['oldClaimsPreserved'] != false,
+      completedBatches: raw['completedBatches'] is int
+          ? raw['completedBatches'] as int
+          : null,
+      totalBatches: raw['totalBatches'] is int
+          ? raw['totalBatches'] as int
+          : null,
+    );
+  }
 }
 
 /// Content-free progress for a full claim rebuild. Completed batches remain
@@ -254,8 +416,31 @@ final class ClaimRebuildState {
 
   final String snapshot;
   final int totalBatches;
+
+  /// Batches whose draft row is present and structurally intact (including an
+  /// explicit empty draft list). A corrupt/missing row never counts here.
   final List<int> completed;
   final List<MemoryClaimDraft> drafts;
+}
+
+/// Per-candidate validation outcome for one incremental or rebuild proposal.
+/// [acceptedIndexes] index the submitted draft list; rejected candidates are
+/// counted by safe reason name and never carry statement text.
+final class MemoryClaimDraftCheck {
+  const MemoryClaimDraftCheck({
+    required this.acceptedIndexes,
+    required this.rejectedReasons,
+  });
+
+  final List<int> acceptedIndexes;
+  final Map<String, int> rejectedReasons;
+
+  int get rejectedCount =>
+      rejectedReasons.values.fold<int>(0, (sum, count) => sum + count);
+  static const empty = MemoryClaimDraftCheck(
+    acceptedIndexes: [],
+    rejectedReasons: {},
+  );
 }
 
 enum MemoryEngineControlStatus { applied, conflict, denied, notFound }
@@ -285,6 +470,8 @@ final class MemoryWriterProgress {
     required this.running,
     required this.blocked,
     this.lastCompletedAt,
+    this.lastOrganizedAt,
+    this.lastOrganizedOutcome,
     this.legacyFrozen = false,
     this.legacyFreezeReason = '',
   });
@@ -294,6 +481,11 @@ final class MemoryWriterProgress {
   final int running;
   final int blocked;
   final DateTime? lastCompletedAt;
+
+  /// Last durable consolidation attempt/finish time and content-free outcome
+  /// name. Null until a consolidation actually ran for this assistant.
+  final DateTime? lastOrganizedAt;
+  final String? lastOrganizedOutcome;
 
   /// True while the §12 legacy progress freeze blocks automatic learning for
   /// this assistant. Existing legacy progress has no safe mapping to v2
@@ -399,4 +591,106 @@ final class MemoryEngineSourceSnippet {
   final String title;
   final String text;
   final DateTime? at;
+}
+
+/// Content-free metadata about one actual memory selection. Stored locally for
+/// the last-mile diagnostic view; contains no prompts, memory text, raw
+/// responses, source ids or credentials.
+final class MemorySelectionMeta {
+  const MemorySelectionMeta({
+    required this.at,
+    required this.outcome,
+    this.instructionCount = 0,
+    this.factCount = 0,
+    this.claimCount = 0,
+    this.coreContextCount = 0,
+    this.itemCount = 0,
+    this.estimatedTokens = 0,
+    this.usedRecentContinuity = false,
+    this.usedCoreContext = false,
+    this.clarified = false,
+    this.permissionExcluded = false,
+    this.budgetExcluded = false,
+    this.truncated = false,
+  });
+
+  final DateTime at;
+
+  /// selected, clarified, empty, denied, unavailable, zero_budget.
+  final String outcome;
+  final int instructionCount;
+  final int factCount;
+  final int claimCount;
+  final int coreContextCount;
+  final int itemCount;
+  final int estimatedTokens;
+  final bool usedRecentContinuity;
+  final bool usedCoreContext;
+  final bool clarified;
+  final bool permissionExcluded;
+  final bool budgetExcluded;
+  final bool truncated;
+
+  MemorySelectionMeta withAt(DateTime value) => MemorySelectionMeta(
+    at: value,
+    outcome: outcome,
+    instructionCount: instructionCount,
+    factCount: factCount,
+    claimCount: claimCount,
+    coreContextCount: coreContextCount,
+    itemCount: itemCount,
+    estimatedTokens: estimatedTokens,
+    usedRecentContinuity: usedRecentContinuity,
+    usedCoreContext: usedCoreContext,
+    clarified: clarified,
+    permissionExcluded: permissionExcluded,
+    budgetExcluded: budgetExcluded,
+    truncated: truncated,
+  );
+
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    'at': at.toUtc().millisecondsSinceEpoch,
+    'outcome': outcome,
+    'instructionCount': instructionCount,
+    'factCount': factCount,
+    'claimCount': claimCount,
+    'coreContextCount': coreContextCount,
+    'itemCount': itemCount,
+    'estimatedTokens': estimatedTokens,
+    'usedRecentContinuity': usedRecentContinuity,
+    'usedCoreContext': usedCoreContext,
+    'clarified': clarified,
+    'permissionExcluded': permissionExcluded,
+    'budgetExcluded': budgetExcluded,
+    'truncated': truncated,
+  };
+
+  static MemorySelectionMeta? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final at = raw['at'];
+    final outcome = raw['outcome'];
+    if (at is! int || outcome is! String) return null;
+    int intOf(String key) {
+      final value = raw[key];
+      return value is int && value >= 0 ? value : 0;
+    }
+
+    return MemorySelectionMeta(
+      at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+      outcome: outcome.length <= 32 ? outcome : 'unknown',
+      instructionCount: intOf('instructionCount'),
+      factCount: intOf('factCount'),
+      claimCount: intOf('claimCount'),
+      coreContextCount: intOf('coreContextCount'),
+      itemCount: intOf('itemCount'),
+      estimatedTokens: intOf('estimatedTokens'),
+      usedRecentContinuity: raw['usedRecentContinuity'] == true,
+      usedCoreContext: raw['usedCoreContext'] == true,
+      clarified: raw['clarified'] == true,
+      permissionExcluded: raw['permissionExcluded'] == true,
+      budgetExcluded: raw['budgetExcluded'] == true,
+      truncated: raw['truncated'] == true,
+    );
+  }
 }

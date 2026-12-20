@@ -61,25 +61,49 @@ String buildMemoryClaimPrompt({
     )
     ..writeln(
       rebuild
-          ? 'This is a full rebuild batch $batchIndex of $batchCount over the '
-                'currently valid stored facts.'
+          ? 'This is a full rebuild batch $batchIndex of $batchCount. Focus on '
+                'the facts named in the focus list while using the other listed '
+                'facts as context; a claim may cite verified facts from another '
+                'batch. Return only conclusions this batch should own.'
           : 'This is an incremental update. Focus on the changed facts '
                 '${jsonEncode(focusRefs.toList()..sort())}; other facts are '
                 'context.',
     )
     ..writeln(
-      'A claim from ordinary observations needs at least three independent '
-      'root conversations and three different events. Branch copies, repeated '
-      'pastes and repeated follow-ups in one conversation count as one '
-      'event. Explicit user rules may be recorded as type "rule" from an '
-      'instruction fact.',
+      'Evidence rules by claim type: '
+      'rule = an explicit durable user instruction that applies across tasks, '
+      'with its real scope preserved; never promote a one-off task request to '
+      'a permanent rule. '
+      'preference = a stable tendency inferred from at least three independent '
+      'root conversations and three different events; look across separate '
+      'tasks for a shared decision tendency instead of rewriting each fact as '
+      'its own rule; an explicitly stated long-term preference may cite an '
+      'instruction fact. '
+      'background or project = a directly stated durable fact (kind fact), not '
+      'an observation or guess; one solid direct fact can be enough. '
+      'Do not relabel a plan, preparation or hypothetical as a completed '
+      'outcome.',
+    )
+    ..writeln(
+      'For project claims, integrate related direct facts about the same '
+      'named project, preserve current state, updated values, conditions and '
+      'open questions. Keep a small number of linked project claims rather '
+      'than one huge biography. A newer value replaces an older value only '
+      'when the source clearly says the old value no longer applies. Never '
+      'connect two objects merely because the user mentioned both; require an '
+      'explicit relationship. Do not infer that a pet belongs to a cafe '
+      'without a direct relation.',
+    )
+    ..writeln(
+      'Keep the condition in "when" and concrete counterexamples in '
+      '"exceptions". A qualified tendency must never be stated as an absolute '
+      'ban. Existing claims are context only; do not duplicate an existing '
+      'claim with the same meaning, and do not omit a well-supported new '
+      'tendency merely because an unrelated old claim exists. Never turn an '
+      'assistant suggestion into a user decision.',
     )
     ..writeln(
       'Only these types are allowed: preference, rule, background, project. '
-      'Keep the condition in "when" and counterexamples in "exceptions". '
-      'Never turn an assistant suggestion into a user decision.',
-    )
-    ..writeln(
       'Return only JSON with this exact shape: '
       '{"claims":[{"type":"preference","statement":"...","when":"...",'
       '"exceptions":[],"refs":["f1"],"until":null}]}',

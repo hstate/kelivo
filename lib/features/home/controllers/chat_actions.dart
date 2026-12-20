@@ -3501,6 +3501,7 @@ class ChatActions {
                       contextWindow: memorySpec.contextWindow,
                       maxTokens: owner.maxTokens,
                       maxOutput: memorySpec.maxOutput,
+                      recordSelection: true,
                     );
                 return restacked ?? stripped;
               }
@@ -3529,6 +3530,7 @@ class ChatActions {
                         contextWindow: memorySpec.contextWindow,
                         maxTokens: owner.maxTokens,
                         maxOutput: memorySpec.maxOutput,
+                        recordSelection: true,
                       );
                   if (restacked == null) return '';
                   return isolatedMemoryBlocks(restacked).join('\n\n');

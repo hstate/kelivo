@@ -41,6 +41,22 @@ typedef IsolatedWriterPromptGenerate =
       String? requestId,
     });
 
+final class IsolatedWriterPromptResult {
+  const IsolatedWriterPromptResult(this.text, {this.finishReason});
+
+  final String text;
+  final String? finishReason;
+}
+
+typedef IsolatedWriterPromptGenerateDetailed =
+    Future<IsolatedWriterPromptResult> Function({
+      required ProviderConfig config,
+      required String modelId,
+      required String prompt,
+      String? conversationId,
+      String? requestId,
+    });
+
 /// Host adapter for explicitly isolated R2 installations. Not enabled by the
 /// normal application provider; no old or alternate automatic route is started.
 final class IsolatedMemoryWriter {
@@ -52,6 +68,7 @@ final class IsolatedMemoryWriter {
     required this.assistants,
     required IsolatedWriterGenerate generate,
     this.generatePrompt,
+    this.generatePromptDetailed,
     bool Function()? foreground,
     DateTime Function()? now,
   }) : _foreground = foreground ?? _isForeground,
@@ -137,6 +154,7 @@ final class IsolatedMemoryWriter {
   final SettingsProvider settings;
   final AssistantProvider assistants;
   final IsolatedWriterPromptGenerate? generatePrompt;
+  final IsolatedWriterPromptGenerateDetailed? generatePromptDetailed;
   final bool Function() _foreground;
   late final MemoryWriterSqliteStore store;
   late final MemoryWriterWorker worker;
@@ -654,6 +672,7 @@ final class IsolatedMemoryWriter {
       );
       switch (outcome) {
         case MemoryConsolidationOutcome.applied:
+        case MemoryConsolidationOutcome.partial:
         case MemoryConsolidationOutcome.unchanged:
         case MemoryConsolidationOutcome.noMaterial:
           await store.clearClaimConsolidationBackoff(assistant);
@@ -746,6 +765,7 @@ final class IsolatedMemoryWriter {
           current.id == model.id;
     }
 
+    final detailed = generatePromptDetailed;
     return engine.consolidateClaims(
       assistantId: assistantId,
       permitReady: modelReady,
@@ -755,12 +775,45 @@ final class IsolatedMemoryWriter {
         prompt: prompt,
         conversationId: 'memory-claims-$assistantId',
       ),
+      generateDetailed: detailed == null
+          ? null
+          : (prompt) async {
+              final result = await detailed(
+                config: settings.getProviderConfig(model.provider),
+                modelId: model.id,
+                prompt: prompt,
+                conversationId: 'memory-claims-$assistantId',
+              );
+              return MemoryGeneratedText(
+                result.text,
+                finishReason: result.finishReason,
+              );
+            },
     );
   }
 
   /// Content-free progress of a full claim rebuild for one assistant.
   Future<ClaimRebuildProgress> claimRebuildProgress(String assistantId) =>
       engine.claimRebuildProgress(assistantId: assistantId);
+
+  /// Content-free diagnostic metadata for the latest consolidation run.
+  Future<MemorySelectionMeta?> lastSelectionMeta(String assistantId) async {
+    try {
+      return await engine.lastSelectionMeta(assistantId: assistantId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<MemoryConsolidationDiagnostic?> consolidationDiagnostic(
+    String assistantId,
+  ) async {
+    try {
+      return await engine.claimRebuildDiagnostic(assistantId: assistantId);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Explicit user-invoked full rebuild over existing legal memory only.
   /// Batch completion is durable; cancelling or failing keeps finished batches
@@ -785,6 +838,7 @@ final class IsolatedMemoryWriter {
           current.id == model.id;
     }
 
+    final detailed = generatePromptDetailed;
     return engine.consolidateClaims(
       assistantId: assistantId,
       rebuild: true,
@@ -798,6 +852,20 @@ final class IsolatedMemoryWriter {
         prompt: prompt,
         conversationId: 'memory-claims-$assistantId',
       ),
+      generateDetailed: detailed == null
+          ? null
+          : (prompt) async {
+              final result = await detailed(
+                config: settings.getProviderConfig(model.provider),
+                modelId: model.id,
+                prompt: prompt,
+                conversationId: 'memory-claims-$assistantId',
+              );
+              return MemoryGeneratedText(
+                result.text,
+                finishReason: result.finishReason,
+              );
+            },
     );
   }
 
@@ -819,11 +887,19 @@ final class IsolatedMemoryWriter {
     int? maxTokens,
     int? maxOutput,
     int? memoryBudgetTokens,
+    bool recordSelection = false,
   }) async {
     // Optional memory never decides whether chat works.
     if (_disposed ||
         chat.isTemporaryConversation(stream) ||
         _manualAccess(stream, assistant) == null) {
+      if (recordSelection) {
+        await engine.recordEmptySelection(
+          assistantId: assistant,
+          outcome: 'unavailable',
+          permissionExcluded: true,
+        );
+      }
       return null;
     }
     final selection = await selectMemoryBlockForHostRequest(
@@ -838,6 +914,7 @@ final class IsolatedMemoryWriter {
       maxOutput: maxOutput,
       memoryBudgetTokens: memoryBudgetTokens,
       temporaryStreams: chat.temporaryConversationIds,
+      recordSelection: recordSelection,
     );
     if (selection.outcome == MemoryBlockOutcome.unavailable) {
       // Content-free reason code only; the host request is still complete.
