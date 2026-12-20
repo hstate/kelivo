@@ -55,6 +55,8 @@ class _IsolatedLearnedMemorySectionState
   bool _rebuilding = false;
   bool _cancelRebuildRequested = false;
   ClaimRebuildProgress? _rebuildProgress;
+  MemoryConsolidationDiagnostic? _diagnostic;
+  MemorySelectionMeta? _selectionMeta;
   String? _loadingSourcesId;
   int _sourcesSerial = 0;
   int _reloadSerial = 0;
@@ -92,6 +94,8 @@ class _IsolatedLearnedMemorySectionState
       _claims = const [];
       _claimsCursor = null;
       _loadingMoreClaims = false;
+      _diagnostic = null;
+      _selectionMeta = null;
       _unavailable = false;
     }
     // Cancel any rebuild started for the previous inputs. Bumping the serial is
@@ -103,6 +107,8 @@ class _IsolatedLearnedMemorySectionState
     _cancelRebuildRequested = false;
     _working = false;
     _rebuildProgress = null;
+    _diagnostic = null;
+    _selectionMeta = null;
     _reload();
   }
 
@@ -145,6 +151,8 @@ class _IsolatedLearnedMemorySectionState
           _claims = const [];
           _claimsCursor = null;
           _rebuildProgress = null;
+          _diagnostic = null;
+          _selectionMeta = null;
           _unavailable = false;
           _loading = false;
         });
@@ -192,6 +200,22 @@ class _IsolatedLearnedMemorySectionState
       } catch (_) {
         rebuildProgress = null;
       }
+      MemoryConsolidationDiagnostic? diagnostic;
+      try {
+        diagnostic = await pipeline.isolatedConsolidationDiagnostic(
+          assistantId: assistantId,
+        );
+      } catch (_) {
+        diagnostic = null;
+      }
+      MemorySelectionMeta? selectionMeta;
+      try {
+        selectionMeta = await pipeline.isolatedLastSelectionMeta(
+          assistantId: assistantId,
+        );
+      } catch (_) {
+        selectionMeta = null;
+      }
       if (!mounted ||
           serial != _reloadSerial ||
           widget.assistantId != assistantId) {
@@ -212,6 +236,8 @@ class _IsolatedLearnedMemorySectionState
                 ? recall.claims.last.id
                 : null);
         _rebuildProgress = rebuildProgress;
+        _diagnostic = diagnostic;
+        _selectionMeta = selectionMeta;
         _unavailable = unavailable;
         _loading = false;
       });
@@ -230,6 +256,8 @@ class _IsolatedLearnedMemorySectionState
         _claimsCursor = null;
         _loadingMoreClaims = false;
         _rebuildProgress = null;
+        _diagnostic = null;
+        _selectionMeta = null;
         _unavailable = true;
         _loading = false;
       });
@@ -419,20 +447,36 @@ class _IsolatedLearnedMemorySectionState
       outcome = MemoryConsolidationOutcome.failed;
     }
     if (!isStillCurrent()) return;
+    MemoryConsolidationDiagnostic? diag;
+    try {
+      diag = await pipeline.isolatedConsolidationDiagnostic(
+        assistantId: assistantId,
+      );
+    } catch (_) {
+      diag = null;
+    }
     final message = switch (outcome) {
-      MemoryConsolidationOutcome.applied => l10n.memoryInsightsRebuildDone,
+      MemoryConsolidationOutcome.applied =>
+        diag?.errorCode == 'no_new_claims'
+            ? l10n.memoryInsightsNoNewClaims
+            : l10n.memoryInsightsRebuildDone,
+      MemoryConsolidationOutcome.partial => l10n.memoryInsightsPartialDone,
       MemoryConsolidationOutcome.unchanged =>
-        l10n.memoryInsightsConsolidateUnchanged,
+        diag?.errorCode == 'no_new_changes'
+            ? l10n.memoryInsightsConsolidateUnchanged
+            : l10n.memoryInsightsNoNewClaims,
       MemoryConsolidationOutcome.noMaterial =>
         l10n.memoryInsightsConsolidateNoMaterial,
       MemoryConsolidationOutcome.stale => l10n.memoryInsightsConsolidateStale,
-      MemoryConsolidationOutcome.failed => l10n.memoryInsightsRebuildFailed,
+      MemoryConsolidationOutcome.failed =>
+        _diagnosticMessage(l10n, diag) ?? l10n.memoryInsightsRebuildFailed,
       MemoryConsolidationOutcome.denied => l10n.memoryInsightsConsolidateDenied,
       MemoryConsolidationOutcome.cancelled =>
         l10n.memoryInsightsRebuildCancelled,
     };
     final type = switch (outcome) {
       MemoryConsolidationOutcome.applied => NotificationType.success,
+      MemoryConsolidationOutcome.partial => NotificationType.info,
       MemoryConsolidationOutcome.failed => NotificationType.error,
       MemoryConsolidationOutcome.stale ||
       MemoryConsolidationOutcome.cancelled => NotificationType.warning,
@@ -450,6 +494,101 @@ class _IsolatedLearnedMemorySectionState
   void _requestCancelRebuild() {
     if (!_rebuilding || _cancelRebuildRequested) return;
     setState(() => _cancelRebuildRequested = true);
+  }
+
+  String? _diagnosticMessage(
+    AppLocalizations l10n,
+    MemoryConsolidationDiagnostic? diagnostic,
+  ) {
+    if (diagnostic == null) return null;
+    final code = diagnostic.errorCode;
+    return switch (code) {
+      'model_call_failed' ||
+      'model_timeout' ||
+      'model_refused' => l10n.memoryInsightsDiagModel,
+      'empty_content' => l10n.memoryInsightsDiagEmpty,
+      'truncated_output' => l10n.memoryInsightsDiagTruncated,
+      'invalid_response_json' ||
+      'invalid_response_envelope' ||
+      'response_too_long' => l10n.memoryInsightsDiagFormat,
+      'candidates_rejected' => l10n.memoryInsightsDiagEvidence,
+      'partial_candidates_rejected' => l10n.memoryInsightsPartialDone,
+      'forbidden_text' => l10n.memoryInsightsDiagForbidden,
+      'stale_dependencies' => l10n.memoryInsightsConsolidateStale,
+      'save_failed' ||
+      'commit_failed' ||
+      'input_read_failed' => l10n.memoryInsightsDiagSave,
+      'permission_denied' => l10n.memoryInsightsConsolidateDenied,
+      'no_material' => l10n.memoryInsightsConsolidateNoMaterial,
+      'no_new_changes' => l10n.memoryInsightsConsolidateUnchanged,
+      'no_new_claims' => l10n.memoryInsightsNoNewClaims,
+      'cancelled' => l10n.memoryInsightsRebuildCancelled,
+      'applied' || 'batch_saved' => null,
+      _ => null,
+    };
+  }
+
+  Future<void> _organizeNow() async {
+    final l10n = AppLocalizations.of(context)!;
+    final pipeline = readMemoryPipelineSafely(context);
+    if (pipeline == null ||
+        !pipeline.usesIsolatedWriter ||
+        _working ||
+        _rebuilding) {
+      return;
+    }
+    if (!widget.memoryEnabled ||
+        !widget.autoLearningEnabled ||
+        (widget.memoryModelId?.trim() ?? '').isEmpty) {
+      _showOutcome(
+        l10n.memoryInsightsConsolidateDenied,
+        type: NotificationType.warning,
+      );
+      return;
+    }
+    final assistantId = widget.assistantId;
+    setState(() => _working = true);
+    MemoryConsolidationOutcome outcome;
+    try {
+      outcome = await pipeline.organizeIsolatedNow(assistantId: assistantId);
+    } catch (_) {
+      outcome = MemoryConsolidationOutcome.failed;
+    }
+    if (!mounted || widget.assistantId != assistantId) return;
+    MemoryConsolidationDiagnostic? diag;
+    try {
+      diag = await pipeline.isolatedConsolidationDiagnostic(
+        assistantId: assistantId,
+      );
+    } catch (_) {
+      diag = null;
+    }
+    if (!mounted || widget.assistantId != assistantId) return;
+    final message = switch (outcome) {
+      MemoryConsolidationOutcome.applied => l10n.memoryInsightsConsolidateDone,
+      MemoryConsolidationOutcome.partial => l10n.memoryInsightsPartialDone,
+      MemoryConsolidationOutcome.unchanged =>
+        diag?.errorCode == 'no_new_changes'
+            ? l10n.memoryInsightsConsolidateUnchanged
+            : l10n.memoryInsightsNoNewClaims,
+      MemoryConsolidationOutcome.noMaterial =>
+        l10n.memoryInsightsConsolidateNoMaterial,
+      MemoryConsolidationOutcome.stale => l10n.memoryInsightsConsolidateStale,
+      MemoryConsolidationOutcome.failed =>
+        _diagnosticMessage(l10n, diag) ?? l10n.memoryInsightsConsolidateFailed,
+      MemoryConsolidationOutcome.denied => l10n.memoryInsightsConsolidateDenied,
+      MemoryConsolidationOutcome.cancelled =>
+        l10n.memoryInsightsRebuildCancelled,
+    };
+    final type = switch (outcome) {
+      MemoryConsolidationOutcome.applied => NotificationType.success,
+      MemoryConsolidationOutcome.partial => NotificationType.info,
+      MemoryConsolidationOutcome.failed => NotificationType.error,
+      _ => NotificationType.info,
+    };
+    _showOutcome(message, type: type);
+    setState(() => _working = false);
+    await _reload();
   }
 
   Future<void> _removeRecentDiscussion(MemoryContinuityCandidate item) async {
@@ -1018,14 +1157,7 @@ class _IsolatedLearnedMemorySectionState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      text,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.4,
-                        color: cs.onSurface.withValues(alpha: 0.9),
-                      ),
-                    ),
+                    _ExpandableEntryText(text: text),
                     if (details.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       for (final detail in details)
@@ -1049,39 +1181,72 @@ class _IsolatedLearnedMemorySectionState
           const SizedBox(height: 2),
           Align(
             alignment: Alignment.centerRight,
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 4,
-              runSpacing: 2,
-              children: [
+            child: PopupMenuButton<_EntryAction>(
+              tooltip: l10n.messageMoreSheetTitle,
+              enabled: !_working && !sourcesLoading,
+              onSelected: (action) {
+                switch (action) {
+                  case _EntryAction.sources:
+                    onSources?.call();
+                  case _EntryAction.edit:
+                    onEdit?.call();
+                  case _EntryAction.forget:
+                    onForget?.call();
+                  case _EntryAction.delete:
+                    onDelete?.call();
+                }
+              },
+              itemBuilder: (_) => [
                 if (onSources != null && widget.historyEnabled)
-                  TextButton(
-                    onPressed: _working || sourcesLoading ? null : onSources,
-                    child: sourcesLoading
-                        ? const SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(l10n.memoryInsightsSourcesButton),
+                  PopupMenuItem(
+                    value: _EntryAction.sources,
+                    child: Text(l10n.memoryInsightsSourcesButton),
                   ),
-                TextButton(
-                  onPressed: _working ? null : onEdit,
+                PopupMenuItem(
+                  value: _EntryAction.edit,
                   child: Text(l10n.memoryEntryActionEdit),
                 ),
                 if (onForget != null)
-                  TextButton(
-                    onPressed: _working ? null : onForget,
+                  PopupMenuItem(
+                    value: _EntryAction.forget,
                     child: Text(l10n.memoryInsightsForgetButton),
                   ),
-                TextButton(
-                  onPressed: _working ? null : onDelete,
+                PopupMenuItem(
+                  value: _EntryAction.delete,
                   child: Text(
                     l10n.memoryEntryActionDelete,
                     style: TextStyle(color: cs.error),
                   ),
                 ),
               ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (sourcesLoading)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(
+                        Lucide.Ellipsis,
+                        size: 16,
+                        color: cs.onSurface.withValues(alpha: 0.66),
+                      ),
+                    const SizedBox(width: 3),
+                    Text(
+                      l10n.memoryEntryActionMore,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurface.withValues(alpha: 0.68),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -1104,36 +1269,22 @@ class _IsolatedLearnedMemorySectionState
     );
   }
 
-  Widget _group(BuildContext context, String label, List<Widget> entries) {
-    if (entries.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 6),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: AppFontWeights.semibold,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.68),
-              ),
-            ),
-          ),
-          MemorySectionCard(
-            children: [
-              for (var i = 0; i < entries.length; i++) ...[
-                if (i > 0) const Divider(height: 1, indent: 12, endIndent: 12),
-                entries[i],
-              ],
-            ],
-          ),
-        ],
-      ),
+  Widget _group(
+    BuildContext context,
+    String label,
+    List<Widget> entries, {
+    String? emptyText,
+    bool hasMore = false,
+    bool initiallyExpanded = true,
+  }) {
+    if (entries.isEmpty && emptyText == null) return const SizedBox.shrink();
+    return _MemoryGroup(
+      key: ValueKey(label),
+      label: label,
+      entries: entries,
+      emptyText: emptyText,
+      hasMore: hasMore,
+      initiallyExpanded: initiallyExpanded,
     );
   }
 
@@ -1551,7 +1702,13 @@ class _IsolatedLearnedMemorySectionState
     if (_unavailable) {
       return l10n.memoryInsightsUnavailable;
     }
-    switch (_progress?.activity ?? MemoryWriterActivity.idle) {
+    final progress = _progress;
+    if (progress == null) {
+      return _loading
+          ? l10n.memoryInsightsStatusLoading
+          : l10n.memoryInsightsStatusReadFailed;
+    }
+    switch (progress.activity) {
       case MemoryWriterActivity.running:
         return l10n.memoryInsightsStatusRunning;
       case MemoryWriterActivity.waiting:
@@ -1559,8 +1716,33 @@ class _IsolatedLearnedMemorySectionState
       case MemoryWriterActivity.blocked:
         return l10n.memoryInsightsStatusBlocked;
       case MemoryWriterActivity.idle:
-        return l10n.memoryInsightsStatusIdle;
+        return progress.lastCompletedAt == null
+            ? l10n.memoryInsightsStatusNotStarted
+            : l10n.memoryInsightsStatusIdleDone;
     }
+  }
+
+  String _organizedStatusText(AppLocalizations l10n) {
+    final diagnostic = _diagnostic;
+    if (diagnostic == null) return l10n.memoryInsightsOrganizedNever;
+    final code = diagnostic.errorCode;
+    if (code == 'applied' || code == 'batch_saved') {
+      return l10n.memoryInsightsOrganizedDone;
+    }
+    if (code == 'no_new_changes' || code == 'no_new_claims') {
+      return l10n.memoryInsightsOrganizedNoNew;
+    }
+    if (code == 'cancelled') {
+      return l10n.memoryInsightsRebuildCancelled;
+    }
+    if (code == 'partial_candidates_rejected') {
+      return l10n.memoryInsightsPartialDone;
+    }
+    if (code == 'no_material') return l10n.memoryInsightsConsolidateNoMaterial;
+    if (code == 'permission_denied') {
+      return l10n.memoryInsightsConsolidateDenied;
+    }
+    return l10n.memoryInsightsOrganizedFailed;
   }
 
   String _formatWhen(BuildContext context, DateTime value) {
@@ -1624,6 +1806,21 @@ class _IsolatedLearnedMemorySectionState
     final modelLabel = model.isEmpty ? l10n.memorySettingsModelUnset : model;
     final status = _statusText(l10n);
     final last = _progress?.lastCompletedAt;
+    final organizedAt = _progress?.lastOrganizedAt ?? _diagnostic?.at;
+    final diagnostic = _diagnostic;
+    final diagText = _diagnosticMessage(l10n, diagnostic);
+    final batchInfo =
+        diagnostic != null &&
+            diagnostic.batchTotal > 0 &&
+            diagnostic.errorCode != 'applied' &&
+            diagnostic.errorCode != 'batch_saved'
+        ? l10n.memoryInsightsDiagBatch(
+            diagnostic.batchIndex + 1 > diagnostic.batchTotal
+                ? diagnostic.batchTotal
+                : diagnostic.batchIndex + 1,
+            diagnostic.batchTotal,
+          )
+        : null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
       child: MemorySectionCard(
@@ -1643,23 +1840,114 @@ class _IsolatedLearnedMemorySectionState
           ),
           if (last != null) ...[
             const Divider(height: 1, indent: 12, endIndent: 12),
+            _statusRow(
+              context,
+              label: l10n.memoryInsightsLastCompletedLabel,
+              value: _formatWhen(context, last),
+            ),
+          ],
+          const Divider(height: 1, indent: 12, endIndent: 12),
+          _statusRow(
+            context,
+            label: l10n.memoryInsightsOrganizedLabel,
+            value: _organizedStatusText(l10n),
+          ),
+          if (organizedAt != null) ...[
+            const Divider(height: 1, indent: 12, endIndent: 12),
+            _statusRow(
+              context,
+              label: l10n.memoryInsightsLastOrganizedLabel,
+              value: _formatWhen(context, organizedAt),
+            ),
+          ],
+          if (diagText != null || batchInfo != null) ...[
+            const Divider(height: 1, indent: 12, endIndent: 12),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-              child: Text(
-                l10n.memoryInsightsStatusLastCompleted(
-                  _formatWhen(context, last),
-                ),
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.58),
-                ),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (diagText != null)
+                    Text(
+                      diagText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.error.withValues(alpha: 0.86),
+                      ),
+                    ),
+                  if (batchInfo != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        batchInfo,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: 0.58),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ],
+          const Divider(height: 1, indent: 12, endIndent: 12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            child: _selectionSummary(context, l10n),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _selectionSummary(BuildContext context, AppLocalizations l10n) {
+    final cs = Theme.of(context).colorScheme;
+    final meta = _selectionMeta;
+    final style = TextStyle(
+      fontSize: 12,
+      height: 1.4,
+      color: cs.onSurface.withValues(alpha: 0.7),
+    );
+    if (meta == null) {
+      return Text(l10n.memoryInsightsSelectionNone, style: style);
+    }
+    final hasBlock =
+        meta.itemCount > 0 &&
+        (meta.outcome == 'selected' || meta.outcome == 'clarified');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.memoryInsightsSelectionTitle,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: AppFontWeights.semibold,
+            color: cs.onSurface.withValues(alpha: 0.68),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          hasBlock
+              ? l10n.memoryInsightsSelectionSummary(
+                  meta.instructionCount,
+                  meta.factCount,
+                  meta.claimCount,
+                  meta.usedRecentContinuity ? 1 : 0,
+                  meta.coreContextCount,
+                )
+              : l10n.memoryInsightsSelectionEmpty,
+          style: style,
+        ),
+        if (meta.clarified)
+          Text(l10n.memoryInsightsSelectionClarify, style: style),
+        if (meta.permissionExcluded || meta.budgetExcluded)
+          Text(l10n.memoryInsightsSelectionExcluded, style: style),
+      ],
     );
   }
 
@@ -1683,6 +1971,11 @@ class _IsolatedLearnedMemorySectionState
         .toList();
     final hasEntries =
         explicit.isNotEmpty || learned.isNotEmpty || claimEntries.isNotEmpty;
+    final canMaintain =
+        widget.memoryEnabled &&
+        widget.autoLearningEnabled &&
+        (widget.memoryModelId?.trim() ?? '').isNotEmpty &&
+        !_unavailable;
     final Widget body;
     if (_unavailable) {
       body = _messageCard(context, l10n.memoryInsightsUnavailable);
@@ -1697,17 +1990,22 @@ class _IsolatedLearnedMemorySectionState
           ),
         ),
       );
-    } else if (!hasEntries) {
-      body = _messageCard(context, l10n.memoryInsightsEmpty);
     } else {
       body = Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _group(context, l10n.memoryInsightsExplicitSection, explicit),
-            _group(context, l10n.memoryInsightsLearnedSection, learned),
-            _group(context, l10n.memoryInsightsClaimsSection, claimEntries),
+            // Synthesized cognition is first and always visible, including its
+            // explicit empty/failed state; raw facts no longer bury it.
+            _group(
+              context,
+              l10n.memoryInsightsClaimsSection,
+              claimEntries,
+              emptyText: l10n.memoryInsightsClaimsEmpty,
+              hasMore: _claimsCursor != null,
+              initiallyExpanded: true,
+            ),
             if (_claimsCursor != null)
               Align(
                 alignment: Alignment.centerLeft,
@@ -1718,6 +2016,19 @@ class _IsolatedLearnedMemorySectionState
                   child: Text(l10n.contextOperationsLoadMore),
                 ),
               ),
+            _group(
+              context,
+              l10n.memoryInsightsExplicitSection,
+              explicit,
+              initiallyExpanded: false,
+            ),
+            _group(
+              context,
+              l10n.memoryInsightsLearnedSection,
+              learned,
+              initiallyExpanded: false,
+            ),
+            if (!hasEntries) _messageCard(context, l10n.memoryInsightsEmpty),
           ],
         ),
       );
@@ -1782,44 +2093,14 @@ class _IsolatedLearnedMemorySectionState
             ),
           ),
           const SizedBox(height: 4),
-          _statusCard(context, l10n),
-          IsolatedLegacyFreezeNotice(
-            assistantId: widget.assistantId,
-            reloadToken: _reloadSerial,
-            onChanged: _refreshAfterLegacyFreeze,
-          ),
-          if (!_loading && !_rebuilding && (_progress?.blocked ?? 0) > 0)
+          if (_working && !_rebuilding)
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 4,
-                  runSpacing: 2,
-                  children: [
-                    TextButton.icon(
-                      onPressed: _working ? null : _retryBlockedWriter,
-                      icon: const Icon(Lucide.RefreshCw, size: 15),
-                      label: Text(l10n.retry),
-                    ),
-                    TextButton.icon(
-                      onPressed: _working ? null : _skipBlockedWriter,
-                      icon: const Icon(Lucide.CircleStop, size: 15),
-                      label: Text(l10n.scheduledTasksSkip),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (_working)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
               child: LinearProgressIndicator(minHeight: 2),
             ),
           if (_rebuilding)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
               child: Text(
                 _cancelRebuildRequested
                     ? l10n.memoryInsightsRebuildCancelling
@@ -1856,8 +2137,38 @@ class _IsolatedLearnedMemorySectionState
           const SizedBox(height: 4),
           body,
           const SizedBox(height: 4),
-          if (!_loading) _reviewSection(context, l10n),
           if (!_loading) _recentSection(context, l10n),
+          if (!_loading) _reviewSection(context, l10n),
+          if (!_loading) _statusCard(context, l10n),
+          IsolatedLegacyFreezeNotice(
+            assistantId: widget.assistantId,
+            reloadToken: _reloadSerial,
+            onChanged: _refreshAfterLegacyFreeze,
+          ),
+          if (!_loading && !_rebuilding && (_progress?.blocked ?? 0) > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 4,
+                  runSpacing: 2,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _working ? null : _retryBlockedWriter,
+                      icon: const Icon(Lucide.RefreshCw, size: 15),
+                      label: Text(l10n.retry),
+                    ),
+                    TextButton.icon(
+                      onPressed: _working ? null : _skipBlockedWriter,
+                      icon: const Icon(Lucide.CircleStop, size: 15),
+                      label: Text(l10n.scheduledTasksSkip),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (_rebuilding)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
@@ -1876,11 +2187,7 @@ class _IsolatedLearnedMemorySectionState
                 ),
               ),
             )
-          else if ((hasEntries && !_unavailable) ||
-              (widget.memoryEnabled &&
-                  widget.autoLearningEnabled &&
-                  (widget.memoryModelId?.trim() ?? '').isNotEmpty &&
-                  !_unavailable))
+          else if (canMaintain)
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
               child: Align(
@@ -1890,26 +2197,46 @@ class _IsolatedLearnedMemorySectionState
                   spacing: 4,
                   runSpacing: 2,
                   children: [
-                    if (widget.memoryEnabled &&
-                        widget.autoLearningEnabled &&
-                        (widget.memoryModelId?.trim() ?? '').isNotEmpty &&
-                        !_unavailable)
-                      TextButton.icon(
-                        onPressed: _working ? null : _rebuildClaims,
-                        icon: const Icon(Lucide.RotateCcw, size: 15),
-                        label: Text(l10n.memoryInsightsRebuildButton),
-                      ),
-                    if (hasEntries && !_unavailable)
-                      TextButton.icon(
-                        onPressed: _working ? null : _clearAutomatic,
-                        icon: const Icon(Lucide.Trash2, size: 15),
-                        label: Text(l10n.memoryInsightsClearAutomatic),
-                        style: TextButton.styleFrom(foregroundColor: cs.error),
-                      ),
+                    TextButton.icon(
+                      onPressed: _working ? null : _organizeNow,
+                      icon: const Icon(Lucide.Sparkles, size: 15),
+                      label: Text(l10n.memoryInsightsOrganizeNow),
+                    ),
+                    TextButton.icon(
+                      onPressed: _working ? null : _rebuildClaims,
+                      icon: const Icon(Lucide.RotateCcw, size: 15),
+                      label: Text(l10n.memoryInsightsRebuildButton),
+                    ),
                   ],
                 ),
               ),
             ),
+          if (!_loading && hasEntries && !_unavailable) ...[
+            const SizedBox(height: 4),
+            MemorySectionCard(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              children: [
+                Text(
+                  l10n.memoryInsightsAdvanced,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: AppFontWeights.semibold,
+                    color: cs.onSurface.withValues(alpha: 0.62),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _working ? null : _clearAutomatic,
+                    icon: const Icon(Lucide.Trash2, size: 15),
+                    label: Text(l10n.memoryInsightsClearAutomatic),
+                    style: TextButton.styleFrom(foregroundColor: cs.error),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -2400,6 +2727,173 @@ class _MemorySourcesDialog extends StatelessWidget {
           child: Text(l10n.commonClose),
         ),
       ],
+    );
+  }
+}
+
+enum _EntryAction { sources, edit, forget, delete }
+
+class _ExpandableEntryText extends StatefulWidget {
+  const _ExpandableEntryText({required this.text});
+
+  final String text;
+
+  @override
+  State<_ExpandableEntryText> createState() => _ExpandableEntryTextState();
+}
+
+class _ExpandableEntryTextState extends State<_ExpandableEntryText> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final long = widget.text.length > 90;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.text,
+          maxLines: long && !_expanded ? 2 : null,
+          overflow: long && !_expanded ? TextOverflow.ellipsis : null,
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.4,
+            color: cs.onSurface.withValues(alpha: 0.9),
+          ),
+        ),
+        if (long)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                minimumSize: const Size(0, 26),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                _expanded
+                    ? l10n.codeBlockCollapseButton
+                    : l10n.codeBlockExpandButton,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MemoryGroup extends StatefulWidget {
+  const _MemoryGroup({
+    super.key,
+    required this.label,
+    required this.entries,
+    this.emptyText,
+    this.hasMore = false,
+    this.initiallyExpanded = true,
+  });
+
+  final String label;
+  final List<Widget> entries;
+  final String? emptyText;
+  final bool hasMore;
+  final bool initiallyExpanded;
+
+  @override
+  State<_MemoryGroup> createState() => _MemoryGroupState();
+}
+
+class _MemoryGroupState extends State<_MemoryGroup> {
+  static const int _previewCount = 2;
+  late bool _expanded = widget.initiallyExpanded;
+  bool _showAll = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final entries = widget.entries;
+    final countLabel =
+        '${widget.label} (${entries.length}${widget.hasMore ? '+' : ''})';
+    final visible = !_expanded
+        ? const <Widget>[]
+        : _showAll || entries.length <= _previewCount
+        ? entries
+        : entries.take(_previewCount).toList(growable: false);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      countLabel,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: AppFontWeights.semibold,
+                        color: cs.onSurface.withValues(alpha: 0.68),
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _expanded ? Lucide.ChevronDown : Lucide.ChevronRight,
+                    size: 15,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            if (entries.isEmpty)
+              MemorySectionCard(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    child: Text(
+                      widget.emptyText ?? '',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.45,
+                        color: cs.onSurface.withValues(alpha: 0.66),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              MemorySectionCard(
+                children: [
+                  for (var i = 0; i < visible.length; i++) ...[
+                    if (i > 0)
+                      const Divider(height: 1, indent: 12, endIndent: 12),
+                    visible[i],
+                  ],
+                ],
+              ),
+            if (entries.length > _previewCount)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => setState(() => _showAll = !_showAll),
+                  child: Text(
+                    _showAll ? l10n.statsPageShowLess : l10n.logViewerShowMore,
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }

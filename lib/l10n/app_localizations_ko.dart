@@ -20804,4 +20804,123 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get memoryInsightsLegacyFreezeAction => '이후 새 메시지만 학습';
+
+  @override
+  String get memoryInsightsPartialDone =>
+      'Some conclusions were saved; other candidates lacked valid evidence or failed validation.';
+
+  @override
+  String get memoryInsightsNoNewClaims =>
+      'This organization pass produced no new inferred conclusions.';
+
+  @override
+  String get memoryInsightsDiagModel =>
+      'No usable memory-model response was received. Check the model configuration or network and try again.';
+
+  @override
+  String get memoryInsightsDiagEmpty =>
+      'The memory model returned empty content; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagTruncated =>
+      'The memory model output was truncated; this run was not committed. Try again.';
+
+  @override
+  String get memoryInsightsDiagFormat =>
+      'The memory-model response format could not be parsed; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagEvidence =>
+      'Proposed conclusions lacked valid evidence or failed validation; existing conclusions remain.';
+
+  @override
+  String get memoryInsightsDiagForbidden =>
+      'The model output contained content that cannot be persisted; nothing was written.';
+
+  @override
+  String get memoryInsightsDiagSave =>
+      'Reading material or saving cognition failed; existing conclusions remain.';
+
+  @override
+  String get memoryInsightsStatusLoading => 'Reading learning status…';
+
+  @override
+  String get memoryInsightsStatusReadFailed =>
+      'Could not read learning status. Refresh to try again.';
+
+  @override
+  String get memoryInsightsStatusNotStarted =>
+      'No new conversation has been learned yet';
+
+  @override
+  String get memoryInsightsStatusIdleDone => 'Processed; currently idle';
+
+  @override
+  String get memoryInsightsOrganizedLabel => 'Cognition organization';
+
+  @override
+  String get memoryInsightsOrganizedNever => 'Not run yet';
+
+  @override
+  String get memoryInsightsOrganizedDone => 'Completed';
+
+  @override
+  String get memoryInsightsOrganizedNoNew => 'No new conclusions';
+
+  @override
+  String get memoryInsightsOrganizedFailed => 'Failed';
+
+  @override
+  String get memoryInsightsLastCompletedLabel => 'Last learned';
+
+  @override
+  String get memoryInsightsLastOrganizedLabel => 'Last organized';
+
+  @override
+  String memoryInsightsDiagBatch(int index, int total) {
+    return 'Reached batch $index of $total';
+  }
+
+  @override
+  String get memoryInsightsSelectionNone =>
+      'No actual outbound memory selection has been recorded yet.';
+
+  @override
+  String get memoryInsightsSelectionTitle => 'Latest actual memory selection';
+
+  @override
+  String get memoryInsightsSelectionEmpty =>
+      'The latest actual send injected no memory.';
+
+  @override
+  String memoryInsightsSelectionSummary(
+    int instructions,
+    int facts,
+    int claims,
+    int recent,
+    int core,
+  ) {
+    return '$instructions long-term instructions · $facts facts · $claims conclusions · $recent recent continuity · $core core-context parts';
+  }
+
+  @override
+  String get memoryInsightsSelectionClarify =>
+      'This request asked for clarification because candidates were ambiguous.';
+
+  @override
+  String get memoryInsightsSelectionExcluded =>
+      'Some material was not injected because of permission, validity or budget.';
+
+  @override
+  String get memoryInsightsClaimsEmpty =>
+      'No stable inferred conclusions yet. They form gradually from explicit facts and evidence across conversations.';
+
+  @override
+  String get memoryInsightsOrganizeNow => 'Organize now';
+
+  @override
+  String get memoryInsightsAdvanced => 'Advanced';
+
+  @override
+  String get memoryEntryActionMore => 'More';
 }

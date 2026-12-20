@@ -37006,6 +37006,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Learn new messages only'**
   String get memoryInsightsLegacyFreezeAction;
+
+  /// memoryInsightsPartialDone (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Some conclusions were saved; other candidates lacked valid evidence or failed validation.'**
+  String get memoryInsightsPartialDone;
+
+  /// memoryInsightsNoNewClaims (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'This organization pass produced no new inferred conclusions.'**
+  String get memoryInsightsNoNewClaims;
+
+  /// memoryInsightsDiagModel (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'No usable memory-model response was received. Check the model configuration or network and try again.'**
+  String get memoryInsightsDiagModel;
+
+  /// memoryInsightsDiagEmpty (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'The memory model returned empty content; nothing was written.'**
+  String get memoryInsightsDiagEmpty;
+
+  /// memoryInsightsDiagTruncated (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'The memory model output was truncated; this run was not committed. Try again.'**
+  String get memoryInsightsDiagTruncated;
+
+  /// memoryInsightsDiagFormat (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'The memory-model response format could not be parsed; nothing was written.'**
+  String get memoryInsightsDiagFormat;
+
+  /// memoryInsightsDiagEvidence (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Proposed conclusions lacked valid evidence or failed validation; existing conclusions remain.'**
+  String get memoryInsightsDiagEvidence;
+
+  /// memoryInsightsDiagForbidden (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'The model output contained content that cannot be persisted; nothing was written.'**
+  String get memoryInsightsDiagForbidden;
+
+  /// memoryInsightsDiagSave (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Reading material or saving cognition failed; existing conclusions remain.'**
+  String get memoryInsightsDiagSave;
+
+  /// memoryInsightsStatusLoading (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Reading learning status…'**
+  String get memoryInsightsStatusLoading;
+
+  /// memoryInsightsStatusReadFailed (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read learning status. Refresh to try again.'**
+  String get memoryInsightsStatusReadFailed;
+
+  /// memoryInsightsStatusNotStarted (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'No new conversation has been learned yet'**
+  String get memoryInsightsStatusNotStarted;
+
+  /// memoryInsightsStatusIdleDone (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Processed; currently idle'**
+  String get memoryInsightsStatusIdleDone;
+
+  /// memoryInsightsOrganizedLabel (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Cognition organization'**
+  String get memoryInsightsOrganizedLabel;
+
+  /// memoryInsightsOrganizedNever (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Not run yet'**
+  String get memoryInsightsOrganizedNever;
+
+  /// memoryInsightsOrganizedDone (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get memoryInsightsOrganizedDone;
+
+  /// memoryInsightsOrganizedNoNew (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'No new conclusions'**
+  String get memoryInsightsOrganizedNoNew;
+
+  /// memoryInsightsOrganizedFailed (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get memoryInsightsOrganizedFailed;
+
+  /// memoryInsightsLastCompletedLabel (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Last learned'**
+  String get memoryInsightsLastCompletedLabel;
+
+  /// memoryInsightsLastOrganizedLabel (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Last organized'**
+  String get memoryInsightsLastOrganizedLabel;
+
+  /// memoryInsightsDiagBatch (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Reached batch {index} of {total}'**
+  String memoryInsightsDiagBatch(int index, int total);
+
+  /// memoryInsightsSelectionNone (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'No actual outbound memory selection has been recorded yet.'**
+  String get memoryInsightsSelectionNone;
+
+  /// memoryInsightsSelectionTitle (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Latest actual memory selection'**
+  String get memoryInsightsSelectionTitle;
+
+  /// memoryInsightsSelectionEmpty (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'The latest actual send injected no memory.'**
+  String get memoryInsightsSelectionEmpty;
+
+  /// memoryInsightsSelectionSummary (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'{instructions} long-term instructions · {facts} facts · {claims} conclusions · {recent} recent continuity · {core} core-context parts'**
+  String memoryInsightsSelectionSummary(
+    int instructions,
+    int facts,
+    int claims,
+    int recent,
+    int core,
+  );
+
+  /// memoryInsightsSelectionClarify (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'This request asked for clarification because candidates were ambiguous.'**
+  String get memoryInsightsSelectionClarify;
+
+  /// memoryInsightsSelectionExcluded (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Some material was not injected because of permission, validity or budget.'**
+  String get memoryInsightsSelectionExcluded;
+
+  /// memoryInsightsClaimsEmpty (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'No stable inferred conclusions yet. They form gradually from explicit facts and evidence across conversations.'**
+  String get memoryInsightsClaimsEmpty;
+
+  /// memoryInsightsOrganizeNow (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Organize now'**
+  String get memoryInsightsOrganizeNow;
+
+  /// memoryInsightsAdvanced (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get memoryInsightsAdvanced;
+
+  /// memoryEntryActionMore (RC2 isolated memory UI)
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get memoryEntryActionMore;
 }
 
 class _AppLocalizationsDelegate

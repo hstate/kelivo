@@ -20149,6 +20149,110 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get memoryInsightsLegacyFreezeAction => '只学习之后的新消息';
+
+  @override
+  String get memoryInsightsPartialDone => '部分结论已保存，其余候选缺少有效依据或未通过校验。';
+
+  @override
+  String get memoryInsightsNoNewClaims => '本次整理没有产生新的归纳结论。';
+
+  @override
+  String get memoryInsightsDiagModel => '未能取得记忆模型响应，请检查模型配置或网络后重试。';
+
+  @override
+  String get memoryInsightsDiagEmpty => '记忆模型返回了空内容，本次未写入。';
+
+  @override
+  String get memoryInsightsDiagTruncated => '记忆模型输出被截断，本次未提交，请重试。';
+
+  @override
+  String get memoryInsightsDiagFormat => '记忆模型返回的格式无法解析，本次未写入。';
+
+  @override
+  String get memoryInsightsDiagEvidence => '候选结论缺少有效依据或未通过证据校验，旧结论仍保留。';
+
+  @override
+  String get memoryInsightsDiagForbidden => '模型输出包含不允许持久化的内容，本次未写入。';
+
+  @override
+  String get memoryInsightsDiagSave => '读取材料或保存认知结果失败，旧结论仍保留。';
+
+  @override
+  String get memoryInsightsStatusLoading => '正在读取学习状态…';
+
+  @override
+  String get memoryInsightsStatusReadFailed => '无法读取学习状态，请刷新重试。';
+
+  @override
+  String get memoryInsightsStatusNotStarted => '尚未学习新对话';
+
+  @override
+  String get memoryInsightsStatusIdleDone => '已处理完成，当前空闲';
+
+  @override
+  String get memoryInsightsOrganizedLabel => '认知整理';
+
+  @override
+  String get memoryInsightsOrganizedNever => '尚未执行';
+
+  @override
+  String get memoryInsightsOrganizedDone => '已完成';
+
+  @override
+  String get memoryInsightsOrganizedNoNew => '无新结论';
+
+  @override
+  String get memoryInsightsOrganizedFailed => '失败';
+
+  @override
+  String get memoryInsightsLastCompletedLabel => '上次学习';
+
+  @override
+  String get memoryInsightsLastOrganizedLabel => '上次整理';
+
+  @override
+  String memoryInsightsDiagBatch(int index, int total) {
+    return '处理到第 $index / $total 批';
+  }
+
+  @override
+  String get memoryInsightsSelectionNone => '尚未记录实际出站的记忆选择。';
+
+  @override
+  String get memoryInsightsSelectionTitle => '最近一次实际记忆选择';
+
+  @override
+  String get memoryInsightsSelectionEmpty => '最近一次实际发送没有注入记忆。';
+
+  @override
+  String memoryInsightsSelectionSummary(
+    int instructions,
+    int facts,
+    int claims,
+    int recent,
+    int core,
+  ) {
+    return '长期要求 $instructions 条 · 事实 $facts 条 · 归纳结论 $claims 条 · 近期连续性 $recent 条 · 核心背景 $core 条';
+  }
+
+  @override
+  String get memoryInsightsSelectionClarify => '因候选存在歧义，本次要求澄清。';
+
+  @override
+  String get memoryInsightsSelectionExcluded => '部分内容因权限、时效或预算未注入。';
+
+  @override
+  String get memoryInsightsClaimsEmpty =>
+      '暂未形成稳定的归纳结论。系统会根据明确事实和多个对话中的有效依据逐渐整理。';
+
+  @override
+  String get memoryInsightsOrganizeNow => '立即增量整理';
+
+  @override
+  String get memoryInsightsAdvanced => '高级管理';
+
+  @override
+  String get memoryEntryActionMore => '更多';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -40296,6 +40400,110 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get memoryInsightsLegacyFreezeAction => '只学习之后的新消息';
+
+  @override
+  String get memoryInsightsPartialDone => '部分结论已保存，其余候选缺少有效依据或未通过校验。';
+
+  @override
+  String get memoryInsightsNoNewClaims => '本次整理没有产生新的归纳结论。';
+
+  @override
+  String get memoryInsightsDiagModel => '未能取得记忆模型响应，请检查模型配置或网络后重试。';
+
+  @override
+  String get memoryInsightsDiagEmpty => '记忆模型返回了空内容，本次未写入。';
+
+  @override
+  String get memoryInsightsDiagTruncated => '记忆模型输出被截断，本次未提交，请重试。';
+
+  @override
+  String get memoryInsightsDiagFormat => '记忆模型返回的格式无法解析，本次未写入。';
+
+  @override
+  String get memoryInsightsDiagEvidence => '候选结论缺少有效依据或未通过证据校验，旧结论仍保留。';
+
+  @override
+  String get memoryInsightsDiagForbidden => '模型输出包含不允许持久化的内容，本次未写入。';
+
+  @override
+  String get memoryInsightsDiagSave => '读取材料或保存认知结果失败，旧结论仍保留。';
+
+  @override
+  String get memoryInsightsStatusLoading => '正在读取学习状态…';
+
+  @override
+  String get memoryInsightsStatusReadFailed => '无法读取学习状态，请刷新重试。';
+
+  @override
+  String get memoryInsightsStatusNotStarted => '尚未学习新对话';
+
+  @override
+  String get memoryInsightsStatusIdleDone => '已处理完成，当前空闲';
+
+  @override
+  String get memoryInsightsOrganizedLabel => '认知整理';
+
+  @override
+  String get memoryInsightsOrganizedNever => '尚未执行';
+
+  @override
+  String get memoryInsightsOrganizedDone => '已完成';
+
+  @override
+  String get memoryInsightsOrganizedNoNew => '无新结论';
+
+  @override
+  String get memoryInsightsOrganizedFailed => '失败';
+
+  @override
+  String get memoryInsightsLastCompletedLabel => '上次学习';
+
+  @override
+  String get memoryInsightsLastOrganizedLabel => '上次整理';
+
+  @override
+  String memoryInsightsDiagBatch(int index, int total) {
+    return '处理到第 $index / $total 批';
+  }
+
+  @override
+  String get memoryInsightsSelectionNone => '尚未记录实际出站的记忆选择。';
+
+  @override
+  String get memoryInsightsSelectionTitle => '最近一次实际记忆选择';
+
+  @override
+  String get memoryInsightsSelectionEmpty => '最近一次实际发送没有注入记忆。';
+
+  @override
+  String memoryInsightsSelectionSummary(
+    int instructions,
+    int facts,
+    int claims,
+    int recent,
+    int core,
+  ) {
+    return '长期要求 $instructions 条 · 事实 $facts 条 · 归纳结论 $claims 条 · 近期连续性 $recent 条 · 核心背景 $core 条';
+  }
+
+  @override
+  String get memoryInsightsSelectionClarify => '因候选存在歧义，本次要求澄清。';
+
+  @override
+  String get memoryInsightsSelectionExcluded => '部分内容因权限、时效或预算未注入。';
+
+  @override
+  String get memoryInsightsClaimsEmpty =>
+      '暂未形成稳定的归纳结论。系统会根据明确事实和多个对话中的有效依据逐渐整理。';
+
+  @override
+  String get memoryInsightsOrganizeNow => '立即增量整理';
+
+  @override
+  String get memoryInsightsAdvanced => '高级管理';
+
+  @override
+  String get memoryEntryActionMore => '更多';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -60569,4 +60777,108 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get memoryInsightsLegacyFreezeAction => '只學習之後的新訊息';
+
+  @override
+  String get memoryInsightsPartialDone => '部分結論已儲存，其餘候選缺少有效依據或未通過校驗。';
+
+  @override
+  String get memoryInsightsNoNewClaims => '本次整理沒有產生新的歸納結論。';
+
+  @override
+  String get memoryInsightsDiagModel => '未能取得記憶模型回應，請檢查模型設定或網路後重試。';
+
+  @override
+  String get memoryInsightsDiagEmpty => '記憶模型回傳了空內容，本次未寫入。';
+
+  @override
+  String get memoryInsightsDiagTruncated => '記憶模型輸出被截斷，本次未提交，請重試。';
+
+  @override
+  String get memoryInsightsDiagFormat => '記憶模型回傳的格式無法解析，本次未寫入。';
+
+  @override
+  String get memoryInsightsDiagEvidence => '候選結論缺少有效依據或未通過證據校驗，舊結論仍保留。';
+
+  @override
+  String get memoryInsightsDiagForbidden => '模型輸出包含不允許持久化的內容，本次未寫入。';
+
+  @override
+  String get memoryInsightsDiagSave => '讀取材料或儲存認知結果失敗，舊結論仍保留。';
+
+  @override
+  String get memoryInsightsStatusLoading => '正在讀取學習狀態…';
+
+  @override
+  String get memoryInsightsStatusReadFailed => '無法讀取學習狀態，請重新整理後重試。';
+
+  @override
+  String get memoryInsightsStatusNotStarted => '尚未學習新對話';
+
+  @override
+  String get memoryInsightsStatusIdleDone => '已處理完成，目前閒置';
+
+  @override
+  String get memoryInsightsOrganizedLabel => '認知整理';
+
+  @override
+  String get memoryInsightsOrganizedNever => '尚未執行';
+
+  @override
+  String get memoryInsightsOrganizedDone => '已完成';
+
+  @override
+  String get memoryInsightsOrganizedNoNew => '無新結論';
+
+  @override
+  String get memoryInsightsOrganizedFailed => '失敗';
+
+  @override
+  String get memoryInsightsLastCompletedLabel => '上次學習';
+
+  @override
+  String get memoryInsightsLastOrganizedLabel => '上次整理';
+
+  @override
+  String memoryInsightsDiagBatch(int index, int total) {
+    return '處理到第 $index / $total 批';
+  }
+
+  @override
+  String get memoryInsightsSelectionNone => '尚未記錄實際出站的記憶選擇。';
+
+  @override
+  String get memoryInsightsSelectionTitle => '最近一次實際記憶選擇';
+
+  @override
+  String get memoryInsightsSelectionEmpty => '最近一次實際傳送沒有注入記憶。';
+
+  @override
+  String memoryInsightsSelectionSummary(
+    int instructions,
+    int facts,
+    int claims,
+    int recent,
+    int core,
+  ) {
+    return '長期要求 $instructions 條 · 事實 $facts 條 · 歸納結論 $claims 條 · 近期連續性 $recent 條 · 核心背景 $core 條';
+  }
+
+  @override
+  String get memoryInsightsSelectionClarify => '因候選存在歧義，本次要求澄清。';
+
+  @override
+  String get memoryInsightsSelectionExcluded => '部分內容因權限、時效或預算未注入。';
+
+  @override
+  String get memoryInsightsClaimsEmpty =>
+      '暫未形成穩定的歸納結論。系統會根據明確事實和多個對話中的有效依據逐漸整理。';
+
+  @override
+  String get memoryInsightsOrganizeNow => '立即增量整理';
+
+  @override
+  String get memoryInsightsAdvanced => '進階管理';
+
+  @override
+  String get memoryEntryActionMore => '更多';
 }

@@ -133,6 +133,7 @@ class _MemoryTabState extends State<_MemoryTab> {
         final message = switch (outcome) {
           MemoryConsolidationOutcome.applied =>
             l10n.memoryInsightsConsolidateDone,
+          MemoryConsolidationOutcome.partial => l10n.memoryInsightsPartialDone,
           MemoryConsolidationOutcome.unchanged =>
             l10n.memoryInsightsConsolidateUnchanged,
           MemoryConsolidationOutcome.noMaterial =>
@@ -148,6 +149,7 @@ class _MemoryTabState extends State<_MemoryTab> {
         };
         final type = switch (outcome) {
           MemoryConsolidationOutcome.applied => NotificationType.success,
+          MemoryConsolidationOutcome.partial => NotificationType.info,
           MemoryConsolidationOutcome.failed => NotificationType.error,
           MemoryConsolidationOutcome.stale => NotificationType.warning,
           MemoryConsolidationOutcome.cancelled => NotificationType.warning,
@@ -155,6 +157,7 @@ class _MemoryTabState extends State<_MemoryTab> {
         };
         showAppSnackBar(context, message: message, type: type);
         if (outcome == MemoryConsolidationOutcome.applied ||
+            outcome == MemoryConsolidationOutcome.partial ||
             outcome == MemoryConsolidationOutcome.stale) {
           setState(() => _isolatedRevision++);
         }
