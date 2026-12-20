@@ -242,6 +242,7 @@ class _PreviewPipeline extends MemoryPipelineService {
     int? maxTokens,
     int? maxOutput,
     int? memoryBudgetTokens,
+    bool recordSelection = false,
   }) async {
     final current = block;
     if (current == null || current.trim().isEmpty) return null;

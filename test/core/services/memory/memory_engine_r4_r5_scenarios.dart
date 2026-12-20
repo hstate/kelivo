@@ -1020,7 +1020,13 @@ Future<void> memoryEngineR4Scenarios(
   verify(
     await engine().consolidateClaims(assistantId: 'A', generate: model.call) ==
         MemoryConsolidationOutcome.unchanged,
-    'one root claim draft is consumed but rejected',
+    'one root claim candidates are rejected',
+  );
+  final oneRootDiag = await engine().claimRebuildDiagnostic(assistantId: 'A');
+  verify(
+    oneRootDiag?.errorCode == 'candidates_rejected' &&
+        oneRootDiag?.rejectedCount == 1,
+    'candidate rejection is diagnosed with safe counts',
   );
   verify(
     (await engine().recall(
@@ -1582,13 +1588,15 @@ Future<void> memoryEngineR4Scenarios(
             .map((claim) => claim.statement)
             .toSet()
             .containsAll({'取消批次一', '取消批次二'}) &&
-        !afterCancelResume.claims.any((claim) => claim.statement == '新结论一'),
-    'resumed cancelled rebuild swaps the complete set atomically',
+        afterCancelResume.claims.any((claim) => claim.statement == '新结论一'),
+    'resumed cancelled rebuild commits all batches and retains still-valid old claims',
   );
   // An ineligible rebuild draft fails the batch instead of silently
   // deleting the current valid claims on commit.
   final invalidRebuild = ScriptedModel()
-    ..responses.add(claimJson('仅一个来源的结论', type: 'preference', refs: ['f1']));
+    ..responses.add(
+      claimJson('仅凭要求推断出的背景结论', type: 'background', refs: ['f1']),
+    );
   verify(
     await engine().consolidateClaims(
               assistantId: 'E',
@@ -1607,7 +1615,7 @@ Future<void> memoryEngineR4Scenarios(
   );
   verify(
     recalled.claims.any((claim) => claim.statement == '取消批次一') &&
-        !recalled.claims.any((claim) => claim.statement == '仅一个来源的结论'),
+        !recalled.claims.any((claim) => claim.statement == '仅凭要求推断出的背景结论'),
     'failed rebuild draft keeps existing claims untouched',
   );
   // Snapshot change invalidates a pending rebuild.
@@ -5339,6 +5347,1095 @@ Future<void> memoryScopeAuthScenarios(
       (await rawRow(scopeKeyFor('PE'))) == null &&
           (await rawRow('memory.engine.v1.scopeauth.v1')) == null,
       'backup payload cleanup strips both legacy and per-assistant scope rows',
+    );
+  } finally {
+    await db.close();
+  }
+}
+
+/// RC2 pure rules: parsing compatibility, cognition gates, continuity,
+/// limited association, instruction scope and Core User Context.
+void verifyRc2PureRules() {
+  final partial = parseMemoryClaimResponse(
+    '```json\n{"claims":[{"type":"project","statement":"用户在筹备迟雨咖啡馆","refs":["f1"]},'
+    '{"type":"unknown","statement":"x","refs":["f1"]}]}\n```',
+    allowedFactAliases: const {'f1'},
+    permitsText: (_) => true,
+  );
+  verify(
+    partial.status == MemoryClaimResponseStatus.valid &&
+        partial.claims.length == 1 &&
+        partial.rejectedCount == 1 &&
+        partial.claims.single.when.isEmpty &&
+        partial.claims.single.until == null,
+    'RC2 parser accepts omitted optional fields and isolates invalid siblings',
+  );
+  final allRejected = parseMemoryClaimResponse(
+    '{"claims":[{"type":"unknown","statement":"x","refs":["f1"]}]}',
+    allowedFactAliases: const {'f1'},
+    permitsText: (_) => true,
+  );
+  verify(
+    allRejected.status == MemoryClaimResponseStatus.invalid &&
+        allRejected.rejectedCount == 1 &&
+        allRejected.failure == MemoryClaimParseFailure.allCandidatesRejected,
+    'RC2 all rejected candidates are not treated as legal empty',
+  );
+  final now = DateTime.utc(2026, 12, 20);
+  MemoryClaimEvidence ev(
+    String key,
+    String kind,
+    String text,
+    List<(String, String)> roots,
+  ) => MemoryClaimEvidence(
+    factKey: key,
+    kind: kind,
+    text: text,
+    roots: [
+      for (final root in roots)
+        MemoryClaimRoot(rootStream: root.$1, normalizedSource: root.$2),
+    ],
+  );
+  final direct = {
+    'fact1': ev('fact1', 'fact', '用户和妹妹在杭州筹备迟雨咖啡馆', [('p1', '我在杭州筹备迟雨咖啡馆')]),
+    'obs1': ev('obs1', 'observation', '小动画复用内置组件', [
+      ('a1', 'a'),
+      ('a2', 'a'),
+      ('a3', 'a'),
+    ]),
+    'obs2': ev('obs2', 'observation', 'CSV 导出复用标准库', [
+      ('a1', 'a'),
+      ('a4', 'd'),
+      ('a5', 'e'),
+    ]),
+    'instr': ev('instr', 'instruction', '以后简短回答', [('a6', '以后简短')]),
+  };
+  verify(
+    validateMemoryClaimDraft(
+          MemoryClaimDraft(
+            type: MemoryClaimType.project,
+            statement: '用户正在筹备迟雨咖啡馆',
+            when: '当前项目',
+            exceptions: const [],
+            refs: const ['fact1'],
+            until: null,
+          ),
+          direct,
+          now,
+        ) ==
+        MemoryClaimReject.none,
+    'RC2 project/background accepts one verified direct fact',
+  );
+  verify(
+    validateMemoryClaimDraft(
+          MemoryClaimDraft(
+            type: MemoryClaimType.background,
+            statement: '用户已经开业',
+            when: '',
+            exceptions: const [],
+            refs: const ['fact1'],
+            until: null,
+          ),
+          direct,
+          now,
+        ) ==
+        MemoryClaimReject.planAsOutcome,
+    'RC2 plan cannot become a completed outcome',
+  );
+  verify(
+    validateMemoryClaimDraft(
+          MemoryClaimDraft(
+            type: MemoryClaimType.background,
+            statement: '用户有什么背景',
+            when: '',
+            exceptions: const [],
+            refs: const ['obs1'],
+            until: null,
+          ),
+          direct,
+          now,
+        ) ==
+        MemoryClaimReject.missingBackgroundEvidence,
+    'RC2 background cannot be built from observation alone',
+  );
+  verify(
+    validateMemoryClaimDraft(
+          MemoryClaimDraft(
+            type: MemoryClaimType.preference,
+            statement: '倾向复用已有能力',
+            when: '',
+            exceptions: const [],
+            refs: const ['obs1', 'obs2'],
+            until: null,
+          ),
+          direct,
+          now,
+        ) ==
+        MemoryClaimReject.none,
+    'RC2 preference with three roots and three events passes',
+  );
+  verify(
+    validateMemoryClaimDraft(
+          MemoryClaimDraft(
+            type: MemoryClaimType.preference,
+            statement: '回答简短',
+            when: '',
+            exceptions: const [],
+            refs: const ['instr'],
+            until: null,
+          ),
+          direct,
+          now,
+        ) ==
+        MemoryClaimReject.none,
+    'RC2 explicit long-term preference via instruction passes',
+  );
+  verify(
+    writerInstructionIsTaskScoped('这次回答短一些') &&
+        !writerInstructionIsTaskScoped('以后回答短一些') &&
+        isDurableInstructionText('默认使用中文'),
+    'RC2 single-task requirement is not a durable instruction',
+  );
+  verify(
+    memoryFactsCanonicallySame('我养了一只叫年糕的橘猫', '我养了一只橘猫，叫年糕') &&
+        !memoryFactsCanonicallySame('年糕是一只橘猫', '年糕喜欢晒太阳'),
+    'RC2 canonical same-fact matching is conservative',
+  );
+  verify(
+    memoryFactExplicitlySupersedes(
+          candidateText: '咖啡馆预算18万元',
+          sourceText: '预算增加为18万元，旧的12万元不再适用',
+          oldText: '咖啡馆预算12万元',
+        ) &&
+        !memoryFactExplicitlySupersedes(
+          candidateText: '咖啡馆预算18万元',
+          sourceText: '预算是18万元',
+          oldText: '咖啡馆预算12万元',
+        ),
+    'RC2 explicit numeric update supersedes but a newer number alone does not',
+  );
+  final t0 = DateTime.utc(2026, 12, 20, 4);
+  final recent = [
+    MemoryContinuityCandidate(
+      stream: 'cafe',
+      title: '咖啡馆',
+      snippets: const ['我们准备在杭州开咖啡馆，讨论买一送一。'],
+      updatedAtMicros: t0
+          .subtract(const Duration(minutes: 80))
+          .microsecondsSinceEpoch,
+      lastUserAtMicros: t0
+          .subtract(const Duration(minutes: 80))
+          .microsecondsSinceEpoch,
+    ),
+    MemoryContinuityCandidate(
+      stream: 'decor',
+      title: '装修',
+      snippets: const ['我喜欢安静温暖的装修，不喜欢网红店。'],
+      updatedAtMicros: t0
+          .subtract(const Duration(minutes: 40))
+          .microsecondsSinceEpoch,
+      lastUserAtMicros: t0
+          .subtract(const Duration(minutes: 40))
+          .microsecondsSinceEpoch,
+    ),
+    MemoryContinuityCandidate(
+      stream: 'decision',
+      title: '开业活动',
+      snippets: const ['我们最后决定不做买一送一，也不请网红探店。', '开业第一周举办雨天来信活动，客人给一年后的自己写信。'],
+      updatedAtMicros: t0
+          .subtract(const Duration(minutes: 4))
+          .microsecondsSinceEpoch,
+      lastUserAtMicros: t0
+          .subtract(const Duration(minutes: 4))
+          .microsecondsSinceEpoch,
+    ),
+  ];
+  final decisionSelection = memorySelectDefaults(
+    query: '刚才那个决定，如果真的实施起来，最容易被我们忽略的三个问题是什么？',
+    instructions: const [],
+    facts: const [],
+    claims: const [],
+    continuity: recent,
+    budgetTokens: 600,
+    now: t0,
+  );
+  verify(
+    decisionSelection.continuityStreams.contains('decision') &&
+        decisionSelection.items.any((item) => item.contains('雨天来信')) &&
+        decisionSelection.clarifyHint == null,
+    'RC2 recent decision survives into selected context',
+  );
+  final ambiguousRecent = memorySelectDefaults(
+    query: '刚才那个决定是什么？',
+    instructions: const [],
+    facts: const [],
+    claims: const [],
+    continuity: [
+      MemoryContinuityCandidate(
+        stream: 'd1',
+        title: 'a',
+        snippets: const ['我们最后决定采用方案甲。'],
+        updatedAtMicros: t0
+            .subtract(const Duration(minutes: 3))
+            .microsecondsSinceEpoch,
+      ),
+      MemoryContinuityCandidate(
+        stream: 'd2',
+        title: 'b',
+        snippets: const ['我们最终决定采用方案乙。'],
+        updatedAtMicros: t0
+            .subtract(const Duration(minutes: 4))
+            .microsecondsSinceEpoch,
+      ),
+    ],
+    budgetTokens: 600,
+    now: t0,
+  );
+  verify(
+    ambiguousRecent.items.isEmpty &&
+        ambiguousRecent.clarifyHint == clarifyContinuationHint,
+    'RC2 two close independent decisions still require clarification',
+  );
+  final facts = const [
+    MemoryRelevantFact(
+      id: 'f1',
+      kind: 'fact',
+      text: '迟雨咖啡馆有一款内部研发的招牌饮品，叫雾岛七号，主要原料是桂花、柚子和冷萃咖啡。',
+    ),
+    MemoryRelevantFact(id: 'f2', kind: 'fact', text: '迟雨咖啡馆的开业活动是雨天来信。'),
+    MemoryRelevantFact(id: 'f3', kind: 'fact', text: '迟雨咖啡馆预算为18万元。'),
+  ];
+  final claims = const [
+    MemoryRelevantClaim(
+      id: 'p1',
+      type: MemoryClaimType.project,
+      statement: '用户在筹备迟雨咖啡馆',
+      when: '当前项目',
+      exceptions: [],
+      refs: ['f1', 'f2', 'f3'],
+    ),
+    MemoryRelevantClaim(
+      id: 'pref',
+      type: MemoryClaimType.preference,
+      statement: '开发小型软件功能时倾向复用已有依赖',
+      when: '开发小型软件功能',
+      exceptions: [],
+    ),
+  ];
+  final indirect = memorySelectDefaults(
+    query: '我们店里那个自己想出来的饮料叫什么名字？',
+    instructions: const [],
+    facts: facts,
+    claims: claims,
+    continuity: const [],
+    budgetTokens: 800,
+    now: t0,
+  );
+  verify(
+    indirect.items.any((item) => item.contains('雾岛七号')),
+    'RC2 generic concept anchors recover an indirect description',
+  );
+  final linked = memorySelectDefaults(
+    query: '帮我给咖啡馆写开业邀请函文案',
+    instructions: const [],
+    facts: facts,
+    claims: claims,
+    continuity: const [],
+    budgetTokens: 800,
+    now: t0,
+  );
+  verify(
+    linked.items.any((item) => item.contains('雨天来信')) &&
+        linked.items.any((item) => item.contains('18万元')) &&
+        !linked.items.any((item) => item.contains('开发小型软件功能')),
+    'RC2 one-hop linked project facts expand while domain-mismatched claims stay out',
+  );
+  final core = memorySelectDefaults(
+    query: '按照你对我的了解，帮我写一段开场白',
+    instructions: const [],
+    facts: facts,
+    claims: claims,
+    continuity: const [],
+    budgetTokens: 800,
+    now: t0,
+    coreProfileLines: const ['preferred_language: zh-CN', 'gender: female'],
+  );
+  verify(
+    core.items.any((item) => item.startsWith('Core User Context')) &&
+        core.coreContextCount > 0 &&
+        !core.items.any((item) => item.contains('gender')),
+    'RC2 core context is bounded and excludes private profile keys',
+  );
+  final unrelated = memorySelectDefaults(
+    query: '海洋是什么？',
+    instructions: const [],
+    facts: facts,
+    claims: claims,
+    continuity: const [],
+    budgetTokens: 800,
+    now: t0,
+    coreProfileLines: const ['preferred_language: zh-CN'],
+  );
+  verify(
+    unrelated.items.isEmpty,
+    'RC2 ordinary unrelated question does not receive personal core context',
+  );
+  final meta = MemorySelectionMeta.fromJson(
+    MemorySelectionMeta(
+      at: t0,
+      outcome: 'selected',
+      instructionCount: 1,
+      factCount: 2,
+      claimCount: 1,
+      coreContextCount: 1,
+      itemCount: 4,
+      estimatedTokens: 80,
+      usedRecentContinuity: true,
+      usedCoreContext: true,
+      clarified: false,
+      permissionExcluded: false,
+      budgetExcluded: true,
+      truncated: false,
+    ).toJson(),
+  );
+  verify(
+    meta != null &&
+        meta.outcome == 'selected' &&
+        meta.factCount == 2 &&
+        meta.coreContextCount == 1 &&
+        meta.usedRecentContinuity &&
+        meta.budgetExcluded,
+    'RC2 selection metadata round-trips content-free counters',
+  );
+}
+
+/// RC2 database scenarios: diagnosis/recovery, fact consolidation, project
+/// update, cross-task preference, recent decision selection and core context.
+Future<void> memoryEngineRc2Scenarios(
+  Future<AppDatabase> Function() open,
+) async {
+  final db = await open();
+  try {
+    final clock = DateTime.utc(2026, 12, 20, 4);
+    final store = MemoryWriterSqliteStore(db);
+
+    // C03 + F01/F03: a one-direct-fact project claim is valid; two-batch
+    // rebuild diagnostics and resume preserve old conclusions on failure.
+    final manualG = FakeManualPort();
+    final engineG = MemoryEngine(
+      store: store,
+      manual: manualG,
+      now: () => clock,
+      permissionsFor: (assistantId, stream) =>
+          _forAssistant(_permissions(), assistantId),
+    );
+    await addConversation(db, 'g1', owner: 'G');
+    await addTurn(db, 'g1', 0, '我和妹妹在杭州筹备一家叫迟雨的咖啡馆。');
+    verify(
+      await extract(
+            store,
+            clock,
+            'g1',
+            'g1-a0',
+            '用户和妹妹在杭州筹备迟雨咖啡馆',
+            owner: 'G',
+            kind: 'fact',
+          ) ==
+          WriterTaskOutcome.done,
+      'RC2 project direct fact stored',
+    );
+    final projectModel = ScriptedModel()
+      ..responses.add(
+        claimJson('用户在杭州筹备迟雨咖啡馆', type: 'project', when: '当前项目', refs: ['f1']),
+      );
+    verify(
+      await engineG.consolidateClaims(
+            assistantId: 'G',
+            generate: projectModel.call,
+          ) ==
+          MemoryConsolidationOutcome.applied,
+      'RC2 project claim accepted from one direct fact',
+    );
+    verify(
+      (await engineG.recall(
+        assistantId: 'G',
+        stream: 'g1',
+        purpose: MemoryEnginePurpose.preview,
+      )).claims.any((claim) => claim.type == MemoryClaimType.project),
+      'RC2 project claim becomes visible',
+    );
+    final diagG = await engineG.claimRebuildDiagnostic(assistantId: 'G');
+    verify(
+      diagG?.errorCode == 'applied' &&
+          diagG?.stage == MemoryConsolidationStage.commit,
+      'RC2 successful consolidation records safe diagnostic',
+    );
+
+    // Rebuild with two batches: first call fails, progress remains 0/2 and old
+    // valid claims survive; resume calls only the missing batches.
+    for (var i = 1; i <= 7; i++) {
+      final stream = 'gr$i';
+      await addConversation(db, stream, owner: 'G');
+      await addTurn(db, stream, 0, '项目事实材料编号 $i');
+      verify(
+        await extract(
+              store,
+              clock,
+              stream,
+              '$stream-a0',
+              '迟雨项目材料编号 $i',
+              owner: 'G',
+              kind: 'fact',
+            ) ==
+            WriterTaskOutcome.done,
+        'RC2 rebuild material $i',
+      );
+    }
+    final failingRebuild = ScriptedModel()..failCalls.add(0);
+    verify(
+      await engineG.consolidateClaims(
+            assistantId: 'G',
+            generate: failingRebuild.call,
+            rebuild: true,
+            force: true,
+          ) ==
+          MemoryConsolidationOutcome.failed,
+      'RC2 rebuild first batch failure reported',
+    );
+    final failedDiag = await engineG.claimRebuildDiagnostic(assistantId: 'G');
+    verify(
+      failedDiag?.errorCode == 'model_call_failed' &&
+          failedDiag?.batchTotal == 2 &&
+          failedDiag?.batchIndex == 0 &&
+          failedDiag?.oldClaimsPreserved == true,
+      'RC2 rebuild failure diagnostic names stage and batch',
+    );
+    final failedProgress = await engineG.claimRebuildProgress(assistantId: 'G');
+    verify(
+      failedProgress.completed == 0 && failedProgress.total == 2,
+      'RC2 failed first batch leaves 0/2 progress',
+    );
+    verify(
+      (await engineG.recall(
+        assistantId: 'G',
+        stream: 'g1',
+        purpose: MemoryEnginePurpose.preview,
+      )).claims.any((claim) => claim.statement == '用户在杭州筹备迟雨咖啡馆'),
+      'RC2 failed rebuild keeps old valid claim',
+    );
+    final resumeRebuild = ScriptedModel()
+      ..responses.add(
+        claimJson('迟雨项目背景综合一', type: 'project', when: '当前项目', refs: ['f1']),
+      )
+      ..responses.add(
+        claimJson('迟雨项目背景综合二', type: 'project', when: '当前项目', refs: ['f2']),
+      );
+    verify(
+      await engineG.consolidateClaims(
+                assistantId: 'G',
+                generate: resumeRebuild.call,
+                rebuild: true,
+                force: true,
+              ) ==
+              MemoryConsolidationOutcome.applied &&
+          resumeRebuild.calls == 2,
+      'RC2 resumed rebuild covers both batches and commits',
+    );
+    final resumedDiag = await engineG.claimRebuildDiagnostic(assistantId: 'G');
+    verify(
+      resumedDiag?.errorCode == 'applied' &&
+          resumedDiag?.completedBatches == 2 &&
+          resumedDiag?.totalBatches == 2 &&
+          !resumedDiag!.oldClaimsPreserved,
+      'RC2 successful rebuild records completed/total and published state',
+    );
+    verify(
+      (await engineG.claimRebuildProgress(assistantId: 'G')).total == 0,
+      'RC2 committed rebuild clears durable progress',
+    );
+
+    // Corrupt draft rows never count as completed batches.
+    final inputG = await store.readConsolidationInput(
+      assistantId: 'G',
+      now: clock,
+      permissions: _forAssistant(_permissions(), 'G'),
+    );
+    await store.startClaimRebuild(
+      assistantId: 'G',
+      snapshot: inputG.snapshot,
+      totalBatches: 2,
+    );
+    await store.writeClaimRebuildBatch(
+      assistantId: 'G',
+      snapshot: inputG.snapshot,
+      batch: 0,
+      drafts: const [],
+    );
+    verify(
+      (await store.readClaimRebuildState('G')).completed.length == 1,
+      'RC2 explicit empty batch is intact progress',
+    );
+    await db.customStatement(
+      "UPDATE chat_storage_meta_rows SET value='{bad' "
+      "WHERE key GLOB 'memory.engine.v1.claimdraft.*'",
+    );
+    final corruptState = await store.readClaimRebuildState('G');
+    verify(
+      corruptState.completed.isEmpty &&
+          (await store.readClaimRebuildProgress('G')).completed == 0,
+      'RC2 corrupt draft row is not counted as completed',
+    );
+    await store.abortClaimRebuild('G');
+
+    // C02: canonical duplicate facts merge evidence, new predicates stay apart.
+    final manualN = FakeManualPort();
+    final engineN = MemoryEngine(
+      store: store,
+      manual: manualN,
+      now: () => clock,
+      permissionsFor: (assistantId, stream) =>
+          _forAssistant(_permissions(), assistantId),
+    );
+    await addConversation(db, 'n1', owner: 'N');
+    await addTurn(db, 'n1', 0, '我养了一只叫年糕的橘猫。');
+    await addConversation(db, 'n2', owner: 'N');
+    await addTurn(db, 'n2', 0, '我养了一只橘猫，叫年糕。');
+    await addConversation(db, 'n3', owner: 'N');
+    await addTurn(db, 'n3', 0, '我家那只叫年糕的橘猫其实很胆小。');
+    for (final item in [('n1', '用户养了一只叫年糕的橘猫'), ('n2', '用户养了一只橘猫，叫年糕')]) {
+      verify(
+        await extract(
+              store,
+              clock,
+              item.$1,
+              '${item.$1}-a0',
+              item.$2,
+              owner: 'N',
+              kind: 'fact',
+            ) ==
+            WriterTaskOutcome.done,
+        'RC2 duplicate fact extracted ${item.$1}',
+      );
+    }
+    final mergedFacts = (await engineN.recall(
+      assistantId: 'N',
+      stream: 'n1',
+      purpose: MemoryEnginePurpose.preview,
+    )).facts;
+    verify(
+      mergedFacts.length == 1 && mergedFacts.single.refs.length == 2,
+      'RC2 canonically identical fact merges independent source refs',
+    );
+    verify(
+      await extract(
+            store,
+            clock,
+            'n3',
+            'n3-a0',
+            '年糕是一只胆小的橘猫',
+            owner: 'N',
+            kind: 'fact',
+          ) ==
+          WriterTaskOutcome.done,
+      'RC2 distinct cat attribute extracted',
+    );
+    verify(
+      (await engineN.recall(
+            assistantId: 'N',
+            stream: 'n1',
+            purpose: MemoryEnginePurpose.preview,
+          )).facts.length ==
+          2,
+      'RC2 distinct predicates are not over-merged',
+    );
+
+    // C04: three independent tasks enter one synthesis prompt and form a
+    // preference; revoking one cited source removes the claim.
+    final manualPreference = FakeManualPort();
+    final enginePreference = MemoryEngine(
+      store: store,
+      manual: manualPreference,
+      now: () => clock,
+      permissionsFor: (assistantId, stream) =>
+          _forAssistant(_permissions(), assistantId),
+    );
+    final tasks = [
+      ('t1', '做小型 Flutter 动画时优先复用内置组件。', '小型动画优先复用内置组件'),
+      ('t2', '导出一个简单 CSV 时优先复用标准库。', '简单 CSV 导出优先复用标准库'),
+      ('t3', '读取简单配置时不要引入完整管理框架。', '简单配置读取不引入完整管理框架'),
+    ];
+    for (final task in tasks) {
+      await addConversation(db, task.$1, owner: 'T');
+      await addTurn(db, task.$1, 0, task.$2);
+      verify(
+        await extract(
+              store,
+              clock,
+              task.$1,
+              '${task.$1}-a0',
+              task.$3,
+              owner: 'T',
+              kind: 'observation',
+            ) ==
+            WriterTaskOutcome.done,
+        'RC2 cross-task evidence ${task.$1}',
+      );
+    }
+    final prefModel = ScriptedModel()
+      ..responses.add(
+        claimJson(
+          '处理小型软件功能时，通常优先复用已有能力和标准库，重视减少额外依赖与维护成本',
+          type: 'preference',
+          when: '处理小型软件功能时',
+          exceptions: ['需要专用高性能能力时'],
+          refs: ['f1', 'f2', 'f3'],
+        ),
+      );
+    verify(
+      await enginePreference.consolidateClaims(
+            assistantId: 'T',
+            generate: prefModel.call,
+          ) ==
+          MemoryConsolidationOutcome.applied,
+      'RC2 three-task preference claim applies',
+    );
+    verify(
+      prefModel.prompts.single.contains('小型动画优先复用内置组件') &&
+          prefModel.prompts.single.contains('简单 CSV 导出优先复用标准库') &&
+          prefModel.prompts.single.contains('简单配置读取不引入完整管理框架'),
+      'RC2 actual synthesis prompt contains all three independent task facts',
+    );
+    var prefRecall = await enginePreference.recall(
+      assistantId: 'T',
+      stream: 't1',
+      purpose: MemoryEnginePurpose.preview,
+    );
+    verify(
+      prefRecall.claims.any(
+        (claim) =>
+            claim.type == MemoryClaimType.preference &&
+            claim.exceptions.isNotEmpty,
+      ),
+      'RC2 preference with conditions and exception is visible',
+    );
+    final forgetTicket = await enginePreference.previewForget(
+      assistantId: 'T',
+      targets: const [
+        MemoryEngineExclusionTarget(stream: 't3', messageId: 't3-u0'),
+      ],
+    );
+    verify(
+      await enginePreference.confirmForget(forgetTicket) != null,
+      'RC2 forget one preference supporting source',
+    );
+    prefRecall = await enginePreference.recall(
+      assistantId: 'T',
+      stream: 't1',
+      purpose: MemoryEnginePurpose.preview,
+    );
+    verify(
+      prefRecall.claims.every(
+        (claim) => !claim.statement.contains('处理小型软件功能时，通常优先复用已有能力'),
+      ),
+      'RC2 preference hides immediately after support drops below three events',
+    );
+
+    // C05: project facts synthesize, explicit budget update retires the old
+    // value and old dependent claim.
+    final manualP = FakeManualPort();
+    final engineP = MemoryEngine(
+      store: store,
+      manual: manualP,
+      now: () => clock,
+      permissionsFor: (assistantId, stream) =>
+          _forAssistant(_permissions(), assistantId),
+    );
+    final projectFacts = [
+      ('p1', '我和妹妹在杭州筹备一家叫迟雨的咖啡馆。', '用户和妹妹在杭州筹备迟雨咖啡馆'),
+      ('p2', '咖啡馆的预算一开始是12万元。', '迟雨咖啡馆预算12万元'),
+      ('p3', '我希望装修安静温暖，不喜欢网红风格。', '迟雨咖啡馆偏好安静温暖的装修风格'),
+    ];
+    for (final item in projectFacts) {
+      await addConversation(db, item.$1, owner: 'P');
+      await addTurn(db, item.$1, 0, item.$2);
+      verify(
+        await extract(
+              store,
+              clock,
+              item.$1,
+              '${item.$1}-a0',
+              item.$3,
+              owner: 'P',
+              kind: 'fact',
+            ) ==
+            WriterTaskOutcome.done,
+        'RC2 project fact ${item.$1}',
+      );
+    }
+    final projectSynthesis = ScriptedModel()
+      ..responses.add(
+        claimJson(
+          '用户和妹妹在杭州筹备迟雨咖啡馆，初始预算12万元，偏好安静温暖的装修',
+          type: 'project',
+          when: '当前项目',
+          refs: ['f1', 'f2', 'f3'],
+        ),
+      );
+    verify(
+      await engineP.consolidateClaims(
+            assistantId: 'P',
+            generate: projectSynthesis.call,
+          ) ==
+          MemoryConsolidationOutcome.applied,
+      'RC2 project synthesis claim applies',
+    );
+    verify(
+      projectSynthesis.prompts.single.contains('迟雨咖啡馆预算12万元') &&
+          projectSynthesis.prompts.single.contains('安静温暖的装修'),
+      'RC2 project synthesis prompt receives linked facts',
+    );
+    await addConversation(db, 'p4', owner: 'P');
+    await addTurn(db, 'p4', 0, '预算增加为18万元，旧的12万元不再适用。');
+    verify(
+      await extract(
+            store,
+            clock,
+            'p4',
+            'p4-a0',
+            '迟雨咖啡馆预算18万元',
+            owner: 'P',
+            kind: 'fact',
+          ) ==
+          WriterTaskOutcome.done,
+      'RC2 updated project budget fact saved',
+    );
+    final afterUpdate = await engineP.recall(
+      assistantId: 'P',
+      stream: 'p1',
+      purpose: MemoryEnginePurpose.preview,
+    );
+    verify(
+      afterUpdate.facts.any((fact) => fact.text.contains('18万元')) &&
+          afterUpdate.facts.every((fact) => !fact.text.contains('12万元')) &&
+          afterUpdate.claims.every(
+            (claim) => !claim.statement.contains('初始预算12万元'),
+          ),
+      'RC2 explicit budget update retires old value and dependent claim',
+    );
+
+    // R01/R04/R05/K/U04 through the actual last-mile selection entry.
+    final manualU = FakeManualPort()
+      ..profile.add(
+        UserProfileField(
+          key: 'preferred_language',
+          value: 'zh-CN',
+          source: MemorySource.manual,
+          updatedAt: clock,
+        ),
+      );
+    final engineU = MemoryEngine(
+      store: store,
+      manual: manualU,
+      now: () => clock,
+      permissionsFor: (assistantId, stream) {
+        if (stream == 'temp') {
+          return _forAssistant(_permissions(temporary: true), assistantId);
+        }
+        return _forAssistant(_permissions(), assistantId);
+      },
+    );
+    await addConversation(
+      db,
+      'ucur',
+      owner: 'U',
+      updatedAt: clock
+          .subtract(const Duration(minutes: 1))
+          .microsecondsSinceEpoch,
+    );
+    await addConversation(
+      db,
+      'ucafe',
+      owner: 'U',
+      title: '咖啡馆',
+      updatedAt: clock
+          .subtract(const Duration(minutes: 80))
+          .microsecondsSinceEpoch,
+    );
+    await addActivityTurn(
+      db,
+      'ucafe',
+      0,
+      '我们准备在杭州开咖啡馆，讨论买一送一。',
+      '好的',
+      clock.subtract(const Duration(minutes: 80)).microsecondsSinceEpoch,
+    );
+    await addConversation(
+      db,
+      'udecor',
+      owner: 'U',
+      title: '装修',
+      updatedAt: clock
+          .subtract(const Duration(minutes: 40))
+          .microsecondsSinceEpoch,
+    );
+    await addActivityTurn(
+      db,
+      'udecor',
+      0,
+      '我喜欢安静温暖的装修，不喜欢网红店。',
+      '好的',
+      clock.subtract(const Duration(minutes: 40)).microsecondsSinceEpoch,
+    );
+    await addConversation(
+      db,
+      'udecision',
+      owner: 'U',
+      title: '开业活动',
+      updatedAt: clock
+          .subtract(const Duration(minutes: 4))
+          .microsecondsSinceEpoch,
+    );
+    await addActivityTurn(
+      db,
+      'udecision',
+      0,
+      '我们最后决定不做买一送一，也不请网红探店。开业第一周举办雨天来信活动，客人给一年后的自己写信。',
+      '好的',
+      clock.subtract(const Duration(minutes: 4)).microsecondsSinceEpoch,
+    );
+    final recentSelection = await selectMemoryBlockForHostRequest(
+      engine: engineU,
+      assistantId: 'U',
+      stream: 'ucur',
+      hostMessages: const [
+        {'role': 'user', 'content': '刚才那个决定，如果真的实施起来，最容易被我们忽略的三个问题是什么？'},
+      ],
+      hostTools: const [],
+      estimateInputTokens: (_, _) => 80,
+      contextWindow: 8192,
+      maxTokens: null,
+      maxOutput: null,
+      memoryBudgetTokens: 800,
+      temporaryStreams: const {},
+      recordSelection: true,
+    );
+    verify(
+      recentSelection.block.contains('雨天来信') &&
+          recentSelection.block.contains('不做买一送一'),
+      'RC2 actual selection block contains the latest decision and detail',
+    );
+    var selectionMeta = await engineU.lastSelectionMeta(assistantId: 'U');
+    verify(
+      selectionMeta?.outcome == 'selected' &&
+          selectionMeta?.usedRecentContinuity == true &&
+          selectionMeta!.factCount == 0,
+      'RC2 actual selection records metadata instead of content',
+    );
+    final previewSelection = await selectMemoryBlockForHostRequest(
+      engine: engineU,
+      assistantId: 'U',
+      stream: 'ucur',
+      hostMessages: const [
+        {'role': 'user', 'content': '换个话题，海洋是什么？'},
+      ],
+      hostTools: const [],
+      estimateInputTokens: (_, _) => 80,
+      contextWindow: 8192,
+      maxTokens: null,
+      maxOutput: null,
+      memoryBudgetTokens: 800,
+      temporaryStreams: const {},
+      recordSelection: false,
+    );
+    verify(
+      previewSelection.block.isEmpty,
+      'RC2 unrelated preview injects no memory',
+    );
+    selectionMeta = await engineU.lastSelectionMeta(assistantId: 'U');
+    verify(
+      selectionMeta?.outcome == 'selected' &&
+          selectionMeta?.usedRecentContinuity == true,
+      'RC2 preview does not overwrite actual outbound selection metadata',
+    );
+    final tempSelection = await selectMemoryBlockForHostRequest(
+      engine: engineU,
+      assistantId: 'U',
+      stream: 'temp',
+      hostMessages: const [
+        {'role': 'user', 'content': '刚才那个决定是什么？'},
+      ],
+      hostTools: const [],
+      estimateInputTokens: (_, _) => 80,
+      contextWindow: 8192,
+      maxTokens: null,
+      maxOutput: null,
+      memoryBudgetTokens: 800,
+      temporaryStreams: const {},
+      recordSelection: true,
+    );
+    verify(
+      tempSelection.block.isEmpty,
+      'RC2 temporary stream gets no memory block',
+    );
+    selectionMeta = await engineU.lastSelectionMeta(assistantId: 'U');
+    verify(
+      selectionMeta?.outcome == 'denied' &&
+          selectionMeta?.permissionExcluded == true &&
+          selectionMeta!.itemCount == 0,
+      'RC2 temporary/denied actual dispatch records zero metadata',
+    );
+
+    // Core User Context on an explicit personalization request, using a
+    // verified project claim and safe profile line; ordinary questions get none.
+    await addConversation(db, 'u1', owner: 'U');
+    await addTurn(db, 'u1', 0, '我在筹备一家叫迟雨的咖啡馆。');
+    verify(
+      await extract(
+            store,
+            clock,
+            'u1',
+            'u1-a0',
+            '用户在筹备迟雨咖啡馆',
+            owner: 'U',
+            kind: 'fact',
+          ) ==
+          WriterTaskOutcome.done,
+      'RC2 core context project fact',
+    );
+    final coreModel = ScriptedModel()
+      ..responses.add(
+        claimJson('用户在筹备迟雨咖啡馆', type: 'project', when: '当前项目', refs: ['f1']),
+      );
+    verify(
+      await engineU.consolidateClaims(
+            assistantId: 'U',
+            generate: coreModel.call,
+          ) ==
+          MemoryConsolidationOutcome.applied,
+      'RC2 core context project claim',
+    );
+    final coreSelection = await selectMemoryBlockForHostRequest(
+      engine: engineU,
+      assistantId: 'U',
+      stream: 'ucur',
+      hostMessages: const [
+        {'role': 'user', 'content': '按照你对我的了解，帮我写一段开场白'},
+      ],
+      hostTools: const [],
+      estimateInputTokens: (_, _) => 80,
+      contextWindow: 8192,
+      maxTokens: null,
+      maxOutput: null,
+      memoryBudgetTokens: 800,
+      temporaryStreams: const {},
+      recordSelection: true,
+    );
+    verify(
+      coreSelection.block.contains('Core User Context') &&
+          coreSelection.block.contains('preferred_language') &&
+          coreSelection.block.contains('迟雨咖啡馆'),
+      'RC2 personalization request receives bounded Core User Context',
+    );
+    final coreMeta = await engineU.lastSelectionMeta(assistantId: 'U');
+    verify(
+      coreMeta?.usedCoreContext == true && coreMeta!.coreContextCount > 0,
+      'RC2 Core User Context usage is counted in selection metadata',
+    );
+    final unrelatedAfterCore = await selectMemoryBlockForHostRequest(
+      engine: engineU,
+      assistantId: 'U',
+      stream: 'ucur',
+      hostMessages: const [
+        {'role': 'user', 'content': '海洋是什么？'},
+      ],
+      hostTools: const [],
+      estimateInputTokens: (_, _) => 80,
+      contextWindow: 8192,
+      maxTokens: null,
+      maxOutput: null,
+      memoryBudgetTokens: 800,
+      temporaryStreams: const {},
+      recordSelection: true,
+    );
+    verify(
+      unrelatedAfterCore.block.isEmpty,
+      'RC2 unrelated question never leaks core/profile context',
+    );
+
+    // R05: single-task instructions stay out of general defaults even for old
+    // rows; new material clears an old deterministic-failure backoff.
+    final manualI = FakeManualPort();
+    final engineI = MemoryEngine(
+      store: store,
+      manual: manualI,
+      now: () => clock,
+      permissionsFor: (assistantId, stream) =>
+          _forAssistant(_permissions(), assistantId),
+    );
+    await addConversation(db, 'i1', owner: 'I');
+    await addTurn(db, 'i1', 0, '这个任务里回答短一点。');
+    await putFactRow(
+      db,
+      assistant: 'I',
+      kind: 'instruction',
+      text: '这次回答短一点',
+      stream: 'i1',
+      messageId: 'i1-u0',
+      stamp: await claimSourceStamp(db, 'i1', 'i1-u0'),
+    );
+    final general = await engineI.recall(
+      assistantId: 'I',
+      stream: 'i1',
+      purpose: MemoryEnginePurpose.preview,
+    );
+    verify(
+      general.instructions.every((text) => text != '这次回答短一点'),
+      'RC2 old single-task instruction is not a global default',
+    );
+    final scopedQuery = await engineI.recallInstructionDefaults(
+      'I',
+      MemoryEnginePurpose.preview,
+      stream: 'i1',
+      query: '这次回答短一点可以吗，回答短一点',
+      budgetTokens: 300,
+    );
+    verify(
+      scopedQuery.any((item) => item.contains('这次回答短一点')),
+      'RC2 scoped instruction can match a relevant query',
+    );
+    await store.recordClaimConsolidationFailure(
+      assistantId: 'G',
+      now: clock,
+      reason: 'failed',
+    );
+    verify(
+      !await store.claimConsolidationDue(
+        'G',
+        clock.add(const Duration(seconds: 30)),
+      ),
+      'RC2 deterministic failure backs off automatically',
+    );
+    await addConversation(db, 'gnew', owner: 'G');
+    await addTurn(db, 'gnew', 0, '新的项目事实材料');
+    verify(
+      await extract(
+            store,
+            clock,
+            'gnew',
+            'gnew-a0',
+            '迟雨项目新的证据',
+            owner: 'G',
+            kind: 'fact',
+          ) ==
+          WriterTaskOutcome.done,
+      'RC2 new material fact saved',
+    );
+    verify(
+      await store.claimConsolidationDue(
+        'G',
+        clock.add(const Duration(seconds: 30)),
+      ),
+      'RC2 new material clears old consolidation backoff for one fresh attempt',
     );
   } finally {
     await db.close();
