@@ -36166,7 +36166,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enlarge'**
   String get visualizationExpand;
-
 }
 
 class _AppLocalizationsDelegate

@@ -21394,5 +21394,4 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get visualizationExpand => 'Увеличить';
-
 }

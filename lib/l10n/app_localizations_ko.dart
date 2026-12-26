@@ -20323,5 +20323,4 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get visualizationExpand => '확대';
-
 }

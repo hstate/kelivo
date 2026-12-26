@@ -21087,5 +21087,4 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get visualizationExpand => 'Büyüt';
-
 }
