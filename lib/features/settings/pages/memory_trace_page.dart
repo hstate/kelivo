@@ -1239,10 +1239,10 @@ bool _isSkipOutcome(String code) {
 
 String _stepLabel(AppLocalizations l10n, MemoryTraceStep step) {
   final base = switch (step.kind) {
-    MemoryTraceStepKind.gatekeeper => l10n.memoryTraceStepGatekeeper,
-    MemoryTraceStepKind.extract => l10n.memoryTraceStepExtract,
+    MemoryTraceStepKind.writer => l10n.memoryTraceStepExtract,
     MemoryTraceStepKind.smartAdd => l10n.memoryTraceStepSmartAdd,
-    MemoryTraceStepKind.profileDistiller => l10n.memoryTraceStepDistiller,
+    MemoryTraceStepKind.consolidator => l10n.memoryTraceStepDistiller,
+    MemoryTraceStepKind.recentActivity => l10n.memoryTraceStepSummary,
     MemoryTraceStepKind.conversationSummary => l10n.memoryTraceStepSummary,
     MemoryTraceStepKind.chatSearch => l10n.memoryTraceStepChatSearch,
     MemoryTraceStepKind.memoryTool => l10n.memoryTraceStepTool,
@@ -1253,10 +1253,10 @@ String _stepLabel(AppLocalizations l10n, MemoryTraceStep step) {
 
 IconData _stepIcon(MemoryTraceStepKind kind) {
   return switch (kind) {
-    MemoryTraceStepKind.gatekeeper => Lucide.Shield,
-    MemoryTraceStepKind.extract => Lucide.ListTree,
+    MemoryTraceStepKind.writer => Lucide.ListTree,
     MemoryTraceStepKind.smartAdd => Lucide.Sparkles,
-    MemoryTraceStepKind.profileDistiller => Lucide.User,
+    MemoryTraceStepKind.consolidator => Lucide.Brain,
+    MemoryTraceStepKind.recentActivity => Lucide.History,
     MemoryTraceStepKind.conversationSummary => Lucide.FileText,
     MemoryTraceStepKind.chatSearch => Lucide.Search,
     MemoryTraceStepKind.memoryTool => Lucide.Wrench,
@@ -1276,6 +1276,12 @@ String _mutationLabel(AppLocalizations l10n, MemoryTraceMutationKind kind) {
       l10n.memoryTraceMutationProfileCleared,
     MemoryTraceMutationKind.conversationSummaryWritten =>
       l10n.memoryTraceMutationSummary,
+    MemoryTraceMutationKind.knowledgeUpdated =>
+      l10n.memoryTraceMutationProfileWritten,
+    MemoryTraceMutationKind.knowledgeRejected =>
+      l10n.memoryTraceMutationProfileCleared,
+    MemoryTraceMutationKind.recentActivityWritten =>
+      l10n.memoryTraceMutationSummary,
   };
 }
 
@@ -1283,11 +1289,14 @@ _PillTone _mutationTone(MemoryTraceMutationKind kind) {
   return switch (kind) {
     MemoryTraceMutationKind.memoryCreated ||
     MemoryTraceMutationKind.profileFieldWritten ||
-    MemoryTraceMutationKind.conversationSummaryWritten => _PillTone.success,
+    MemoryTraceMutationKind.conversationSummaryWritten ||
+    MemoryTraceMutationKind.knowledgeUpdated ||
+    MemoryTraceMutationKind.recentActivityWritten => _PillTone.success,
     MemoryTraceMutationKind.memoryMerged ||
     MemoryTraceMutationKind.memoryEdited => _PillTone.accent,
     MemoryTraceMutationKind.memoryArchived ||
-    MemoryTraceMutationKind.profileFieldCleared => _PillTone.warning,
+    MemoryTraceMutationKind.profileFieldCleared ||
+    MemoryTraceMutationKind.knowledgeRejected => _PillTone.warning,
     MemoryTraceMutationKind.memoryLinked => _PillTone.neutral,
   };
 }

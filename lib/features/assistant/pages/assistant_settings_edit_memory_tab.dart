@@ -120,8 +120,7 @@ class _MemoryTabState extends State<_MemoryTab> {
       } else {
         parts.add(l10n.memoryOrganizeStatusFailed(label));
       }
-    } else if (result.gate == MemoryGateParseResult.skip ||
-        (result.extractedCount == 0 && result.advanced)) {
+    } else if (result.extractedCount == 0 && result.advanced) {
       parts.add(l10n.memoryOrganizeStatusSkipped);
     } else {
       parts.add(l10n.memoryOrganizeStatusExtracted(result.extractedCount));

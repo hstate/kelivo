@@ -429,15 +429,7 @@ class _PromptEntry {
   final _PromptKind kind;
 }
 
-enum _PromptKind {
-  rules,
-  gate,
-  extract,
-  smartAdd,
-  distill,
-  migrate,
-  legacyRules,
-}
+enum _PromptKind { rules, writer, smartAdd, consolidate, migrate, legacyRules }
 
 _PromptEntry _legacyPromptEntry(AppLocalizations l10n) => _PromptEntry(
   title: l10n.memorySettingsLegacyPromptTitle,
@@ -452,14 +444,9 @@ List<_PromptEntry> _promptEntries(AppLocalizations l10n) => [
     kind: _PromptKind.rules,
   ),
   _PromptEntry(
-    title: l10n.memoryPromptEditGateTitle,
-    subtitle: l10n.memoryPromptEditGateSubtitle,
-    kind: _PromptKind.gate,
-  ),
-  _PromptEntry(
     title: l10n.memoryPromptEditExtractTitle,
     subtitle: l10n.memoryPromptEditExtractSubtitle,
-    kind: _PromptKind.extract,
+    kind: _PromptKind.writer,
   ),
   _PromptEntry(
     title: l10n.memoryPromptEditSmartAddTitle,
@@ -469,7 +456,7 @@ List<_PromptEntry> _promptEntries(AppLocalizations l10n) => [
   _PromptEntry(
     title: l10n.memoryPromptEditDistillTitle,
     subtitle: l10n.memoryPromptEditDistillSubtitle,
-    kind: _PromptKind.distill,
+    kind: _PromptKind.consolidate,
   ),
   _PromptEntry(
     title: l10n.memoryPromptEditMigrateTitle,
@@ -557,16 +544,14 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
     switch (widget.entry.kind) {
       case _PromptKind.rules:
         return _isZh ? s.memoryRulesPromptZh : s.memoryRulesPromptEn;
-      case _PromptKind.gate:
-        return _isZh ? s.memoryGatePromptZh : s.memoryGatePromptEn;
-      case _PromptKind.extract:
-        return _isZh ? s.memoryExtractPromptZh : s.memoryExtractPromptEn;
+      case _PromptKind.writer:
+        return _isZh ? s.memoryWriterPromptZh : s.memoryWriterPromptEn;
       case _PromptKind.smartAdd:
         return _isZh ? s.memorySmartAddPromptZh : s.memorySmartAddPromptEn;
-      case _PromptKind.distill:
+      case _PromptKind.consolidate:
         return _isZh
-            ? s.memoryProfileDistillPromptZh
-            : s.memoryProfileDistillPromptEn;
+            ? s.memoryConsolidatePromptZh
+            : s.memoryConsolidatePromptEn;
       case _PromptKind.migrate:
         return _isZh ? s.memoryMigratePromptZh : s.memoryMigratePromptEn;
       case _PromptKind.legacyRules:
@@ -583,15 +568,10 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
             ? s.setMemoryRulesPromptZh(text)
             : s.setMemoryRulesPromptEn(text));
         break;
-      case _PromptKind.gate:
+      case _PromptKind.writer:
         await (_isZh
-            ? s.setMemoryGatePromptZh(text)
-            : s.setMemoryGatePromptEn(text));
-        break;
-      case _PromptKind.extract:
-        await (_isZh
-            ? s.setMemoryExtractPromptZh(text)
-            : s.setMemoryExtractPromptEn(text));
+            ? s.setMemoryWriterPromptZh(text)
+            : s.setMemoryWriterPromptEn(text));
         break;
       case _PromptKind.smartAdd:
         await (_isZh
@@ -601,10 +581,10 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
             ? s.setMemorySmartAddBatchPromptZh(_batch!.text)
             : s.setMemorySmartAddBatchPromptEn(_batch!.text));
         break;
-      case _PromptKind.distill:
+      case _PromptKind.consolidate:
         await (_isZh
-            ? s.setMemoryProfileDistillPromptZh(text)
-            : s.setMemoryProfileDistillPromptEn(text));
+            ? s.setMemoryConsolidatePromptZh(text)
+            : s.setMemoryConsolidatePromptEn(text));
         break;
       case _PromptKind.migrate:
         await (_isZh
@@ -629,17 +609,11 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
             : s.resetMemoryRulesPromptEn());
         _main.text = _isZh ? MemoryPrompts.rulesZh : MemoryPrompts.rulesEn;
         break;
-      case _PromptKind.gate:
+      case _PromptKind.writer:
         await (_isZh
-            ? s.resetMemoryGatePromptZh()
-            : s.resetMemoryGatePromptEn());
-        _main.text = _isZh ? MemoryPrompts.gateZh : MemoryPrompts.gateEn;
-        break;
-      case _PromptKind.extract:
-        await (_isZh
-            ? s.resetMemoryExtractPromptZh()
-            : s.resetMemoryExtractPromptEn());
-        _main.text = _isZh ? MemoryPrompts.extractZh : MemoryPrompts.extractEn;
+            ? s.resetMemoryWriterPromptZh()
+            : s.resetMemoryWriterPromptEn());
+        _main.text = _isZh ? MemoryPrompts.writerZh : MemoryPrompts.writerEn;
         break;
       case _PromptKind.smartAdd:
         await (_isZh
@@ -655,13 +629,13 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
             ? MemoryPrompts.smartAddBatchZh
             : MemoryPrompts.smartAddBatchEn;
         break;
-      case _PromptKind.distill:
+      case _PromptKind.consolidate:
         await (_isZh
-            ? s.resetMemoryProfileDistillPromptZh()
-            : s.resetMemoryProfileDistillPromptEn());
+            ? s.resetMemoryConsolidatePromptZh()
+            : s.resetMemoryConsolidatePromptEn());
         _main.text = _isZh
-            ? MemoryPrompts.profileDistillZh
-            : MemoryPrompts.profileDistillEn;
+            ? MemoryPrompts.consolidateZh
+            : MemoryPrompts.consolidateEn;
         break;
       case _PromptKind.migrate:
         await (_isZh

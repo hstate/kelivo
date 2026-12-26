@@ -91,6 +91,14 @@ final class BusinessSettingsMerger {
           localRows,
           importedRows,
         ),
+        BusinessEntityKind.userKnowledge => _mergeUserKnowledge(
+          localRows,
+          importedRows,
+        ),
+        BusinessEntityKind.recentActivity => _mergeRecentActivities(
+          localRows,
+          importedRows,
+        ),
         BusinessEntityKind.userProfileField => _mergeProfileFields(
           localRows,
           importedRows,
@@ -513,7 +521,10 @@ final class BusinessSettingsMerger {
       final key = _memoryEntryDedupeKey(item);
       final duplicateIndex = key == null ? null : indexByKey[key];
       if (duplicateIndex != null) {
-        out[duplicateIndex] = _mergeMigrationIds(out[duplicateIndex], item);
+        out[duplicateIndex] = _mergeDuplicateMemoryEntry(
+          out[duplicateIndex],
+          item,
+        );
         continue;
       }
 
@@ -570,32 +581,167 @@ final class BusinessSettingsMerger {
     return _assignSortOrders(out);
   }
 
-  static BusinessEntityValue _mergeMigrationIds(
+  static BusinessEntityValue _mergeDuplicateMemoryEntry(
     BusinessEntityValue kept,
     Map<String, dynamic> incoming,
   ) {
-    final incomingIds = incoming['migrationIds'];
-    if (incomingIds is! List) return kept;
-
     final keptItem = _jsonMap(kept.payload, 'memory_entries_v1');
-    final mergedIds = <String>[];
-    final seen = <String>{};
-    final keptIds = keptItem['migrationIds'];
-    if (keptIds is List) {
-      for (final id in keptIds) {
-        if (id is String && seen.add(id)) mergedIds.add(id);
-      }
-    }
     var changed = false;
-    for (final id in incomingIds) {
-      if (id is String && seen.add(id)) {
-        mergedIds.add(id);
+
+    final incomingIds = incoming['migrationIds'];
+    if (incomingIds is List) {
+      final mergedIds = <String>[];
+      final seen = <String>{};
+      final keptIds = keptItem['migrationIds'];
+      if (keptIds is List) {
+        for (final id in keptIds) {
+          if (id is String && seen.add(id)) mergedIds.add(id);
+        }
+      }
+      for (final id in incomingIds) {
+        if (id is String && seen.add(id)) {
+          mergedIds.add(id);
+          changed = true;
+        }
+      }
+      if (changed) keptItem['migrationIds'] = mergedIds;
+    }
+
+    final incomingSources = incoming['sources'];
+    if (incomingSources is List && incomingSources.isNotEmpty) {
+      final mergedSources = <String, Map<String, dynamic>>{};
+      void addAll(Object? raw) {
+        if (raw is! List) return;
+        for (final entry in raw) {
+          if (entry is! Map) continue;
+          final map = entry.map((k, v) => MapEntry(k.toString(), v));
+          final key =
+              '${map['conversationId'] ?? ''}\u0000${map['messageId'] ?? ''}';
+          final prev = mergedSources[key];
+          final obs = (map['observedAt'] as num?)?.toInt() ?? 0;
+          final prevObs = (prev?['observedAt'] as num?)?.toInt() ?? -1;
+          if (prev == null || obs > prevObs) {
+            mergedSources[key] = map;
+          }
+        }
+      }
+
+      final beforeCount = (keptItem['sources'] is List)
+          ? (keptItem['sources'] as List).length
+          : 0;
+      addAll(keptItem['sources']);
+      addAll(incomingSources);
+      if (mergedSources.length != beforeCount) {
+        keptItem['sources'] = mergedSources.values.toList(growable: false);
         changed = true;
       }
     }
-    if (!changed) return kept;
-    keptItem['migrationIds'] = mergedIds;
-    return kept.copyWith(payload: jsonEncode(keptItem));
+
+    final keptRev = (keptItem['revision'] as num?)?.toInt() ?? 1;
+    final inRev = (incoming['revision'] as num?)?.toInt() ?? 1;
+    if (inRev > keptRev) {
+      keptItem['revision'] = inRev;
+      changed = true;
+    } else if (changed) {
+      keptItem['revision'] = keptRev + 1;
+    }
+    final keptUpdated = (keptItem['updatedAt'] as num?)?.toInt() ?? 0;
+    final inUpdated = (incoming['updatedAt'] as num?)?.toInt() ?? 0;
+    if (inUpdated > keptUpdated) {
+      keptItem['updatedAt'] = inUpdated;
+      changed = true;
+    }
+    if (incoming['userPinned'] == true && keptItem['userPinned'] != true) {
+      keptItem['userPinned'] = true;
+      changed = true;
+    }
+
+    return changed ? kept.copyWith(payload: jsonEncode(keptItem)) : kept;
+  }
+
+  static List<BusinessEntityValue> _mergeUserKnowledge(
+    List<BusinessEntityValue> existing,
+    List<BusinessEntityValue> incoming,
+  ) {
+    final byId = <String, BusinessEntityValue>{};
+    for (final row in _orderedRows(existing)) {
+      byId[row.id] = row;
+    }
+    for (final row in _orderedRows(incoming)) {
+      final current = byId[row.id];
+      if (current == null) {
+        byId[row.id] = row;
+        continue;
+      }
+      final curMap = _jsonMap(current.payload, 'user_knowledge_v1');
+      final inMap = _jsonMap(row.payload, 'user_knowledge_v1');
+      final curRev = (curMap['revision'] as num?)?.toInt() ?? 0;
+      final inRev = (inMap['revision'] as num?)?.toInt() ?? 0;
+      final curAt = (curMap['generatedAt'] as num?)?.toInt() ?? 0;
+      final inAt = (inMap['generatedAt'] as num?)?.toInt() ?? 0;
+      final pickIncoming = inRev > curRev || (inRev == curRev && inAt > curAt);
+      final winner = pickIncoming
+          ? Map<String, dynamic>.from(inMap)
+          : Map<String, dynamic>.from(curMap);
+      // Never drop a user-rejected claim during backup merge.
+      final rejected = <String, Map<String, dynamic>>{};
+      for (final source in [
+        curMap['rejectedClaims'],
+        inMap['rejectedClaims'],
+      ]) {
+        if (source is! List) continue;
+        for (final item in source) {
+          if (item is! Map) continue;
+          final map = item.map((k, v) => MapEntry(k.toString(), v));
+          final text = (map['text'] ?? '').toString().trim().toLowerCase();
+          final id = (map['id'] ?? '').toString();
+          final key = text.isNotEmpty ? text : id;
+          if (key.isEmpty) continue;
+          rejected.putIfAbsent(key, () => map);
+        }
+      }
+      if (rejected.isNotEmpty) {
+        winner['rejectedClaims'] = rejected.values.toList(growable: false);
+      }
+      byId[row.id] = (pickIncoming ? row : current).copyWith(
+        payload: jsonEncode(winner),
+      );
+    }
+    return _assignSortOrders(byId.values.toList(growable: false));
+  }
+
+  static List<BusinessEntityValue> _mergeRecentActivities(
+    List<BusinessEntityValue> existing,
+    List<BusinessEntityValue> incoming,
+  ) {
+    final byId = <String, BusinessEntityValue>{};
+    for (final row in _orderedRows(existing)) {
+      byId[row.id] = row;
+    }
+    for (final row in _orderedRows(incoming)) {
+      final current = byId[row.id];
+      if (current == null) {
+        byId[row.id] = row;
+        continue;
+      }
+      final curMap = _jsonMap(current.payload, 'recent_activities_v1');
+      final inMap = _jsonMap(row.payload, 'recent_activities_v1');
+      final curAt = (curMap['updatedAt'] as num?)?.toInt() ?? 0;
+      final inAt = (inMap['updatedAt'] as num?)?.toInt() ?? 0;
+      final curDismissed = curMap['dismissed'] == true;
+      final inDismissed = inMap['dismissed'] == true;
+      final pickIncoming = inAt > curAt;
+      final winner = pickIncoming
+          ? Map<String, dynamic>.from(inMap)
+          : Map<String, dynamic>.from(curMap);
+      if (curDismissed || inDismissed) {
+        winner['dismissed'] = true;
+      }
+      byId[row.id] = (pickIncoming ? row : current).copyWith(
+        payload: jsonEncode(winner),
+      );
+    }
+    return _assignSortOrders(byId.values.toList(growable: false));
   }
 
   static bool _sameStringList(List<dynamic> left, List<String> right) {

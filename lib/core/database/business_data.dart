@@ -52,6 +52,16 @@ enum BusinessEntityKind {
     tableName: 'extension_entity_rows',
     extensionKind: 'skill',
   ),
+  userKnowledge(
+    sourceKey: 'user_knowledge_v1',
+    tableName: 'extension_entity_rows',
+    extensionKind: 'user_knowledge',
+  ),
+  recentActivity(
+    sourceKey: 'recent_activities_v1',
+    tableName: 'extension_entity_rows',
+    extensionKind: 'recent_activity',
+  ),
   userProfileField(
     sourceKey: 'user_profile_fields_v1',
     tableName: 'user_profile_field_rows',

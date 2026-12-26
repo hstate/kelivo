@@ -79,6 +79,12 @@ final class BusinessKeyRegistry {
 
   static const discardedKeys = <String>{
     'memory_full_injection_types_v1',
+    'memory_gate_prompt_zh_v1',
+    'memory_gate_prompt_en_v1',
+    'memory_extract_prompt_zh_v1',
+    'memory_extract_prompt_en_v1',
+    'memory_profile_distill_prompt_zh_v1',
+    'memory_profile_distill_prompt_en_v1',
     'pinned_chat_ids',
     'chat_titles_map',
     'instruction_injections_active_id_v1',
@@ -258,16 +264,15 @@ final class BusinessKeyRegistry {
     'memory_legacy_prompt_en_v1',
     'memory_rules_prompt_zh_v1',
     'memory_rules_prompt_en_v1',
-    'memory_gate_prompt_zh_v1',
-    'memory_gate_prompt_en_v1',
-    'memory_extract_prompt_zh_v1',
-    'memory_extract_prompt_en_v1',
+    'memory_writer_prompt_zh_v1',
+    'memory_writer_prompt_en_v1',
+    'memory_consolidate_prompt_zh_v1',
+    'memory_consolidate_prompt_en_v1',
+    'memory_cleared_profile_keys_v1',
     'memory_smart_add_prompt_zh_v1',
     'memory_smart_add_prompt_en_v1',
     'memory_smart_add_batch_prompt_zh_v1',
     'memory_smart_add_batch_prompt_en_v1',
-    'memory_profile_distill_prompt_zh_v1',
-    'memory_profile_distill_prompt_en_v1',
     'memory_migrate_prompt_zh_v1',
     'memory_migrate_prompt_en_v1',
     'memory_migration_batch_size_v1',
@@ -789,9 +794,18 @@ final class BusinessSettingsRouter {
           kind,
           payload,
           requiredStrings: const {'id', 'scope', 'type', 'content'},
-          strings: const {'status', 'source', 'assistantId'},
-          numbers: const {'createdAt', 'updatedAt'},
+          strings: const {
+            'status',
+            'source',
+            'assistantId',
+            'evidenceKind',
+            'importance',
+            'supersededBy',
+          },
+          booleans: const {'userConfirmed', 'userPinned'},
+          numbers: const {'createdAt', 'updatedAt', 'validUntil', 'revision'},
           stringLists: const {'relatedIds', 'migrationIds'},
+          objectLists: const {'sources'},
         );
         final scope = payload['scope'] as String;
         if (scope != 'global' && scope != 'assistant') {
@@ -814,6 +828,22 @@ final class BusinessSettingsRouter {
             source != 'tool' &&
             source != 'extracted' &&
             source != 'distilled') {
+          throw FormatException(kind.sourceKey);
+        }
+        final evidenceKind = payload['evidenceKind'];
+        if (evidenceKind != null &&
+            evidenceKind != 'manual' &&
+            evidenceKind != 'explicit' &&
+            evidenceKind != 'requested' &&
+            evidenceKind != 'observed' &&
+            evidenceKind != 'imported') {
+          throw FormatException(kind.sourceKey);
+        }
+        final importance = payload['importance'];
+        if (importance != null &&
+            importance != 'normal' &&
+            importance != 'important' &&
+            importance != 'critical') {
           throw FormatException(kind.sourceKey);
         }
         final assistantId = payload['assistantId'];
@@ -846,6 +876,32 @@ final class BusinessSettingsRouter {
           requiredStrings: const {'id', 'source', 'installedAt', 'updatedAt'},
           booleans: const {'enabled'},
           numbers: const {'useCount'},
+        );
+        return;
+      case BusinessEntityKind.userKnowledge:
+        _validateKnownFields(
+          kind,
+          payload,
+          requiredStrings: const {'id', 'scope'},
+          strings: const {'assistantId', 'lastError'},
+          booleans: const {'isStale'},
+          numbers: const {'revision', 'generatedAt', 'dirtyCount', 'lastRunAt'},
+          objectLists: const {'sections', 'activeContexts', 'rejectedClaims'},
+        );
+        final scope = payload['scope'] as String;
+        if (scope != 'global' && scope != 'assistant') {
+          throw FormatException(kind.sourceKey);
+        }
+        return;
+      case BusinessEntityKind.recentActivity:
+        _validateKnownFields(
+          kind,
+          payload,
+          requiredStrings: const {'id', 'conversationId', 'topic'},
+          strings: const {'assistantId', 'scope', 'currentTask'},
+          booleans: const {'dismissed'},
+          numbers: const {'updatedAt'},
+          stringLists: const {'decisions', 'openQuestions'},
         );
         return;
       case BusinessEntityKind.userProfileField:

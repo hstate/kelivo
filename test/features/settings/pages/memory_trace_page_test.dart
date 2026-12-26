@@ -49,10 +49,10 @@ void main() {
       assistantName: 'Nova',
     )!;
     handle.setWindow(watermark: -1, startOrder: 0, endOrder: 3, size: 4);
-    final step = handle.beginStep(MemoryTraceStepKind.gatekeeper)!;
-    step.appendPrompt('GATE PROMPT BODY');
-    step.appendResponse('<user_memory>true</user_memory>');
-    step.parsedResult = 'worthRemembering';
+    final step = handle.beginStep(MemoryTraceStepKind.writer)!;
+    step.appendPrompt('WRITER PROMPT BODY');
+    step.appendResponse('{"items":[],"profileUpdates":{},"activity":null}');
+    step.parsedResult = 'empty';
     step.addMutation(
       const MemoryTraceMutation(
         kind: MemoryTraceMutationKind.memoryCreated,
@@ -76,9 +76,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Trace detail'), findsOneWidget);
-    expect(find.text('Gatekeeper'), findsOneWidget);
-    expect(find.text('GATE PROMPT BODY'), findsOneWidget);
-    expect(find.text('<user_memory>true</user_memory>'), findsOneWidget);
+    expect(find.text('Extract'), findsOneWidget);
+    expect(find.text('WRITER PROMPT BODY'), findsOneWidget);
+    expect(
+      find.text('{"items":[],"profileUpdates":{},"activity":null}'),
+      findsOneWidget,
+    );
     expect(find.text('The user prefers concise answers.'), findsOneWidget);
   });
 

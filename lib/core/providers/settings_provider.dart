@@ -217,10 +217,12 @@ class SettingsProvider extends ChangeNotifier {
   static const String _legacyMemoryPromptEnKey = 'memory_legacy_prompt_en_v1';
   static const String _memoryRulesPromptZhKey = 'memory_rules_prompt_zh_v1';
   static const String _memoryRulesPromptEnKey = 'memory_rules_prompt_en_v1';
-  static const String _memoryGatePromptZhKey = 'memory_gate_prompt_zh_v1';
-  static const String _memoryGatePromptEnKey = 'memory_gate_prompt_en_v1';
-  static const String _memoryExtractPromptZhKey = 'memory_extract_prompt_zh_v1';
-  static const String _memoryExtractPromptEnKey = 'memory_extract_prompt_en_v1';
+  static const String _memoryWriterPromptZhKey = 'memory_writer_prompt_zh_v1';
+  static const String _memoryWriterPromptEnKey = 'memory_writer_prompt_en_v1';
+  static const String _memoryConsolidatePromptZhKey =
+      'memory_consolidate_prompt_zh_v1';
+  static const String _memoryConsolidatePromptEnKey =
+      'memory_consolidate_prompt_en_v1';
   static const String _memorySmartAddPromptZhKey =
       'memory_smart_add_prompt_zh_v1';
   static const String _memorySmartAddPromptEnKey =
@@ -229,10 +231,6 @@ class SettingsProvider extends ChangeNotifier {
       'memory_smart_add_batch_prompt_zh_v1';
   static const String _memorySmartAddBatchPromptEnKey =
       'memory_smart_add_batch_prompt_en_v1';
-  static const String _memoryProfileDistillPromptZhKey =
-      'memory_profile_distill_prompt_zh_v1';
-  static const String _memoryProfileDistillPromptEnKey =
-      'memory_profile_distill_prompt_en_v1';
   static const String _memoryMigratePromptZhKey = 'memory_migrate_prompt_zh_v1';
   static const String _memoryMigratePromptEnKey = 'memory_migrate_prompt_en_v1';
   static const String _memoryMigrationBatchSizeKey =
@@ -1159,21 +1157,21 @@ class SettingsProvider extends ChangeNotifier {
       prefs.getString(_memoryRulesPromptEnKey),
       MemoryPrompts.rulesEn,
     );
-    _memoryGatePromptZh = _nonEmptyOr(
-      prefs.getString(_memoryGatePromptZhKey),
-      MemoryPrompts.gateZh,
+    _memoryWriterPromptZh = _nonEmptyOr(
+      prefs.getString(_memoryWriterPromptZhKey),
+      MemoryPrompts.writerZh,
     );
-    _memoryGatePromptEn = _nonEmptyOr(
-      prefs.getString(_memoryGatePromptEnKey),
-      MemoryPrompts.gateEn,
+    _memoryWriterPromptEn = _nonEmptyOr(
+      prefs.getString(_memoryWriterPromptEnKey),
+      MemoryPrompts.writerEn,
     );
-    _memoryExtractPromptZh = _nonEmptyOr(
-      prefs.getString(_memoryExtractPromptZhKey),
-      MemoryPrompts.extractZh,
+    _memoryConsolidatePromptZh = _nonEmptyOr(
+      prefs.getString(_memoryConsolidatePromptZhKey),
+      MemoryPrompts.consolidateZh,
     );
-    _memoryExtractPromptEn = _nonEmptyOr(
-      prefs.getString(_memoryExtractPromptEnKey),
-      MemoryPrompts.extractEn,
+    _memoryConsolidatePromptEn = _nonEmptyOr(
+      prefs.getString(_memoryConsolidatePromptEnKey),
+      MemoryPrompts.consolidateEn,
     );
     _memorySmartAddPromptZh = _nonEmptyOr(
       prefs.getString(_memorySmartAddPromptZhKey),
@@ -1190,14 +1188,6 @@ class SettingsProvider extends ChangeNotifier {
     _memorySmartAddBatchPromptEn = _nonEmptyOr(
       prefs.getString(_memorySmartAddBatchPromptEnKey),
       MemoryPrompts.smartAddBatchEn,
-    );
-    _memoryProfileDistillPromptZh = _nonEmptyOr(
-      prefs.getString(_memoryProfileDistillPromptZhKey),
-      MemoryPrompts.profileDistillZh,
-    );
-    _memoryProfileDistillPromptEn = _nonEmptyOr(
-      prefs.getString(_memoryProfileDistillPromptEnKey),
-      MemoryPrompts.profileDistillEn,
     );
     _memoryMigratePromptZh = _nonEmptyOr(
       prefs.getString(_memoryMigratePromptZhKey),
@@ -5504,16 +5494,14 @@ Requirements:
 
   String _memoryRulesPromptZh = MemoryPrompts.rulesZh;
   String _memoryRulesPromptEn = MemoryPrompts.rulesEn;
-  String _memoryGatePromptZh = MemoryPrompts.gateZh;
-  String _memoryGatePromptEn = MemoryPrompts.gateEn;
-  String _memoryExtractPromptZh = MemoryPrompts.extractZh;
-  String _memoryExtractPromptEn = MemoryPrompts.extractEn;
+  String _memoryWriterPromptZh = MemoryPrompts.writerZh;
+  String _memoryWriterPromptEn = MemoryPrompts.writerEn;
+  String _memoryConsolidatePromptZh = MemoryPrompts.consolidateZh;
+  String _memoryConsolidatePromptEn = MemoryPrompts.consolidateEn;
   String _memorySmartAddPromptZh = MemoryPrompts.smartAddZh;
   String _memorySmartAddPromptEn = MemoryPrompts.smartAddEn;
   String _memorySmartAddBatchPromptZh = MemoryPrompts.smartAddBatchZh;
   String _memorySmartAddBatchPromptEn = MemoryPrompts.smartAddBatchEn;
-  String _memoryProfileDistillPromptZh = MemoryPrompts.profileDistillZh;
-  String _memoryProfileDistillPromptEn = MemoryPrompts.profileDistillEn;
   String _memoryMigratePromptZh = MemoryPrompts.migrateZh;
   String _memoryMigratePromptEn = MemoryPrompts.migrateEn;
   int _memoryMigrationBatchSize = defaultMemoryMigrationBatchSize;
@@ -5521,16 +5509,14 @@ Requirements:
 
   String get memoryRulesPromptZh => _memoryRulesPromptZh;
   String get memoryRulesPromptEn => _memoryRulesPromptEn;
-  String get memoryGatePromptZh => _memoryGatePromptZh;
-  String get memoryGatePromptEn => _memoryGatePromptEn;
-  String get memoryExtractPromptZh => _memoryExtractPromptZh;
-  String get memoryExtractPromptEn => _memoryExtractPromptEn;
+  String get memoryWriterPromptZh => _memoryWriterPromptZh;
+  String get memoryWriterPromptEn => _memoryWriterPromptEn;
+  String get memoryConsolidatePromptZh => _memoryConsolidatePromptZh;
+  String get memoryConsolidatePromptEn => _memoryConsolidatePromptEn;
   String get memorySmartAddPromptZh => _memorySmartAddPromptZh;
   String get memorySmartAddPromptEn => _memorySmartAddPromptEn;
   String get memorySmartAddBatchPromptZh => _memorySmartAddBatchPromptZh;
   String get memorySmartAddBatchPromptEn => _memorySmartAddBatchPromptEn;
-  String get memoryProfileDistillPromptZh => _memoryProfileDistillPromptZh;
-  String get memoryProfileDistillPromptEn => _memoryProfileDistillPromptEn;
   String get memoryMigratePromptZh => _memoryMigratePromptZh;
   String get memoryMigratePromptEn => _memoryMigratePromptEn;
   int get memoryMigrationBatchSize => _memoryMigrationBatchSize;
@@ -5638,37 +5624,47 @@ Requirements:
     await _preferences.setString(_memoryRulesPromptEnKey, _memoryRulesPromptEn);
   }
 
-  Future<void> setMemoryGatePromptZh(String prompt) async {
-    _memoryGatePromptZh = prompt.trim().isEmpty ? MemoryPrompts.gateZh : prompt;
-    notifyListeners();
-    await _preferences.setString(_memoryGatePromptZhKey, _memoryGatePromptZh);
-  }
-
-  Future<void> setMemoryGatePromptEn(String prompt) async {
-    _memoryGatePromptEn = prompt.trim().isEmpty ? MemoryPrompts.gateEn : prompt;
-    notifyListeners();
-    await _preferences.setString(_memoryGatePromptEnKey, _memoryGatePromptEn);
-  }
-
-  Future<void> setMemoryExtractPromptZh(String prompt) async {
-    _memoryExtractPromptZh = prompt.trim().isEmpty
-        ? MemoryPrompts.extractZh
+  Future<void> setMemoryWriterPromptZh(String prompt) async {
+    _memoryWriterPromptZh = prompt.trim().isEmpty
+        ? MemoryPrompts.writerZh
         : prompt;
     notifyListeners();
     await _preferences.setString(
-      _memoryExtractPromptZhKey,
-      _memoryExtractPromptZh,
+      _memoryWriterPromptZhKey,
+      _memoryWriterPromptZh,
     );
   }
 
-  Future<void> setMemoryExtractPromptEn(String prompt) async {
-    _memoryExtractPromptEn = prompt.trim().isEmpty
-        ? MemoryPrompts.extractEn
+  Future<void> setMemoryWriterPromptEn(String prompt) async {
+    _memoryWriterPromptEn = prompt.trim().isEmpty
+        ? MemoryPrompts.writerEn
         : prompt;
     notifyListeners();
     await _preferences.setString(
-      _memoryExtractPromptEnKey,
-      _memoryExtractPromptEn,
+      _memoryWriterPromptEnKey,
+      _memoryWriterPromptEn,
+    );
+  }
+
+  Future<void> setMemoryConsolidatePromptZh(String prompt) async {
+    _memoryConsolidatePromptZh = prompt.trim().isEmpty
+        ? MemoryPrompts.consolidateZh
+        : prompt;
+    notifyListeners();
+    await _preferences.setString(
+      _memoryConsolidatePromptZhKey,
+      _memoryConsolidatePromptZh,
+    );
+  }
+
+  Future<void> setMemoryConsolidatePromptEn(String prompt) async {
+    _memoryConsolidatePromptEn = prompt.trim().isEmpty
+        ? MemoryPrompts.consolidateEn
+        : prompt;
+    notifyListeners();
+    await _preferences.setString(
+      _memoryConsolidatePromptEnKey,
+      _memoryConsolidatePromptEn,
     );
   }
 
@@ -5713,28 +5709,6 @@ Requirements:
     await _preferences.setString(
       _memorySmartAddBatchPromptEnKey,
       _memorySmartAddBatchPromptEn,
-    );
-  }
-
-  Future<void> setMemoryProfileDistillPromptZh(String prompt) async {
-    _memoryProfileDistillPromptZh = prompt.trim().isEmpty
-        ? MemoryPrompts.profileDistillZh
-        : prompt;
-    notifyListeners();
-    await _preferences.setString(
-      _memoryProfileDistillPromptZhKey,
-      _memoryProfileDistillPromptZh,
-    );
-  }
-
-  Future<void> setMemoryProfileDistillPromptEn(String prompt) async {
-    _memoryProfileDistillPromptEn = prompt.trim().isEmpty
-        ? MemoryPrompts.profileDistillEn
-        : prompt;
-    notifyListeners();
-    await _preferences.setString(
-      _memoryProfileDistillPromptEnKey,
-      _memoryProfileDistillPromptEn,
     );
   }
 
@@ -5786,14 +5760,14 @@ Requirements:
       setMemoryRulesPromptZh(MemoryPrompts.rulesZh);
   Future<void> resetMemoryRulesPromptEn() async =>
       setMemoryRulesPromptEn(MemoryPrompts.rulesEn);
-  Future<void> resetMemoryGatePromptZh() async =>
-      setMemoryGatePromptZh(MemoryPrompts.gateZh);
-  Future<void> resetMemoryGatePromptEn() async =>
-      setMemoryGatePromptEn(MemoryPrompts.gateEn);
-  Future<void> resetMemoryExtractPromptZh() async =>
-      setMemoryExtractPromptZh(MemoryPrompts.extractZh);
-  Future<void> resetMemoryExtractPromptEn() async =>
-      setMemoryExtractPromptEn(MemoryPrompts.extractEn);
+  Future<void> resetMemoryWriterPromptZh() async =>
+      setMemoryWriterPromptZh(MemoryPrompts.writerZh);
+  Future<void> resetMemoryWriterPromptEn() async =>
+      setMemoryWriterPromptEn(MemoryPrompts.writerEn);
+  Future<void> resetMemoryConsolidatePromptZh() async =>
+      setMemoryConsolidatePromptZh(MemoryPrompts.consolidateZh);
+  Future<void> resetMemoryConsolidatePromptEn() async =>
+      setMemoryConsolidatePromptEn(MemoryPrompts.consolidateEn);
   Future<void> resetMemorySmartAddPromptZh() async =>
       setMemorySmartAddPromptZh(MemoryPrompts.smartAddZh);
   Future<void> resetMemorySmartAddPromptEn() async =>
@@ -5802,10 +5776,6 @@ Requirements:
       setMemorySmartAddBatchPromptZh(MemoryPrompts.smartAddBatchZh);
   Future<void> resetMemorySmartAddBatchPromptEn() async =>
       setMemorySmartAddBatchPromptEn(MemoryPrompts.smartAddBatchEn);
-  Future<void> resetMemoryProfileDistillPromptZh() async =>
-      setMemoryProfileDistillPromptZh(MemoryPrompts.profileDistillZh);
-  Future<void> resetMemoryProfileDistillPromptEn() async =>
-      setMemoryProfileDistillPromptEn(MemoryPrompts.profileDistillEn);
   Future<void> resetMemoryMigratePromptZh() async =>
       setMemoryMigratePromptZh(MemoryPrompts.migrateZh);
   Future<void> resetMemoryMigratePromptEn() async =>
@@ -7702,16 +7672,14 @@ Requirements:
     copy._legacyMemoryPromptEn = _legacyMemoryPromptEn;
     copy._memoryRulesPromptZh = _memoryRulesPromptZh;
     copy._memoryRulesPromptEn = _memoryRulesPromptEn;
-    copy._memoryGatePromptZh = _memoryGatePromptZh;
-    copy._memoryGatePromptEn = _memoryGatePromptEn;
-    copy._memoryExtractPromptZh = _memoryExtractPromptZh;
-    copy._memoryExtractPromptEn = _memoryExtractPromptEn;
+    copy._memoryWriterPromptZh = _memoryWriterPromptZh;
+    copy._memoryWriterPromptEn = _memoryWriterPromptEn;
+    copy._memoryConsolidatePromptZh = _memoryConsolidatePromptZh;
+    copy._memoryConsolidatePromptEn = _memoryConsolidatePromptEn;
     copy._memorySmartAddPromptZh = _memorySmartAddPromptZh;
     copy._memorySmartAddPromptEn = _memorySmartAddPromptEn;
     copy._memorySmartAddBatchPromptZh = _memorySmartAddBatchPromptZh;
     copy._memorySmartAddBatchPromptEn = _memorySmartAddBatchPromptEn;
-    copy._memoryProfileDistillPromptZh = _memoryProfileDistillPromptZh;
-    copy._memoryProfileDistillPromptEn = _memoryProfileDistillPromptEn;
     copy._memoryMigratePromptZh = _memoryMigratePromptZh;
     copy._memoryMigratePromptEn = _memoryMigratePromptEn;
     copy._memoryMigrationBatchSize = _memoryMigrationBatchSize;

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,43 +6,24 @@ import 'package:Kelivo/core/database/business_data.dart';
 import 'package:Kelivo/core/database/business_preferences.dart';
 import 'package:Kelivo/core/database/business_repository.dart';
 import 'package:Kelivo/core/database/chat_database_repository.dart';
+import 'package:Kelivo/core/models/adaptive_memory.dart';
 import 'package:Kelivo/core/models/assistant.dart';
-import 'package:Kelivo/core/models/reasoning_request.dart';
-import 'package:Kelivo/core/models/chat_message.dart';
-import 'package:Kelivo/core/models/message_part.dart';
 import 'package:Kelivo/core/models/memory_entry.dart';
+import 'package:Kelivo/core/models/message_part.dart';
+import 'package:Kelivo/core/models/reasoning_request.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/memory_provider_v2.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
-import 'package:Kelivo/core/services/api/chat_api_service.dart';
-import 'package:Kelivo/core/services/api/retry_policy.dart';
-import 'package:Kelivo/core/services/memory/memory_gatekeeper.dart';
+import 'package:Kelivo/core/services/memory/adaptive_memory_store.dart';
 import 'package:Kelivo/core/services/memory/memory_pipeline.dart';
-import 'package:Kelivo/core/services/memory/memory_prompts.dart';
 import 'package:Kelivo/core/services/memory/memory_repository.dart';
+import 'package:Kelivo/core/services/memory/memory_writer.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-class _LoopbackHttpOverrides extends HttpOverrides {}
-
-class _CountingTextRepository extends ChatDatabaseRepository {
-  _CountingTextRepository(super.db);
-
-  final textReads = <int>[];
-
-  @override
-  Future<List<ChatMessageText>> getMessageTexts(
-    List<String> ids, {
-    int? trimmedPrefixLength,
-  }) {
-    textReads.add(ids.length);
-    return super.getMessageTexts(ids, trimmedPrefixLength: trimmedPrefixLength);
-  }
-}
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
   _FakePathProviderPlatform(this.path);
@@ -71,14 +51,19 @@ void main() {
   late BusinessPreferences preferences;
   late ChatDatabaseRepository chatRepository;
   late MemoryRepository memoryRepository;
+  late AdaptiveMemoryStore adaptiveStore;
   late ChatService chatService;
   late SettingsProvider settings;
   late AssistantProvider assistants;
+  late MemoryProviderV2 memoryV2;
   late List<String> modelPrompts;
   late Future<String> Function(String prompt, String? requestId) respondToModel;
+  late DateTime fakeNow;
   late MemoryPipelineService pipeline;
   late Directory tempDir;
   late PathProviderPlatform previousPathProvider;
+  late List<({MemoryScope scope, String? assistantId, bool force})>
+  consolidations;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -91,6 +76,10 @@ void main() {
     preferences = BusinessPreferences(businessRepository);
     chatRepository = ChatDatabaseRepository(database);
     memoryRepository = MemoryRepository(preferences);
+    adaptiveStore = AdaptiveMemoryStore(
+      preferences: preferences,
+      chatRepository: chatRepository,
+    );
     await chatRepository.ensureReady();
     await preferences.load();
 
@@ -102,7 +91,6 @@ void main() {
     await settings.setMemoryModel('openai', 'gpt-test');
     await settings.setMemoryPromptLang('zh');
 
-    // Seed a listed model so existence check passes.
     final cfg = settings.getProviderConfig('openai');
     await settings.setProviderConfig(
       'openai',
@@ -115,21 +103,36 @@ void main() {
     );
     await assistants.loaded;
 
-    final memoryV2 = MemoryProviderV2(
+    memoryV2 = MemoryProviderV2(
       repository: memoryRepository,
       chatRepository: chatRepository,
     );
 
+    fakeNow = DateTime.utc(2026, 12, 20, 12, 0, 0);
     modelPrompts = [];
-    respondToModel = (_, _) async =>
-        '<gate><user_memory>false</user_memory></gate>';
+    consolidations = [];
+    respondToModel = (_, _) async => jsonEncode({
+      'items': <Object>[],
+      'profileUpdates': <String, Object>{},
+      'activity': null,
+    });
     pipeline = MemoryPipelineService(
       chatService: chatService,
       repository: memoryRepository,
       chatRepository: chatRepository,
+      adaptiveStore: adaptiveStore,
       settings: () => settings,
       assistants: () => assistants,
       memoryV2: () => memoryV2,
+      clock: () => fakeNow,
+      isChatBusy: () => false,
+      onConsolidate: (scope, assistantId, {force = false}) async {
+        consolidations.add((
+          scope: scope,
+          assistantId: assistantId,
+          force: force,
+        ));
+      },
       generateText:
           ({
             required ProviderConfig config,
@@ -146,6 +149,8 @@ void main() {
   });
 
   tearDown(() async {
+    pipeline.dispose();
+    await pipeline.waitForIdle();
     PathProviderPlatform.instance = previousPathProvider;
     await chatService.close();
     await database.close();
@@ -153,6 +158,31 @@ void main() {
       await tempDir.delete(recursive: true);
     }
   });
+
+  Future<String> addMemoryAssistant({
+    String name = 'Memory',
+    bool useUserProfile = true,
+    bool allowPastConversationRecall = true,
+    bool generateConversationSummary = true,
+    MemoryWriteScope writeScope = MemoryWriteScope.alwaysGlobal,
+    MemorySmartAddMode smartAddMode = MemorySmartAddMode.batched,
+  }) async {
+    final id = await assistants.addAssistant(name: name);
+    await assistants.updateAssistant(
+      assistants
+          .getById(id)!
+          .copyWith(
+            enableMemory: true,
+            autoOrganizeMemory: true,
+            useUserProfile: useUserProfile,
+            allowPastConversationRecall: allowPastConversationRecall,
+            generateConversationSummary: generateConversationSummary,
+            memoryWriteScope: writeScope,
+            memorySmartAddMode: smartAddMode,
+          ),
+    );
+    return id;
+  }
 
   Future<void> seedAssistant(String id) async {
     final raw = preferences.getString(BusinessEntityKind.assistant.sourceKey);
@@ -175,45 +205,44 @@ void main() {
     );
   }
 
-  Assistant assistant({
+  Assistant assistantModel({
     MemorySmartAddMode mode = MemorySmartAddMode.batched,
     MemoryWriteScope scope = MemoryWriteScope.alwaysGlobal,
+    bool useUserProfile = true,
+    bool allowPastConversationRecall = true,
+    bool generateConversationSummary = true,
   }) {
     return Assistant(
       id: 'a1',
       name: 'A1',
       enableMemory: true,
       autoOrganizeMemory: true,
+      useUserProfile: useUserProfile,
+      allowPastConversationRecall: allowPastConversationRecall,
+      generateConversationSummary: generateConversationSummary,
       memorySmartAddMode: mode,
       memoryWriteScope: scope,
     );
   }
 
-  List<({ChatMessage message, int order})> sampleWindow({
-    required String conversationId,
-    int endOrder = 3,
-  }) {
+  List<MemoryWriterMessage> sampleMessages() {
     return [
-      (
-        message: ChatMessage(
-          role: 'user',
-          content: '我是大学生，学软件工程。',
-          conversationId: conversationId,
-        ),
-        order: endOrder - 1,
+      MemoryWriterMessage(
+        id: 'm_u1',
+        role: 'user',
+        text: '我是林澈，长期用 Flutter 做跨平台应用。',
+        timestamp: fakeNow,
       ),
-      (
-        message: ChatMessage(
-          role: 'assistant',
-          content: '了解了。',
-          conversationId: conversationId,
-        ),
-        order: endOrder,
+      MemoryWriterMessage(
+        id: 'm_a1',
+        role: 'assistant',
+        text: '收到，我会结合 Flutter 场景回答。',
+        timestamp: fakeNow,
       ),
     ];
   }
 
-  group('§12.10 conversation summary double gate', () {
+  group('conversation summary double gate', () {
     test('requires both switches', () {
       expect(
         MemoryPipelineService.shouldGenerateConversationSummary(
@@ -239,97 +268,182 @@ void main() {
     });
   });
 
-  group('buildConversationText', () {
-    test('retains the same suffix after applying both text limits', () {
-      final messages = List.generate(
-        30,
-        (i) => ChatMessage(
-          role: 'user',
-          conversationId: 'c',
-          content: '$i-${'x' * 2100}',
-        ),
-      );
-      final full = messages
-          .map((m) => 'User: ${m.content.substring(0, 2000)}…')
-          .join('\n\n');
-      expect(
-        MemoryPipelineService.buildConversationText(
-          messages,
-          MemoryPromptLang.en,
-        ),
-        '…${full.substring(full.length - 12000)}',
-      );
-    });
-    test('uses zh/en prefixes and TextPart text only', () {
-      final msgs = [
-        ChatMessage(
-          role: 'user',
-          conversationId: 'c',
-          parts: const [
-            TextPart('hello  world'),
-            ImagePart(uri: '/tmp/a.png'),
-          ],
-        ),
-        ChatMessage(role: 'assistant', content: 'hi', conversationId: 'c'),
-        ChatMessage(role: 'tool', content: 'ignored', conversationId: 'c'),
-      ];
-      final zh = MemoryPipelineService.buildConversationText(
-        msgs,
-        MemoryPromptLang.zh,
-      );
-      expect(zh, contains('用户：'));
-      expect(zh, contains('助手：'));
-      expect(zh, contains('hello  world'));
-      expect(zh, isNot(contains('/tmp/a.png')));
-      expect(zh, isNot(contains('[image:')));
-      expect(zh, isNot(contains('ignored')));
-
-      final en = MemoryPipelineService.buildConversationText(
-        msgs,
-        MemoryPromptLang.en,
-      );
-      expect(en, contains('User: '));
-      expect(en, contains('Assistant: '));
-    });
-  });
-
-  group('memory organize window', () {
+  group('single-pass MemoryWriter pipeline', () {
     test(
-      'worker bounds trimmed text and keeps Unicode intact at the prompt limit',
+      'happy path writes memory, profile, activity, marks dirty, and advances watermark',
       () async {
-        final convo = await chatService.createConversation(title: 'long text');
-        final prefix = 'a' * 1999;
-        final message = await chatService.addMessage(
+        await seedAssistant('a1');
+        final convo = await chatService.createConversation(
+          title: 'Flutter intro',
+          assistantId: 'a1',
+        );
+        final calls = <String>[];
+        final result = await pipeline.processWriterMessages(
           conversationId: convo.id,
-          role: 'user',
-          parts: [
-            TextPart('\u2003$prefix'),
-            const ReasoningPart('private'),
-            TextPart('😀 \u0000${'b' * 100000}  '),
-          ],
+          assistant: assistantModel(),
+          settings: settings,
+          watermark: -1,
+          endOrder: 3,
+          messages: sampleMessages(),
+          llmCall: (prompt) async {
+            calls.add(prompt);
+            return jsonEncode({
+              'items': [
+                {
+                  'type': 'identity',
+                  'evidenceKind': 'explicit',
+                  'importance': 'important',
+                  'content': '用户长期使用 Flutter 开发跨平台应用。',
+                  'sources': ['u1'],
+                },
+              ],
+              'profileUpdates': {'preferred_name': '林澈'},
+              'activity': {
+                'topic': 'Flutter 项目初始化',
+                'currentTask': '确认记忆架构方案',
+                'decisions': ['采用四层结构'],
+                'openQuestions': <String>[],
+              },
+            });
+          },
         );
-        final rows = await chatRepository.getMessageTexts([
-          message.id,
-        ], trimmedPrefixLength: 2000);
-        expect(rows.single.text, '$prefix😀');
-        final prompt = MemoryPipelineService.buildConversationText([
-          message,
-        ], MemoryPromptLang.en);
-        expect(prompt, 'User: $prefix…');
-        expect(
-          await chatService.generateSummarySource(convo.id, start: 0, end: 1),
-          prefix,
+
+        expect(result.advanced, isTrue);
+        expect(result.extractedCount, 1);
+        expect(calls, hasLength(1)); // rule-first SmartAdd skipped LLM
+        expect(convo.lastMemoryExtractedOrder, 3);
+
+        final memories = await chatRepository.queryVisibleMemories(
+          assistantId: 'a1',
         );
+        expect(memories, hasLength(1));
+        expect(memories.single.content, '用户长期使用 Flutter 开发跨平台应用。');
+        expect(memories.single.evidenceKind, MemoryEvidenceKind.explicit);
+        expect(memories.single.importance, MemoryImportance.important);
+        expect(memories.single.sources.single.conversationId, convo.id);
+        expect(memories.single.sources.single.messageId, 'm_u1');
+
+        final profile = await chatRepository.readProfileFields();
+        expect(profile.single.key, 'preferred_name');
+        expect(profile.single.value, '林澈');
+
+        final activities = await adaptiveStore.readActivitiesForAssistant('a1');
+        expect(activities, hasLength(1));
+        expect(activities.single.topic, 'Flutter 项目初始化');
+
+        final globalSnap = await adaptiveStore.readKnowledge('global');
+        expect(globalSnap?.isStale, isTrue);
+        expect(globalSnap?.dirtyCount, 1);
+
+        final assistantSnap = await adaptiveStore.readKnowledge('assistant:a1');
+        expect(assistantSnap?.isStale, isTrue);
+        expect(assistantSnap?.dirtyCount, 1);
       },
     );
 
     test(
-      'manual organize advances the saved watermark and excludes prior text on the next run',
+      'empty writer response advances watermark with zero SmartAdd calls',
       () async {
-        final id = await assistants.addAssistant(name: 'Memory');
-        await assistants.updateAssistant(
-          assistants.getById(id)!.copyWith(enableMemory: true),
+        await seedAssistant('a1');
+        final convo = await chatService.createConversation(
+          title: 'casual',
+          assistantId: 'a1',
         );
+        var calls = 0;
+        final result = await pipeline.processWriterMessages(
+          conversationId: convo.id,
+          assistant: assistantModel(),
+          settings: settings,
+          watermark: -1,
+          endOrder: 5,
+          messages: sampleMessages(),
+          llmCall: (_) async {
+            calls++;
+            return '{"items":[],"profileUpdates":{},"activity":null}';
+          },
+        );
+        expect(result.advanced, isTrue);
+        expect(result.extractedCount, 0);
+        expect(calls, 1);
+        expect(convo.lastMemoryExtractedOrder, 5);
+        expect(
+          await chatRepository.queryVisibleMemories(assistantId: 'a1'),
+          isEmpty,
+        );
+      },
+    );
+
+    test('writer override prompt is respected', () async {
+      await seedAssistant('a1');
+      await settings.setMemoryWriterPromptZh('CUSTOM-WRITER {{conversation}}');
+      final convo = await chatService.createConversation(
+        title: 'override',
+        assistantId: 'a1',
+      );
+      String? seen;
+      await pipeline.processWriterMessages(
+        conversationId: convo.id,
+        assistant: assistantModel(),
+        settings: settings,
+        watermark: -1,
+        endOrder: 2,
+        messages: sampleMessages(),
+        llmCall: (prompt) async {
+          seen = prompt;
+          return '{"items":[],"profileUpdates":{},"activity":null}';
+        },
+      );
+      expect(seen, startsWith('CUSTOM-WRITER '));
+    });
+
+    test(
+      'cleared profile key guard and manual profile field protection work',
+      () async {
+        await seedAssistant('a1');
+        await adaptiveStore.markProfileKeyCleared('location');
+        await memoryRepository.putProfileField(
+          'preferred_name',
+          '用户手写昵称',
+          MemorySource.manual,
+        );
+        final convo = await chatService.createConversation(
+          title: 'profile guard',
+          assistantId: 'a1',
+        );
+        final result = await pipeline.processWriterMessages(
+          conversationId: convo.id,
+          assistant: assistantModel(),
+          settings: settings,
+          watermark: -1,
+          endOrder: 2,
+          messages: sampleMessages(),
+          llmCall: (_) async => jsonEncode({
+            'items': <Object>[],
+            'profileUpdates': {
+              'location': '北京',
+              'preferred_name': '自动覆盖值',
+              'occupation': '工程师',
+            },
+            'activity': null,
+          }),
+        );
+        expect(result.advanced, isTrue);
+        final fields = {
+          for (final f in await chatRepository.readProfileFields())
+            f.key: f.value,
+        };
+        expect(fields.containsKey('location'), isFalse);
+        expect(fields['preferred_name'], '用户手写昵称');
+        expect(fields['occupation'], '工程师');
+      },
+    );
+  });
+
+  group('durable job queue, retry backoff, and backlog continuation', () {
+    test(
+      'manual organize advances saved watermark and excludes prior text on next run',
+      () async {
+        final id = await addMemoryAssistant();
         final convo = await chatService.createConversation(
           title: 'manual',
           assistantId: id,
@@ -359,11 +473,10 @@ void main() {
           ))!.lastMemoryExtractedOrder,
           1,
         );
-        expect(
-          modelPrompts.single,
-          contains('用户：first question\n\n助手：first answer'),
-        );
+        expect(modelPrompts.single, contains('[u1] 用户: first question'));
+        expect(modelPrompts.single, contains('助手: first answer'));
         expect(modelPrompts.single, isNot(contains('hidden payload')));
+
         await chatService.addMessage(
           conversationId: convo.id,
           role: 'user',
@@ -380,160 +493,150 @@ void main() {
           ))!.lastMemoryExtractedOrder,
           2,
         );
-        expect(modelPrompts.last, contains('用户：new question'));
+        expect(modelPrompts.last, contains('[u1] 用户: new question'));
         expect(modelPrompts.last, isNot(contains('first question')));
       },
     );
 
     test(
-      '8,000 revisions read only eligible text and keep full window bounds',
+      'writer failure holds watermark, backs off, pauses at max retries, and retryPendingJobs recovers',
       () async {
+        final id = await addMemoryAssistant();
         final convo = await chatService.createConversation(
-          title: 'long history',
+          title: 'retry',
+          assistantId: id,
         );
-        await database.customStatement(
-          '''
-WITH RECURSIVE history(n) AS (
- SELECT 0 UNION ALL SELECT n + 1 FROM history WHERE n < 7999
-)
-INSERT INTO message_rows (id, conversation_id, role, timestamp, message_order)
-SELECT 'm' || n, ?, CASE n % 2 WHEN 0 THEN 'user' ELSE 'assistant' END, n, n FROM history
-''',
-          [convo.id],
+        await chatService.addMessage(
+          conversationId: convo.id,
+          role: 'user',
+          content: 'hello',
         );
-        await database.customStatement(
-          '''
-INSERT INTO message_part_rows (conversation_id, revision_id, ordinal, kind, payload, created_at, updated_at)
-SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversation_id = ?
-''',
-          [convo.id],
+        await chatService.addMessage(
+          conversationId: convo.id,
+          role: 'assistant',
+          content: 'world',
         );
-        final reader = _CountingTextRepository(database);
-        final visited = <String>[];
-        Future<({int startOrder, int endOrder, int length})?> read(
-          int watermark,
-          int turns, {
-          int limit = 20,
-        }) {
-          visited.clear();
-          return reader.readMemoryOrganizeWindow(
-            convo.id,
-            watermark: watermark,
-            minAssistantTurns: turns,
-            firstWindowLimit: 20,
-            textPrefixLength: 2001,
-            addText: (role, text) {
-              visited.add(text);
-              return visited.length < limit;
-            },
-          );
-        }
 
-        expect((await read(7998, 2))!.length, 0);
-        expect(visited, isEmpty);
-        expect(reader.textReads, isEmpty);
-        expect(await read(7998, 1), (
-          startOrder: 7999,
-          endOrder: 7999,
-          length: 1,
-        ));
-        expect(visited, ['m7999']);
-        expect(reader.textReads, [1]);
-        expect(await read(-1, 20), (
-          startOrder: 7980,
-          endOrder: 7999,
-          length: 20,
-        ));
-        expect(visited, List.generate(20, (i) => 'm${7999 - i}'));
-        expect(await read(9, 20, limit: 3), (
-          startOrder: 10,
-          endOrder: 7999,
-          length: 7990,
-        ));
-        expect(visited, ['m7999', 'm7998', 'm7997']);
-        expect(reader.textReads, [1, 20, 20]);
+        respondToModel = (_, _) async => 'not valid json';
+
+        // Attempt 1 (manual force).
+        final r1 = await pipeline.runNow(
+          conversationId: convo.id,
+          assistantId: id,
+        );
+        expect(r1.advanced, isFalse);
+        expect(r1.error, 'writer_parse_failed');
+        expect(
+          (await chatRepository.getConversation(
+            convo.id,
+          ))!.lastMemoryExtractedOrder,
+          -1,
+        );
+        var jobs = await adaptiveStore.readJobs();
+        expect(jobs, hasLength(1));
+        expect(jobs.single.attempts, 1);
+        expect(
+          jobs.single.nextAttemptAt,
+          fakeNow.add(const Duration(minutes: 1)),
+        );
+
+        // Attempt 2.
+        fakeNow = fakeNow.add(const Duration(minutes: 1));
+        final r2 = await pipeline.runNow(
+          conversationId: convo.id,
+          assistantId: id,
+        );
+        expect(r2.advanced, isFalse);
+        jobs = await adaptiveStore.readJobs();
+        expect(jobs.single.attempts, 1); // force resets attempt counter
+
+        // Simulate repeated scheduled retries reaching pause threshold.
+        await adaptiveStore.updateJob(
+          jobs.single.copyWith(
+            attempts: MemoryPipelineService.maxRetryAttempts - 1,
+            nextAttemptAt: fakeNow,
+            force: false,
+          ),
+        );
+        await pipeline.retryPendingJobs();
+        // Wait for async drain to finish one attempt with fresh failure.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        jobs = await adaptiveStore.readJobs();
+        expect(jobs, hasLength(1));
+        expect(jobs.single.attempts, 1);
+
+        // Now force attempts to max and verify retryPendingJobs resets & succeeds.
+        await adaptiveStore.updateJob(
+          jobs.single.copyWith(
+            attempts: MemoryPipelineService.maxRetryAttempts,
+            nextAttemptAt: fakeNow.add(const Duration(days: 300)),
+            lastError: 'writer_parse_failed',
+            force: false,
+          ),
+        );
+        respondToModel = (_, _) async =>
+            '{"items":[],"profileUpdates":{},"activity":null}';
+        await pipeline.retryPendingJobs();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(await adaptiveStore.readJobs(), isEmpty);
+        expect(
+          (await chatRepository.getConversation(
+            convo.id,
+          ))!.lastMemoryExtractedOrder,
+          1,
+        );
       },
     );
 
     test(
-      'uses raw positions across gaps and only counts the selected revisions',
+      'backlog over 16 messages drains forward in order without skipping',
       () async {
-        final convo = await chatService.createConversation(title: 'versions');
-        Future<void> put(
-          String id,
-          String role,
-          int order, {
-          String? group,
-          int version = 0,
-          bool live = false,
-          List<MessagePart>? parts,
-        }) => chatRepository.putMessage(
-          ChatMessage(
-            id: id,
-            conversationId: convo.id,
-            role: role,
-            content: id,
-            parts: parts,
-            groupId: group,
-            version: version,
-            isStreaming: live,
-          ),
-          messageOrder: order,
+        final id = await addMemoryAssistant();
+        final convo = await chatService.createConversation(
+          title: 'backlog',
+          assistantId: id,
         );
-        Future<List<String>?> window(
-          int watermark,
-          int minTurns, {
-          int cap = 20,
-        }) async {
-          final contents = <String>[];
-          final bounds = await chatRepository.readMemoryOrganizeWindow(
-            convo.id,
-            watermark: watermark,
-            minAssistantTurns: minTurns,
-            firstWindowLimit: cap,
-            textPrefixLength: 2001,
-            addText: (role, text) {
-              contents.add(text);
-              return true;
-            },
+        for (var i = 0; i < 20; i++) {
+          await chatService.addMessage(
+            conversationId: convo.id,
+            role: i.isEven ? 'user' : 'assistant',
+            content: 'msg_$i',
           );
-          return bounds == null ? null : contents.reversed.toList();
         }
 
-        await put('u', 'user', 10);
-        await put('a', 'assistant', 20);
-        await put('b', 'assistant', 35);
-        await put(
-          'a1',
-          'assistant',
-          90,
-          group: 'a',
-          version: 1,
-          parts: const [
-            TextPart('a'),
-            ReasoningPart('private reasoning'),
-            ImagePart(uri: 'photo.png'),
-            TextPart('1'),
-          ],
+        final first = await pipeline.runNow(
+          conversationId: convo.id,
+          assistantId: id,
         );
-        await put('u2', 'user', 100);
-        expect(await window(-1, 3), isEmpty);
-        expect(await window(-1, 2, cap: 1), ['u2']);
-        expect(await window(2, 1), ['a1', 'u2']);
-        await chatService.setSelectedVersion(convo.id, 'a', 0);
-        expect(await window(2, 1), isEmpty);
-        expect(await window(0, 2), ['a', 'b', 'u2']);
-        expect(await window(2, 0), ['u2']);
-        await put('pending', 'assistant', 200, live: true);
-        expect(await window(0, 0), isNull);
+        expect(first.advanced, isTrue);
+        expect(first.hasMore, isTrue);
+        expect(first.windowSize, MemoryPipelineService.maxWindowMessages);
+
+        // Allow drain loop to complete the remaining 4-message chunk.
+        for (var i = 0; i < 20; i++) {
+          if ((await adaptiveStore.readJobs()).isEmpty) break;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+
+        expect(await adaptiveStore.readJobs(), isEmpty);
+        expect(modelPrompts.length, greaterThanOrEqualTo(2));
+        expect(modelPrompts[0], contains('msg_0'));
+        expect(modelPrompts[0], contains('msg_15'));
+        expect(modelPrompts[0], isNot(contains('msg_16')));
+        expect(modelPrompts[1], contains('msg_16'));
+        expect(modelPrompts[1], contains('msg_19'));
+        expect(
+          (await chatRepository.getConversation(
+            convo.id,
+          ))!.lastMemoryExtractedOrder,
+          19,
+        );
       },
     );
   });
 
-  group('temporary conversations', () {
-    test('are never organized into long-term memory', () async {
-      // A temporary chat is discarded when the user leaves it, so distilling
-      // it would outlive the conversation they asked to be throwaway.
+  group('temporary conversations and deletion cleanup', () {
+    test('temporary conversations are never organized into memory', () async {
       await seedAssistant('a1');
       final temp = await chatService.createDraftConversation(
         title: 'temp',
@@ -549,25 +652,93 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
       expect(result.advanced, isFalse);
       expect(result.error, 'temporary_conversation');
 
-      // The auto path must be just as silent.
       pipeline.scheduleIfNeeded(conversationId: temp.id, assistantId: 'a1');
       await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(await adaptiveStore.readJobs(), isEmpty);
       expect(
         await chatRepository.queryVisibleMemories(assistantId: 'a1'),
         isEmpty,
       );
     });
+
+    test(
+      'notifyConversationDeleted cleans jobs, activity, knowledge refs, and single-source extracted entry',
+      () async {
+        final id = await addMemoryAssistant();
+        final convo = await chatService.createConversation(
+          title: 'to delete',
+          assistantId: id,
+        );
+        await adaptiveStore.enqueueJob(
+          MemoryJob(
+            id: 'write:${convo.id}',
+            kind: MemoryJobKind.write,
+            conversationId: convo.id,
+            assistantId: id,
+            enqueuedAt: fakeNow,
+            nextAttemptAt: fakeNow.add(const Duration(minutes: 5)),
+          ),
+        );
+        await adaptiveStore.upsertActivity(
+          RecentActivity(
+            conversationId: convo.id,
+            assistantId: id,
+            topic: 'Temporary work',
+            updatedAt: fakeNow,
+          ),
+        );
+        final singleSource = await memoryRepository.create(
+          scope: MemoryScope.global,
+          type: MemoryType.workflow,
+          content: 'Auto extracted only from deleted chat.',
+          source: MemorySource.extracted,
+          sources: [
+            MemorySourceRef(
+              conversationId: convo.id,
+              messageId: 'm1',
+              observedAt: fakeNow,
+            ),
+          ],
+        );
+        await adaptiveStore.saveKnowledge(
+          UserKnowledgeSnapshot(
+            id: 'global',
+            scope: MemoryScope.global,
+            generatedAt: fakeNow,
+            sections: [
+              KnowledgeSection(
+                key: KnowledgeSectionKey.workingStyle,
+                claims: [
+                  KnowledgeClaim(
+                    id: 'clm_1',
+                    text: 'Claim tied to deleted conversation.',
+                    evidenceKind: KnowledgeEvidenceKind.observed,
+                    sourceMemoryIds: [singleSource.id],
+                    updatedAt: fakeNow,
+                  ),
+                ],
+              ),
+            ],
+            revision: 1,
+          ),
+        );
+
+        await pipeline.notifyConversationDeleted(convo.id);
+
+        expect(await adaptiveStore.readJobs(), isEmpty);
+        expect(await adaptiveStore.readActivitiesForAssistant(id), isEmpty);
+        final snap = await adaptiveStore.readKnowledge('global');
+        expect(snap?.isEmpty, isTrue);
+        final archived = (await chatRepository.memoriesByIds([
+          singleSource.id,
+        ])).single;
+        expect(archived.status, MemoryStatus.archived);
+      },
+    );
   });
 
   group('background refresh does not narrow the UI', () {
     test('reloadCurrentScope keeps a global listing intact', () async {
-      // The global memory page loads every assistant. A background run knows
-      // only the assistant it ran for, and passing that id would drop every
-      // other assistant's entries from the open list.
-      final memoryV2 = MemoryProviderV2(
-        repository: memoryRepository,
-        chatRepository: chatRepository,
-      );
       await memoryRepository.create(
         scope: MemoryScope.assistant,
         assistantId: 'a1',
@@ -587,14 +758,8 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
       expect(memoryV2.entries, hasLength(2));
 
       await memoryV2.reloadCurrentScope();
-      expect(
-        memoryV2.entries,
-        hasLength(2),
-        reason: 'a background reload must not change the visible scope',
-      );
+      expect(memoryV2.entries, hasLength(2));
 
-      // Same contract as ToolHandlerService.onMutated: a write for one
-      // assistant must not collapse an open global listing.
       await memoryRepository.create(
         scope: MemoryScope.assistant,
         assistantId: 'a1',
@@ -604,317 +769,7 @@ SELECT conversation_id, id, 0, 'text', id, 0, 0 FROM message_rows WHERE conversa
       );
       await memoryV2.reloadCurrentScope();
       expect(memoryV2.entries, hasLength(3));
-      expect(
-        memoryV2.entries.any((e) => e.assistantId == 'a2'),
-        isTrue,
-        reason: 'a1 tool writes must leave a2 entries visible',
-      );
-    });
-  });
-
-  group('processWindow watermark + short-circuit', () {
-    test('Gatekeeper false advances watermark and skips Extract', () async {
-      await seedAssistant('a1');
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
-      );
-      expect(convo.lastMemoryExtractedOrder, -1);
-
-      var calls = 0;
-      final result = await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(conversationId: convo.id, endOrder: 5),
-        llmCall: (prompt) async {
-          calls++;
-          expect(prompt, contains('分析以下对话'));
-          return '<gate><user_memory>false</user_memory></gate>';
-        },
-      );
-      expect(result.advanced, isTrue);
-      expect(result.gate, MemoryGateParseResult.skip);
-      expect(calls, 1); // no Extract
-      expect(convo.lastMemoryExtractedOrder, 5);
-    });
-
-    test('Gatekeeper malformed does not advance', () async {
-      await seedAssistant('a1');
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
-      );
-      final result = await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(conversationId: convo.id, endOrder: 2),
-        llmCall: (_) async => '???',
-      );
-      expect(result.advanced, isFalse);
-      expect(result.gate, MemoryGateParseResult.malformed);
-      expect(convo.lastMemoryExtractedOrder, -1);
-    });
-
-    test('Extract malformed does not advance', () async {
-      await seedAssistant('a1');
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
-      );
-      var step = 0;
-      final result = await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(conversationId: convo.id, endOrder: 4),
-        llmCall: (_) async {
-          step++;
-          if (step == 1) {
-            return '<gate><user_memory>true</user_memory></gate>';
-          }
-          return 'no extracted tag';
-        },
-      );
-      expect(result.advanced, isFalse);
-      expect(result.error, 'extract_parse_failed');
-      expect(convo.lastMemoryExtractedOrder, -1);
-    });
-
-    test('successful extract + smart add advances watermark', () async {
-      await seedAssistant('a1');
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
-      );
-      var step = 0;
-      final result = await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(mode: MemorySmartAddMode.perItem),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(conversationId: convo.id, endOrder: 7),
-        llmCall: (prompt) async {
-          step++;
-          if (step == 1) {
-            return '<gate><user_memory>true</user_memory></gate>';
-          }
-          if (step == 2) {
-            return '''
-<extracted>
-<item type="identity">用户是大学生，学习软件工程。</item>
-</extracted>
-''';
-          }
-          // Smart Add per-item
-          return jsonEncode({
-            'action': 'NEW',
-            'targetId': null,
-            'mergedContent': null,
-            'relatedIds': <String>[],
-          });
-        },
-      );
-      expect(result.advanced, isTrue);
-      expect(result.extractedCount, 1);
-      expect(convo.lastMemoryExtractedOrder, 7);
-      final entries = await chatRepository.queryVisibleMemories(
-        assistantId: 'a1',
-        type: MemoryType.identity,
-      );
-      expect(entries, isNotEmpty);
-      expect(entries.first.source, MemorySource.extracted);
-    });
-
-    test('user prompt override is used for Gatekeeper', () async {
-      await seedAssistant('a1');
-      await settings.setMemoryGatePromptZh('OVERRIDE-GATE {{conversation}}');
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
-      );
-      String? seen;
-      await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(conversationId: convo.id),
-        llmCall: (prompt) async {
-          seen = prompt;
-          return '<gate><user_memory>false</user_memory></gate>';
-        },
-      );
-      expect(seen, startsWith('OVERRIDE-GATE '));
-      expect(seen, isNot(contains(MemoryPrompts.gateZh.substring(0, 8))));
-    });
-  });
-
-  group('profile access during memory organization', () {
-    for (final (enabled, revokeDuring) in [
-      (false, null),
-      (true, 'extract'),
-      (true, 'distill'),
-      (true, 'retry'),
-      (true, null),
-    ]) {
-      test('profile enabled=$enabled, revoked during $revokeDuring', () async {
-        final id = await assistants.addAssistant(name: 'Memory');
-        Future<void> setAccess(bool value) => assistants.updateAssistant(
-          assistants
-              .getById(id)!
-              .copyWith(
-                enableMemory: true,
-                useUserProfile: value,
-                memorySmartAddMode: MemorySmartAddMode.perItem,
-              ),
-        );
-        await setAccess(enabled);
-        final chat = await chatService.createConversation(
-          title: 'Profile test',
-          assistantId: id,
-        );
-        await chatService.addMessage(
-          conversationId: chat.id,
-          role: 'user',
-          content: 'I build apps.',
-        );
-        await memoryRepository.putProfileField(
-          'preferred_name',
-          'ProfileBefore',
-          MemorySource.manual,
-        );
-        await settings.setMemoryGatePromptZh('gate {{conversation}}');
-        await settings.setMemoryExtractPromptZh('extract {{conversation}}');
-        await settings.setMemoryProfileDistillPromptZh(
-          'distill {{profileBlock}}',
-        );
-        var profileAttempts = 0;
-        respondToModel = (prompt, requestId) async {
-          if (prompt.startsWith('gate ')) {
-            return '<gate><user_memory>true</user_memory></gate>';
-          }
-          if (prompt.startsWith('extract ')) {
-            if (revokeDuring == 'extract') await setAccess(false);
-            return '<extracted><item type="identity">Builds apps.</item></extracted>';
-          }
-          if (prompt.startsWith('distill ')) {
-            if (revokeDuring == 'distill') await setAccess(false);
-            if (revokeDuring == 'retry') {
-              final server = await HttpServer.bind(
-                InternetAddress.loopbackIPv4,
-                0,
-              );
-              final previous = AutoRetryConfig.current;
-              AutoRetryConfig.current = previous.copyWith(
-                enabled: true,
-                maxRetries: 1,
-                initialDelayMs: 500,
-                jitter: false,
-              );
-              final revoked = Completer<void>();
-              server.listen((request) async {
-                await request.drain<void>();
-                profileAttempts++;
-                request.response.statusCode = HttpStatus.tooManyRequests;
-                await request.response.close();
-                if (!revoked.isCompleted) {
-                  await setAccess(false);
-                  revoked.complete();
-                }
-              });
-              try {
-                return await HttpOverrides.runWithHttpOverrides(
-                  () => ChatApiService.generateText(
-                    config: ProviderConfig(
-                      id: 'profile-test',
-                      name: 'Profile test',
-                      enabled: true,
-                      apiKey: 'test',
-                      baseUrl: 'http://127.0.0.1:${server.port}/v1',
-                      providerType: ProviderKind.openai,
-                    ),
-                    modelId: 'test',
-                    prompt: prompt,
-                    requestId: requestId,
-                  ),
-                  _LoopbackHttpOverrides(),
-                );
-              } finally {
-                try {
-                  await revoked.future.timeout(const Duration(seconds: 5));
-                } finally {
-                  AutoRetryConfig.current = previous;
-                  await server.close(force: true);
-                }
-              }
-            }
-            return '{"fields":[{"key":"preferred_name","value":"ProfileAfter"}]}';
-          }
-          return '{"action":"NEW"}';
-        };
-
-        expect(
-          (await pipeline.runNow(
-            conversationId: chat.id,
-            assistantId: id,
-          )).advanced,
-          isTrue,
-        );
-        expect(
-          (await chatRepository.queryVisibleMemories(
-            assistantId: id,
-          )).single.content,
-          'Builds apps.',
-        );
-        expect(
-          modelPrompts.any((prompt) => prompt.contains('ProfileBefore')),
-          enabled && revokeDuring != 'extract',
-        );
-        expect(
-          (await chatRepository.readProfileFields()).single.value,
-          enabled && revokeDuring == null ? 'ProfileAfter' : 'ProfileBefore',
-        );
-        if (revokeDuring == 'retry') expect(profileAttempts, 1);
-      });
-    }
-  });
-
-  group('Distiller parse malformed fails cleanly', () {
-    test('bad distiller JSON does not throw and still advances', () async {
-      await seedAssistant('a1');
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
-      );
-      var step = 0;
-      final result = await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(mode: MemorySmartAddMode.perItem),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(conversationId: convo.id, endOrder: 9),
-        llmCall: (_) async {
-          step++;
-          if (step == 1) {
-            return '<gate><user_memory>true</user_memory></gate>';
-          }
-          if (step == 2) {
-            return '<extracted><item type="identity">用户希望被称为小明。</item></extracted>';
-          }
-          if (step == 3) {
-            return jsonEncode({'action': 'NEW', 'relatedIds': <String>[]});
-          }
-          // Distiller
-          return 'not-json';
-        },
-      );
-      expect(result.advanced, isTrue);
-      expect(convo.lastMemoryExtractedOrder, 9);
+      expect(memoryV2.entries.any((e) => e.assistantId == 'a2'), isTrue);
     });
   });
 }

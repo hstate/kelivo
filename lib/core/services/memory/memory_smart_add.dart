@@ -73,12 +73,26 @@ class SmartAddItem {
     required this.content,
     required this.scope,
     this.assistantId,
+    this.evidenceKind,
+    this.importance = MemoryImportance.normal,
+    this.userConfirmed,
+    this.userPinned = false,
+    this.validUntil,
+    this.sources = const <MemorySourceRef>[],
+    this.replaces,
   });
 
   final MemoryType type;
   final String content;
   final MemoryScope scope;
   final String? assistantId;
+  final MemoryEvidenceKind? evidenceKind;
+  final MemoryImportance importance;
+  final bool? userConfirmed;
+  final bool userPinned;
+  final DateTime? validUntil;
+  final List<MemorySourceRef> sources;
+  final String? replaces;
 }
 
 /// Smart Add: candidate retrieval, LLM judge, NEW/MERGE/CONFLICT/SKIP (§12.6).
@@ -432,6 +446,15 @@ class MemorySmartAdd {
     final typeLabel = MemoryEntry.typeToString(item.type);
     switch (normalized.action) {
       case SmartAddAction.skip:
+        if (normalized.targetId != null &&
+            (item.sources.isNotEmpty || item.validUntil != null)) {
+          await repository.addSources(
+            normalized.targetId!,
+            item.sources,
+            validUntil: item.validUntil,
+            importance: item.importance,
+          );
+        }
         return SmartAddResult(
           action: SmartAddAction.skip,
           id: normalized.targetId,
@@ -446,6 +469,12 @@ class MemorySmartAdd {
           type: item.type,
           content: item.content,
           source: source,
+          evidenceKind: item.evidenceKind,
+          importance: item.importance,
+          userConfirmed: item.userConfirmed,
+          userPinned: item.userPinned,
+          validUntil: item.validUntil,
+          sources: item.sources,
         );
         for (final rid in normalized.relatedIds) {
           await repository.linkBidirectional(created.id, rid);
@@ -480,6 +509,15 @@ class MemorySmartAdd {
           normalized.targetId!,
           normalized.mergedContent!.trim(),
         );
+        if (updated != null &&
+            (item.sources.isNotEmpty || item.validUntil != null)) {
+          await repository.addSources(
+            updated.id,
+            item.sources,
+            validUntil: item.validUntil,
+            importance: item.importance,
+          );
+        }
         traceStep?.addMutation(
           MemoryTraceMutation(
             kind: MemoryTraceMutationKind.memoryMerged,
@@ -497,7 +535,6 @@ class MemorySmartAdd {
       case SmartAddAction.conflict:
         final oldId = normalized.targetId!;
         final before = traceStep == null ? null : await _contentBefore(oldId);
-        await repository.archive(oldId);
         final created = await repository.create(
           scope: item.scope,
           assistantId: item.scope == MemoryScope.assistant
@@ -506,6 +543,17 @@ class MemorySmartAdd {
           type: item.type,
           content: item.content,
           source: source,
+          evidenceKind: item.evidenceKind,
+          importance: item.importance,
+          userConfirmed: item.userConfirmed,
+          userPinned: item.userPinned,
+          validUntil: item.validUntil,
+          sources: item.sources,
+        );
+        await repository.markSuperseded(
+          oldId,
+          created.id,
+          allowProtected: true,
         );
         await repository.linkBidirectional(created.id, oldId);
         for (final rid in normalized.relatedIds) {
@@ -537,6 +585,64 @@ class MemorySmartAdd {
     }
   }
 
+  Future<SmartAddDecision?> _ruleFirstDecision({
+    required SmartAddItem item,
+    required String visibilityAssistantId,
+    required MemorySource source,
+  }) async {
+    final normalizedContent = MemoryEntry.normalizeContent(item.content);
+    final exact = await chatRepository.findExactMemory(
+      assistantId: visibilityAssistantId,
+      type: item.type,
+      contentNormalized: normalizedContent,
+    );
+    if (exact != null) {
+      return SmartAddDecision(
+        action: SmartAddAction.skip,
+        targetId: exact.id,
+        degraded: true,
+      );
+    }
+
+    final replaces = item.replaces?.trim();
+    if (replaces != null && replaces.isNotEmpty) {
+      final target = await chatRepository.findExactMemory(
+        assistantId: visibilityAssistantId,
+        type: item.type,
+        contentNormalized: MemoryEntry.normalizeContent(replaces),
+      );
+      if (target != null &&
+          target.scope == item.scope &&
+          target.assistantId == item.assistantId &&
+          (!target.isProtected || source != MemorySource.extracted)) {
+        return SmartAddDecision(
+          action: SmartAddAction.conflict,
+          targetId: target.id,
+        );
+      }
+    }
+    return null;
+  }
+
+  Future<List<MemoryEntry>> _overlappingCandidatesFor({
+    required String? assistantId,
+    required MemoryType type,
+    required String newInfo,
+  }) async {
+    final tokens = MemoryTokenizer.tokenize(newInfo);
+    if (tokens.isEmpty) return const [];
+    final escaped = [for (final t in tokens) MemoryTokenizer.escapeLike(t)];
+    return List<MemoryEntry>.of(
+      await chatRepository.searchMemories(
+        assistantId: assistantId,
+        tokens: escaped,
+        type: type,
+        matchAll: false,
+        limit: candidateLimit,
+      ),
+    );
+  }
+
   /// Run Smart Add for a single item (`memory_update` / perItem mode).
   Future<SmartAddResult> addOne({
     required SmartAddItem item,
@@ -548,29 +654,47 @@ class MemorySmartAdd {
     String? overrideEn,
     MemoryTraceStep? traceStep,
   }) async {
-    // Fast path: exact duplicate (§12.6).
-    final exact = await chatRepository.findExactMemory(
-      assistantId: visibilityAssistantId,
-      type: item.type,
-      contentNormalized: MemoryEntry.normalizeContent(item.content),
+    // Rule-first short-circuit: exact duplicate (merges sources) or explicit replaces.
+    final ruled = await _ruleFirstDecision(
+      item: item,
+      visibilityAssistantId: visibilityAssistantId,
+      source: source,
     );
-    if (exact != null) {
-      return SmartAddResult(
-        action: SmartAddAction.skip,
-        id: exact.id,
-        reason: 'duplicate',
+    if (ruled != null) {
+      return applyDecision(
+        item: item,
+        decision: ruled,
+        candidateIds: {if (ruled.targetId != null) ruled.targetId!},
+        mergeableIds: {if (ruled.targetId != null) ruled.targetId!},
+        source: source,
+        traceStep: traceStep,
       );
     }
 
-    final candidates = await candidatesFor(
+    final overlapping = await _overlappingCandidatesFor(
       assistantId: visibilityAssistantId,
       type: item.type,
       newInfo: item.content,
     );
+    if (overlapping.isEmpty) {
+      return applyDecision(
+        item: item,
+        decision: const SmartAddDecision(action: SmartAddAction.neu),
+        candidateIds: const <String>{},
+        mergeableIds: const <String>{},
+        source: source,
+        traceStep: traceStep,
+      );
+    }
+
+    final candidates = overlapping;
     final candidateIds = {for (final e in candidates) e.id};
     final mergeableIds = {
       for (final e in candidates)
-        if (e.scope == item.scope && e.assistantId == item.assistantId) e.id,
+        if (e.scope == item.scope &&
+            e.assistantId == item.assistantId &&
+            (source != MemorySource.extracted || !e.isProtected))
+          e.id,
     };
 
     SmartAddDecision decision;
@@ -624,7 +748,7 @@ class MemorySmartAdd {
   /// Run Smart Add for multiple items (batched or perItem).
   ///
   /// Returns results in the same order as [items], plus whether any identity
-  /// NEW/MERGE/CONFLICT occurred (for Distiller).
+  /// NEW/MERGE/CONFLICT occurred.
   Future<({List<SmartAddResult> results, bool identityChanged})> addMany({
     required List<SmartAddItem> items,
     required String visibilityAssistantId,
@@ -667,34 +791,41 @@ class MemorySmartAdd {
       return (results: results, identityChanged: identityChanged);
     }
 
-    // Batched path
+    // Rule-first batched path: only send genuine overlapping candidates to LLM.
     final perItemCandidates = <List<MemoryEntry>>[];
+    final perItemRuleTargets = <String?>[];
     final union = <String, MemoryEntry>{};
     final decisions = <SmartAddDecision?>[];
 
     for (final item in items) {
-      final exact = await chatRepository.findExactMemory(
-        assistantId: visibilityAssistantId,
-        type: item.type,
-        contentNormalized: MemoryEntry.normalizeContent(item.content),
+      final ruled = await _ruleFirstDecision(
+        item: item,
+        visibilityAssistantId: visibilityAssistantId,
+        source: source,
       );
-      if (exact != null) {
+      if (ruled != null) {
         perItemCandidates.add(const []);
-        decisions.add(
-          SmartAddDecision(action: SmartAddAction.skip, targetId: exact.id),
-        );
+        perItemRuleTargets.add(ruled.targetId);
+        decisions.add(ruled);
         continue;
       }
-      final cands = await candidatesFor(
+      final overlapping = await _overlappingCandidatesFor(
         assistantId: visibilityAssistantId,
         type: item.type,
         newInfo: item.content,
       );
-      perItemCandidates.add(cands);
-      for (final e in cands) {
+      if (overlapping.isEmpty) {
+        perItemCandidates.add(const []);
+        perItemRuleTargets.add(null);
+        decisions.add(const SmartAddDecision(action: SmartAddAction.neu));
+        continue;
+      }
+      perItemCandidates.add(overlapping);
+      perItemRuleTargets.add(null);
+      for (final e in overlapping) {
         union[e.id] = e;
       }
-      decisions.add(null); // to fill from LLM
+      decisions.add(null);
     }
 
     final needLlm = decisions.any((d) => d == null);
@@ -707,11 +838,6 @@ class MemorySmartAdd {
         pendingItems.add(items[i]);
         pendingIndexes.add(i);
       }
-      // Re-index for the batch prompt as 1..N of pending only would break
-      // the contract (index is over the full {{itemsText}}). Send all items
-      // that still need a decision, with their original 1-based indexes in
-      // a contiguous itemsText of just those — simpler: send ALL non-exact
-      // items as [1]..[k] and map back.
       final prompt = buildBatchPrompt(
         lang: lang,
         itemsText: formatItemsText(pendingItems),
@@ -762,14 +888,19 @@ class MemorySmartAdd {
     var identityChanged = false;
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
-      final candidateIds = {for (final e in perItemCandidates[i]) e.id};
-      final mergeableIds = {
-        for (final e in perItemCandidates[i])
-          if (e.scope == item.scope && e.assistantId == item.assistantId) e.id,
-      };
-      // Also allow relatedIds / targetId from the union for batched mode
-      // (entriesText is the union). §12.6: relatedIds not in *candidate set*
-      // for that item — use per-item candidates.
+      final ruleTarget = perItemRuleTargets[i];
+      final candidateIds = ruleTarget != null
+          ? <String>{ruleTarget}
+          : {for (final e in perItemCandidates[i]) e.id};
+      final mergeableIds = ruleTarget != null
+          ? <String>{ruleTarget}
+          : {
+              for (final e in perItemCandidates[i])
+                if (e.scope == item.scope &&
+                    e.assistantId == item.assistantId &&
+                    (source != MemorySource.extracted || !e.isProtected))
+                  e.id,
+            };
       final decision =
           decisions[i] ??
           await degradeDecision(
@@ -796,7 +927,7 @@ class MemorySmartAdd {
     return (results: results, identityChanged: identityChanged);
   }
 
-  /// Resolve write scope for an Extract item under [policy].
+  /// Resolve write scope for a Writer item under [policy].
   static MemoryScope resolveScopeForExtracted({
     required MemoryWriteScope policy,
     required String? scopeAttr,

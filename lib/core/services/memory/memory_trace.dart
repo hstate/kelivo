@@ -37,10 +37,10 @@ MemoryTraceScope memoryTraceScopeOf(MemoryWriteScope scope) {
 
 /// One stage of background memory work.
 enum MemoryTraceStepKind {
-  gatekeeper,
-  extract,
+  writer,
   smartAdd,
-  profileDistiller,
+  consolidator,
+  recentActivity,
   conversationSummary,
   chatSearch,
   memoryTool,
@@ -57,6 +57,9 @@ enum MemoryTraceMutationKind {
   memoryLinked,
   profileFieldWritten,
   profileFieldCleared,
+  knowledgeUpdated,
+  knowledgeRejected,
+  recentActivityWritten,
   conversationSummaryWritten,
 }
 
@@ -80,6 +83,13 @@ class MemoryTraceMutation {
   final String? before;
   final String? after;
 }
+
+final RegExp _secretPatterns = RegExp(
+  r'(sk-[A-Za-z0-9_\-]{12,}|AIza[0-9A-Za-z_\-]{20,}|ghp_[A-Za-z0-9]{20,}|Bearer\s+[A-Za-z0-9._\-]{16,})',
+);
+
+String _redactTraceText(String text) =>
+    text.replaceAll(_secretPatterns, '[REDACTED]');
 
 /// One recorded pipeline stage, with everything needed to debug it.
 class MemoryTraceStep {
@@ -120,7 +130,7 @@ class MemoryTraceStep {
     if (_promptParts > 1) {
       _prompt.write('\n\n─── #$_promptParts ───\n\n');
     }
-    _prompt.write(text);
+    _prompt.write(_redactTraceText(text));
   }
 
   void appendResponse(String text) {
@@ -128,7 +138,7 @@ class MemoryTraceStep {
     if (_responseParts > 1) {
       _rawResponse.write('\n\n─── #$_responseParts ───\n\n');
     }
-    _rawResponse.write(text);
+    _rawResponse.write(_redactTraceText(text));
   }
 
   void addMutation(MemoryTraceMutation mutation) => mutations.add(mutation);
