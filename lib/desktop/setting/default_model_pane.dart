@@ -4,6 +4,7 @@ import '../../features/model/widgets/title_generation_timing.dart';
 import '../../features/chat/widgets/compression_settings_page.dart';
 import '../../features/home/widgets/model_icon.dart';
 import 'package:flutter/material.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_service.dart';
 import 'package:provider/provider.dart';
 import '../../icons/lucide_adapter.dart' as lucide;
 import '../../l10n/app_localizations.dart';
@@ -250,6 +251,49 @@ class DesktopDefaultModelPane extends StatelessWidget {
                     ),
                   ),
 
+                  const SizedBox(height: 16),
+                  _ModelCard(
+                    icon: lucide.Lucide.Palette,
+                    title: l10n.visualizationModel,
+                    subtitle: l10n.visualizationPrivacy,
+                    modelProvider: settings.visualizationModelProvider,
+                    modelId: settings.visualizationModelId,
+                    disabledWhenUnset: true,
+                    onReset: settings.resetVisualizationModel,
+                    onPick: () async {
+                      final selected = await pickConfiguredModel(
+                        settings.visualizationModelProvider,
+                        settings.visualizationModelId,
+                      );
+                      if (selected == null || !context.mounted) return;
+                      if (!isAutomaticFigureModel(
+                        settings,
+                        selected.providerKey,
+                        selected.modelId,
+                      )) {
+                        showAppSnackBar(
+                          context,
+                          message: l10n.visualizationChooseModel,
+                          type: NotificationType.info,
+                        );
+                        return;
+                      }
+                      await settings.setVisualizationModel(
+                        selected.providerKey,
+                        selected.modelId,
+                      );
+                    },
+                    footer: Row(
+                      children: [
+                        Expanded(child: Text(l10n.visualizationThinking)),
+                        IosSwitch(
+                          value: settings.visualizationThinking,
+                          semanticLabel: l10n.visualizationThinking,
+                          onChanged: settings.setVisualizationThinking,
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   _ModelCard(
                     icon: lucide.Lucide.Languages,

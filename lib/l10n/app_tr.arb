@@ -5993,5 +5993,16 @@
   "subagentContinuePrompt": "Atanan görevi mevcut çalışmadan devam ettir ve sonucunu bildir.",
   "subagentUsagePurpose": "Alt görev",
   "subagentQueueAhead": "Sırada · önünde {count} görev var",
-  "subagentSend": "Talimat gönder"
+  "subagentSend": "Talimat gönder",
+  "visualizationTool": "Görselleştirme",
+  "visualizationModel": "Görselleştirme modeli",
+  "visualizationPrivacy": "Seçilen sağlayıcıya yalnızca çizimin başlığı ve açıklaması gönderilir.",
+  "visualizationChooseModel": "Varsayılan modellerden etkin bir metin sohbet modeli seçin.",
+  "visualizationThinking": "Çizimler için düşünmeyi etkinleştir",
+  "visualizationPending": "Çizim oluşturuluyor…",
+  "visualizationUnavailable": "Bu çizim mevcut oturumda kullanılamıyor.",
+  "visualizationCancelled": "Çizim iptal edildi.",
+  "visualizationFailed": "Çizim oluşturulamadı.",
+  "visualizationRetry": "Yeniden dene",
+  "visualizationExpand": "Büyüt"
 }

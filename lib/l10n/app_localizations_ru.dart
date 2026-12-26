@@ -21358,4 +21358,41 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentSend => 'Отправить инструкции';
+
+  @override
+  String get visualizationTool => 'Визуализация';
+
+  @override
+  String get visualizationModel => 'Модель визуализации';
+
+  @override
+  String get visualizationPrivacy =>
+      'Выбранный поставщик получит только название и описание иллюстрации.';
+
+  @override
+  String get visualizationChooseModel =>
+      'Выберите активную текстовую модель чата в настройках моделей по умолчанию.';
+
+  @override
+  String get visualizationThinking => 'Включить рассуждение для иллюстраций';
+
+  @override
+  String get visualizationPending => 'Создание иллюстрации…';
+
+  @override
+  String get visualizationUnavailable =>
+      'В этом сеансе иллюстрация недоступна.';
+
+  @override
+  String get visualizationCancelled => 'Создание иллюстрации отменено.';
+
+  @override
+  String get visualizationFailed => 'Не удалось создать иллюстрацию.';
+
+  @override
+  String get visualizationRetry => 'Повторить';
+
+  @override
+  String get visualizationExpand => 'Увеличить';
+
 }

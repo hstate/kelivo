@@ -27061,5 +27061,49 @@
   "subagentSend": "Send instructions",
   "@subagentSend": {
     "description": "Send button in the subtask transcript for steering or following up."
+  },
+  "visualizationTool": "Visualizations",
+  "@visualizationTool": {
+    "description": "Name of the optional automatic illustration tool in the chat composer."
+  },
+  "visualizationModel": "Visualization model",
+  "@visualizationModel": {
+    "description": "Title of the default model used to draw automatic illustrations."
+  },
+  "visualizationPrivacy": "The selected provider receives only the illustration title and brief.",
+  "@visualizationPrivacy": {
+    "description": "Privacy notice explaining what is sent to the configured illustration provider."
+  },
+  "visualizationChooseModel": "Choose an enabled text chat model in Default models.",
+  "@visualizationChooseModel": {
+    "description": "Instruction when no eligible text model is selected for drawing illustrations."
+  },
+  "visualizationThinking": "Enable thinking for illustrations",
+  "@visualizationThinking": {
+    "description": "Label of the reasoning switch for the illustration model."
+  },
+  "visualizationPending": "Generating illustration…",
+  "@visualizationPending": {
+    "description": "Status while an illustration is queued or being generated."
+  },
+  "visualizationUnavailable": "This illustration is unavailable in the current session.",
+  "@visualizationUnavailable": {
+    "description": "Placeholder when an illustration does not have a stored or active result."
+  },
+  "visualizationCancelled": "Illustration cancelled.",
+  "@visualizationCancelled": {
+    "description": "Status after a drawing request has been cancelled."
+  },
+  "visualizationFailed": "Could not generate the illustration.",
+  "@visualizationFailed": {
+    "description": "Status when an automatic illustration could not be generated."
+  },
+  "visualizationRetry": "Retry",
+  "@visualizationRetry": {
+    "description": "Button to retry a single illustration."
+  },
+  "visualizationExpand": "Enlarge",
+  "@visualizationExpand": {
+    "description": "Button to open a larger view of an illustration."
   }
 }

@@ -3,17 +3,21 @@ import 'package:flutter/widgets.dart';
 import 'package:Kelivo/icons/lucide_adapter.dart';
 import 'package:Kelivo/l10n/app_localizations.dart';
 
+import 'package:Kelivo/features/visualization/automatic_figure_protocol.dart';
 import 'local_tools_service.dart';
 
 /// Ids of the local tools offered on this platform, in the order the assistant
 /// "Local tools" tab lists them.
 List<String> availableLocalToolIds() => [
+  automaticFigureToolId,
   for (final id in LocalToolNames.all)
     if (LocalToolsService.isAvailableOnThisPlatform(id)) id,
 ];
 
 IconData localToolIcon(String id) {
   switch (id) {
+    case automaticFigureToolId:
+      return Lucide.Palette;
     case LocalToolNames.generateImage:
       return Lucide.Palette;
     case LocalToolNames.timeInfo:
@@ -57,6 +61,8 @@ IconData localToolIcon(String id) {
 
 String localToolTitle(AppLocalizations l10n, String id) {
   switch (id) {
+    case automaticFigureToolId:
+      return l10n.visualizationTool;
     case LocalToolNames.generateImage:
       return l10n.creationLocalToolTitle;
     case LocalToolNames.timeInfo:

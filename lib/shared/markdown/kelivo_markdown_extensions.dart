@@ -8,6 +8,8 @@ import 'package:Kelivo/shared/widgets/plantuml_block.dart';
 import 'package:Kelivo/shared/widgets/export_capture_scope.dart';
 
 import 'package:Kelivo/features/intelligent_ui/host/ui_markdown_builder.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_protocol.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_widget.dart';
 
 import 'citation_syntax.dart';
 import 'chat_prose_direction.dart';
@@ -46,6 +48,7 @@ MarkstreamExtensions _extensions({LiteralSpanBuilder? literalSpanBuilder}) =>
       codeBlockBuilders: {
         'kelivo-ui': _nativeUi,
         'kelivo-web': _nativeUi,
+        automaticFigureLanguage: _automaticFigure,
         'math': _math,
         'mermaid': _diagram,
         'svg': _diagram,
@@ -82,6 +85,23 @@ Widget _nativeUi(
     exporting: ExportCaptureScope.of(context),
   ),
 );
+
+Widget _automaticFigure(
+  BuildContext context,
+  CodeBlockNode node,
+  MarkstreamRenderContext rendering,
+) =>
+    buildAutomaticFigureBlock(context, node) ??
+    MarkstreamCodeBlock(
+      node: node,
+      theme: rendering.theme,
+      extensions: markdownExtensionsFor(context),
+      options: markdownCodeOptions(context.watch<SettingsProvider>()),
+      labels: markdownLabels(context),
+      highlighter: KelivoCodeHighlighter.forTheme(rendering.theme),
+      streaming: rendering.streaming,
+      exporting: ExportCaptureScope.of(context),
+    );
 
 Widget _math(
   BuildContext context,

@@ -2,6 +2,8 @@ import '../../../core/services/api/request_tool_declarations.dart';
 import '../../../core/services/subagent/delegation.dart';
 import '../../../core/services/api/request_image_context.dart';
 import 'dart:async';
+
+import 'package:Kelivo/features/visualization/automatic_figure_service.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -1794,6 +1796,8 @@ class _StreamingToolIndex {
 
 /// State object for streaming message generation.
 class StreamingState {
+  AutomaticFigureDraw? automaticFigureDraw;
+  int automaticFigureScannedThrough = -1;
   RequestToolDeclarations? appControlDeclarations;
   VoidCallback? stopWatchingProfileAccess;
   StreamingState(this.ctx, {this.responsesTurnPrefix, this.claudeTurnPrefix})

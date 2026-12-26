@@ -21,6 +21,8 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/models/message_part.dart';
 import '../../../core/models/conversation.dart';
 import '../../../core/models/model_spec.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_protocol.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_service.dart';
 import '../../../core/models/reasoning_request.dart';
 import '../../../core/models/skills_binding.dart';
 import '../../../core/providers/assistant_provider.dart';
@@ -199,6 +201,7 @@ class MessageGenerationService {
     String? requiredAttachmentMessageId,
     bool syncWorkspaceAttachments = true,
     bool discoverWorkspaceTools = false,
+    bool allowAutomaticFigures = true,
     bool persistWorldBookActivation = true,
     void Function(int before, int after)? onWorldBookActivationPersisted,
   }) async {
@@ -401,6 +404,17 @@ class MessageGenerationService {
       afterWorldBook,
       afterNewSection: addedWorkspace || addedSkills,
     );
+    if (allowAutomaticFigures &&
+        currentConversation?.subagent == null &&
+        !chatService.isTemporaryConversation(currentConversation?.id) &&
+        (assistant?.localToolIds.contains(automaticFigureToolId) ?? false) &&
+        automaticFigureModel(settings) != null) {
+      messageBuilderService.appendToSystemMessage(
+        apiMessages,
+        automaticFigurePrompt,
+        source: ContextSource.instructionInjection,
+      );
+    }
 
     final mcpRouteSnapshot = await generationController.captureMcpToolRoutes(
       assistant,
@@ -858,6 +872,7 @@ class MessageGenerationService {
     final packed = await assembleUnprocessedRequestContext(
       messages: requestMessages,
       discoverWorkspaceTools: true,
+      allowAutomaticFigures: !unattended,
       imageFilteredRevisions: excludedAttachments.affectedRevisions,
       versionSelections: versionSelections,
       currentConversation: currentConversation,

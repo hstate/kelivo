@@ -63,6 +63,9 @@ import '../../../l10n/app_localizations.dart';
 import '../../../utils/assistant_regex.dart';
 import '../../../core/models/assistant_regex.dart';
 import '../services/ask_user_interaction_service.dart';
+import 'package:Kelivo/core/models/automatic_figure_artifact.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_protocol.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_service.dart';
 import '../../chat/utils/thinking_tag_parser.dart';
 import '../services/context_usage_service.dart';
 import '../services/context_assembly.dart';
@@ -2560,6 +2563,7 @@ class ChatActions {
     final terminal = _terminalOperations[visibleStreaming?.id];
     if (visibleStreaming != null) {
       _streamingStates[visibleStreaming.id]?.stopRequested = true;
+      AutomaticFigurePool.instance.cancel(visibleStreaming.id);
       onFileProcessingFinished?.call(visibleStreaming.id);
     }
 
@@ -3226,6 +3230,7 @@ class ChatActions {
           : null,
     );
     _streamingStates[state.messageId] = state;
+    state.automaticFigureDraw = _automaticFigureDrawer(ctx);
     final assistant = ctx.assistant;
     final conversationId = state.conversationId;
     final existingSplit = streamController.getContentSplitData(state.messageId);
@@ -3719,6 +3724,106 @@ class ChatActions {
   }
 
   /// Handle content chunk from stream (non-done).
+  AutomaticFigureDraw? _automaticFigureDrawer(
+    stream_ctrl.GenerationContext ctx,
+  ) {
+    final route = automaticFigureModel(ctx.settings);
+    final assistant = ctx.assistant;
+    if (route == null ||
+        !contextProvider.mounted ||
+        ctx.scheduled ||
+        chatService.isTemporaryConversation(
+          ctx.assistantMessage.conversationId,
+        ) ||
+        assistant is! Assistant ||
+        !assistant.localToolIds.contains(automaticFigureToolId) ||
+        !ctx.apiMessages.any(
+          (message) =>
+              message['role'] == 'system' &&
+              message['content'] is String &&
+              (message['content'] as String).contains(automaticFigurePrompt),
+        )) {
+      return null;
+    }
+    final settings = contextProvider.read<SettingsProvider>();
+    final assistants = contextProvider.read<AssistantProvider>();
+    final assistantId = assistant.id;
+    final thinking = ctx.settings.visualizationThinking;
+    final routeIdentity = ctx.settings
+        .getProviderConfig(route.provider)
+        .contextWindowRoute(route.model);
+    final attribution = UsageAttribution(
+      UsagePurpose.other,
+      conversationId: ctx.assistantMessage.conversationId,
+      assistantId: assistantId,
+      messageId: ctx.assistantMessage.id,
+    );
+    return (brief, requestId) {
+      final current = automaticFigureModel(settings);
+      final config = settings.providerConfigs[route.provider];
+      if (current != route ||
+          config == null ||
+          config.contextWindowRoute(route.model) != routeIdentity ||
+          !(assistants
+                  .getById(assistantId)
+                  ?.localToolIds
+                  .contains(automaticFigureToolId) ??
+              false)) {
+        throw StateError('Visualization is no longer enabled for this route');
+      }
+      return drawAutomaticFigure(
+        config: config,
+        modelId: route.model,
+        thinking: thinking,
+        requestId: requestId,
+        brief: brief,
+        attribution: attribution,
+      );
+    };
+  }
+
+  void _enqueueAutomaticFigures(
+    stream_ctrl.StreamingState state, {
+    required bool complete,
+  }) {
+    final draw = state.automaticFigureDraw;
+    if (draw == null || state.stopRequested) return;
+    final raw = state.fullContentRaw;
+    if (raw.length > 160000 || !raw.contains('```$automaticFigureLanguage'))
+      return;
+    if (!complete) {
+      final lastLine = raw.lastIndexOf('\n');
+      final previous = state.automaticFigureScannedThrough;
+      if (lastLine <= previous) return;
+      state.automaticFigureScannedThrough = lastLine;
+      if (!raw.substring(previous + 1, lastLine + 1).contains('```')) return;
+    }
+    final visible = ThinkingTagParser.parseWithRanges(raw).visibleContent;
+    final revision = state.messageId;
+    final chat = chatService;
+    final saved = chat.getProviderArtifact(
+      revision,
+      automaticFigureArtifactKind,
+    );
+    for (final brief in scanAutomaticFigures(visible, complete: complete)) {
+      if (lookupAutomaticFigureArtifact(saved, brief.key) != null) continue;
+      AutomaticFigurePool.instance.enqueue(
+        revision,
+        brief,
+        draw,
+        save: (marker, svg) => chat.setProviderArtifact(
+          revision,
+          automaticFigureArtifactKind,
+          writeAutomaticFigureArtifact(
+            chat.getProviderArtifact(revision, automaticFigureArtifactKind),
+            marker.key,
+            svg.source,
+          ),
+        ),
+      );
+    }
+  }
+
   void _handleContentChunk(
     stream_ctrl.StreamingState state,
     String chunkContent,
@@ -3728,6 +3833,10 @@ class ChatActions {
 
     final messageId = state.messageId;
     final conversationId = state.conversationId;
+
+    if (chunkContent.contains('\n')) {
+      _enqueueAutomaticFigures(state, complete: false);
+    }
 
     // End reasoning when content starts
     if (state.ctx.streamOutput && chunkContent.isNotEmpty) {
@@ -3849,6 +3958,8 @@ class ChatActions {
       state.titleQueued = true;
     }
     streamController.finishReasoningIfNeeded(messageId);
+
+    _enqueueAutomaticFigures(state, complete: true);
 
     // Replace extremely long inline base64 images with local files to avoid jank
     final processedContent = _transformAssistantContent(state);
@@ -4004,6 +4115,7 @@ class ChatActions {
     )) {
       return;
     }
+    AutomaticFigurePool.instance.cancel(messageId);
     await _runTerminalOperation(messageId, () => _persistStreamError(e, state));
   }
 
