@@ -3789,8 +3789,9 @@ class ChatActions {
     final draw = state.automaticFigureDraw;
     if (draw == null || state.stopRequested) return;
     final raw = state.fullContentRaw;
-    if (raw.length > 160000 || !raw.contains('```$automaticFigureLanguage'))
+    if (raw.length > 160000 || !raw.contains('```$automaticFigureLanguage')) {
       return;
+    }
     if (!complete) {
       final lastLine = raw.lastIndexOf('\n');
       final previous = state.automaticFigureScannedThrough;

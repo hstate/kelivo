@@ -116,7 +116,7 @@ class AutomaticFigurePool extends ChangeNotifier {
   static const _pendingLimit = 24;
   static const _revisionLimit = 40;
   final void Function(String) _cancelRequest;
-  final _revisions = LinkedHashMap<String, Map<String, AutomaticFigureJob>>();
+  final _revisions = <String, Map<String, AutomaticFigureJob>>{};
   final _pending = Queue<AutomaticFigureJob>();
   final _writes = <String, Future<void>>{};
   int _running = 0;
@@ -131,8 +131,9 @@ class AutomaticFigurePool extends ChangeNotifier {
     AutomaticFigureSave? save,
   }) {
     final jobs = _revisions.putIfAbsent(revision, () => {});
-    if (jobs.containsKey(brief.key) || jobs.length >= automaticFigureLimit)
+    if (jobs.containsKey(brief.key) || jobs.length >= automaticFigureLimit) {
       return;
+    }
     final job = AutomaticFigureJob._(brief, draw, save, revision);
     jobs[brief.key] = job;
     while (_revisions.length > _revisionLimit) {
@@ -148,8 +149,9 @@ class AutomaticFigurePool extends ChangeNotifier {
   void retry(String revision, AutomaticFigureJob job) {
     if (!identical(get(revision, job.brief), job) ||
         (job.phase != AutomaticFigurePhase.failed &&
-            job.phase != AutomaticFigurePhase.cancelled))
+            job.phase != AutomaticFigurePhase.cancelled)) {
       return;
+    }
     _schedule(job);
   }
 
@@ -166,8 +168,9 @@ class AutomaticFigurePool extends ChangeNotifier {
 
   void _cancelJob(AutomaticFigureJob job) {
     if (job.phase != AutomaticFigurePhase.queued &&
-        job.phase != AutomaticFigurePhase.generating)
+        job.phase != AutomaticFigurePhase.generating) {
       return;
+    }
     _pending.remove(job);
     final id = job._requestId;
     job._requestId = null;

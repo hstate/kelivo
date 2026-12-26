@@ -81,6 +81,7 @@ class _PackedGenerationService extends MessageGenerationService {
     bool syncWorkspaceAttachments = true,
     bool discoverWorkspaceTools = false,
     bool persistWorldBookActivation = true,
+    bool allowAutomaticFigures = true,
     void Function(int before, int after)? onWorldBookActivationPersisted,
   }) async => packed;
 }

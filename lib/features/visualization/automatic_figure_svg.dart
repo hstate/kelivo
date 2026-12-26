@@ -108,8 +108,9 @@ bool _safeTransform(String value) {
         args.any((arg) {
           final n = double.tryParse(arg);
           return n == null || n.abs() > 4;
-        }))
+        })) {
       return false;
+    }
     cursor = match.end;
   }
   return count > 0 && _separators.hasMatch(value.substring(cursor));
@@ -129,8 +130,9 @@ AutomaticFigureSvg validateAutomaticFigureSvg(String response) {
       !source.endsWith('</svg>') ||
       source.contains('<!') ||
       source.contains('<?') ||
-      RegExp(r'<[A-Za-z]').allMatches(source).take(281).length > 280)
+      RegExp(r'<[A-Za-z]').allMatches(source).take(281).length > 280) {
     invalid();
+  }
   final doc = XmlDocument.parse(source);
   if (doc.children.whereType<XmlElement>().length != 1) invalid();
   final root = doc.rootElement;
