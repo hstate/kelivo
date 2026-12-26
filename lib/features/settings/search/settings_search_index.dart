@@ -614,11 +614,27 @@ class SettingsSearchIndex {
       keywords: 'monospace font 等宽 等寬 代码字体',
       targetLabel: desktop ? l.desktopFontCodeLabel : null,
     );
+    if (!kIsWeb &&
+        (platform == TargetPlatform.android ||
+            platform == TargetPlatform.iOS)) {
+      add(
+        'displaySettingsPageTerminalFontTitle',
+        SettingsSearchDestination.display,
+        (l) => l.displaySettingsPageTerminalFontTitle,
+        keywords: 'terminal shell monospace font 终端 終端 等宽 等寬',
+      );
+    }
     add(
       'displaySettingsPageChatFontSizeTitle',
       SettingsSearchDestination.display,
       (l) => l.displaySettingsPageChatFontSizeTitle,
       keywords: 'font size text scale 字号 字號 文字大小 字体大小',
+    );
+    add(
+      'displaySettingsPageCodeFontSizeTitle',
+      SettingsSearchDestination.display,
+      (l) => l.displaySettingsPageCodeFontSizeTitle,
+      keywords: 'code font size inline monospace 代码字号 代碼字號 代码块 代碼區塊',
     );
     add(
       'displaySettingsPageAutoScrollEnableTitle',
@@ -704,6 +720,12 @@ class SettingsSearchIndex {
       keywords: 'token usage footer language 页脚 語言 语言 英语 英語',
     );
     add(
+      'tokenUsageShowConversationTokens',
+      SettingsSearchDestination.tokenUsage,
+      (l) => l.tokenUsageShowConversationTokens,
+      keywords: 'topic conversation total tokens 话题 对话 累计 用量',
+    );
+    add(
       'tokenUsageShowConversationCost',
       SettingsSearchDestination.tokenUsage,
       (l) => l.tokenUsageShowConversationCost,
@@ -720,6 +742,12 @@ class SettingsSearchIndex {
       'displaySettingsPageShowThinkingCardsTitle',
       SettingsSearchDestination.chatDisplay,
       (l) => l.displaySettingsPageShowThinkingCardsTitle,
+    );
+    add(
+      'displaySettingsShowThinkingTranslation',
+      SettingsSearchDestination.chatDisplay,
+      (l) => l.displaySettingsShowThinkingTranslation,
+      keywords: 'reasoning translate thinking translation 思考翻译 推理翻译',
     );
     add(
       'displaySettingsPageShowToolCardsTitle',

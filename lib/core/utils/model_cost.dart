@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 import '../models/model_spec.dart';
 import '../models/token_usage.dart';
+import '../models/time_pricing.dart';
 
 class ModelCost {
   const ModelCost({required this.amount, required this.currency});
@@ -62,8 +63,23 @@ final class UsagePrice {
     required this.cacheWrite,
     required this.currency,
     this.tiers = const [],
-  });
+    this.schedule,
+  }) : perRequestMicros = null;
 
+  const UsagePrice.perRequest({
+    required num micros,
+    required this.currency,
+    this.schedule,
+  }) : perRequestMicros = micros,
+       input = 0,
+       output = 0,
+       cacheRead = 0,
+       cacheWrite = 0,
+       tiers = const [];
+
+  /// Retain fractional millionths until any time multiplier has been applied.
+  final num? perRequestMicros;
+  final TimePricing? schedule;
   final double input;
   final double output;
   final double cacheRead;
@@ -91,6 +107,8 @@ final class UsagePrice {
   @override
   bool operator ==(Object other) =>
       other is UsagePrice &&
+      perRequestMicros == other.perRequestMicros &&
+      schedule == other.schedule &&
       input == other.input &&
       output == other.output &&
       cacheRead == other.cacheRead &&
@@ -100,6 +118,8 @@ final class UsagePrice {
 
   @override
   int get hashCode => Object.hash(
+    perRequestMicros,
+    schedule,
     input,
     output,
     cacheRead,
@@ -110,7 +130,26 @@ final class UsagePrice {
 
   /// A price per million tokens is also the cost of one token in millionths.
   /// The ledger's SQL repricing repeats this arithmetic; keep them in step.
-  double micros(TokenUsage usage) {
+  double micros(TokenUsage usage, {DateTime? at}) {
+    if (schedule == null) return baseMicros(usage);
+    return quote(usage, at: at).micros;
+  }
+
+  ({double micros, PricePeriod? period}) quote(
+    TokenUsage usage, {
+    DateTime? at,
+  }) {
+    final instant = at ?? usage.dispatchedAt;
+    final period = instant == null ? null : schedule?.match(instant);
+    final amount = baseMicros(usage);
+    return (
+      micros: period == null ? amount : amount * period.factor,
+      period: period,
+    );
+  }
+
+  double baseMicros(TokenUsage usage) {
+    if (perRequestMicros case final fixed?) return fixed.toDouble();
     final rates = ratesFor(usage.promptTokens);
     final cached = usage.cachedTokens + usage.cacheWriteTokens;
     final billedPrompt = usage.promptTokens > cached
@@ -140,7 +179,10 @@ UsagePrice? resolveUsagePrice(
   String? topUpCurrency,
   UsageCurrency? currency,
 }) {
-  if (pricing == null || (pricing.input == null && pricing.output == null)) {
+  if (pricing == null ||
+      (pricing.perRequest == null &&
+          pricing.input == null &&
+          pricing.output == null)) {
     return null;
   }
   final converted = convertModelCost(
@@ -151,6 +193,16 @@ UsagePrice? resolveUsagePrice(
     currency: currency,
   );
   final factor = converted.amount;
+  final schedule = pricing.schedule?.active == true ? pricing.schedule : null;
+  if (pricing.perRequest case final price?) {
+    final micros = price * factor * 1000000;
+    if (!micros.isFinite || micros < 0) return null;
+    return UsagePrice.perRequest(
+      micros: schedule == null ? micros.round() : micros,
+      schedule: schedule,
+      currency: converted.currency,
+    );
+  }
   UsageRates rates(
     int threshold,
     double input,
@@ -172,6 +224,7 @@ UsagePrice? resolveUsagePrice(
     pricing.cacheWrite,
   );
   return UsagePrice(
+    schedule: schedule,
     input: base.input,
     output: base.output,
     cacheRead: base.cacheRead,

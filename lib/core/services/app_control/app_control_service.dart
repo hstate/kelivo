@@ -34,13 +34,16 @@ import '../../providers/quick_phrase_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/tag_provider.dart';
 import '../../providers/world_book_provider.dart';
+import '../chat/chat_service.dart';
 import '../conversation_tool_permissions.dart';
 import '../logging/context_log_tail_reader.dart';
 import '../logging/log_redactor.dart';
 import '../logging/reverse_log_reader.dart';
+import '../model_spec/model_spec_resolver.dart';
 import '../scheduled_tasks_service.dart';
 import '../search/search_service.dart';
 import '../skills/skills_service.dart';
+import '../subagent/delegation.dart';
 import '../tts/network_tts.dart';
 import '../../../features/settings/logs/request_log_tail_reader.dart';
 import '../workspace/workspace_tool_context.dart';
@@ -51,6 +54,7 @@ import 'control_resource.dart';
 part 'provider_commands.dart';
 part 'worldbook_commands.dart';
 part 'assistant_commands.dart';
+part 'task_commands.dart';
 part 'settings_commands.dart';
 part 'log_commands.dart';
 
@@ -174,7 +178,7 @@ class AppControlService {
       final resource = _resourceFor(
         call.spec.object,
         call.options,
-        call.target,
+        target: call.target,
       );
       return await _operate(call, resource, permission);
     } on ToolPermissionException catch (e) {
@@ -227,6 +231,8 @@ class AppControlService {
       case 'skill':
         await read<SkillsService>().loaded;
       case 'task':
+        await assistants.loaded;
+        await settings.loaded;
         await ScheduledTasksService.instance.refresh();
       case 'tag':
         await read<TagProvider>().loaded;
@@ -235,28 +241,32 @@ class AppControlService {
     }
   }
 
-  ControlResource _resourceFor(String object, Fields scope, [String? target]) =>
-      switch (object) {
-        'provider' => _providers(),
-        'provider key' => _providerKeys(scope['provider']),
-        'provider models' => _models(scope['provider'] ?? target),
-        'mcp' => _servers(),
-        'worldbook' => _worldBooks(),
-        'worldbook binding' => _bookBindings(scope['assistant']),
-        'worldbook entry' => _entries(scope['book']),
-        'assistant' => _assistants(),
-        'assistant regex' => _regex(scope['assistant']),
-        'phrase' => _phrases(scope['assistant']),
-        'injection' => _injections(scope['assistant'] ?? assistantId),
-        'tag' => _tags(),
-        'skill' => _skills(),
-        'task' => _tasks(scope['assistant']),
-        'settings' => _settings(),
-        'message-style' => _styles(),
-        'search' => _networkService(object),
-        'voice' || 'voice input' => _networkService(object),
-        _ => throw const ControlError('Unknown object.'),
-      };
+  ControlResource _resourceFor(
+    String object,
+    Fields scope, {
+    String? target,
+    bool restoring = false,
+  }) => switch (object) {
+    'provider' => _providers(),
+    'provider key' => _providerKeys(scope['provider']),
+    'provider models' => _models(scope['provider'] ?? target),
+    'mcp' => _servers(),
+    'worldbook' => _worldBooks(),
+    'worldbook binding' => _bookBindings(scope['assistant']),
+    'worldbook entry' => _entries(scope['book']),
+    'assistant' => _assistants(restoring: restoring),
+    'assistant regex' => _regex(scope['assistant']),
+    'phrase' => _phrases(scope['assistant']),
+    'injection' => _injections(scope['assistant'] ?? assistantId),
+    'tag' => _tags(),
+    'skill' => _skills(),
+    'task' => _tasks(scope['assistant'], restoring: restoring),
+    'settings' => _settings(restoring: restoring),
+    'message-style' => _styles(),
+    'search' => _networkService(object),
+    'voice' || 'voice input' => _networkService(object),
+    _ => throw const ControlError('Unknown object.'),
+  };
 
   static bool _secret(String key) =>
       const {'apiKey', 'api-key', 'env', 'headers', 'args'}.contains(key);
@@ -326,18 +336,27 @@ class AppControlService {
     final String? target = isModels ? c.options['model'] : c.target;
     if (action == 'list') {
       final rows = res.records().toList();
+      final listing = object == 'task'
+          ? _taskList(rows, res.scope['assistant']!)
+          : rows.map((r) => '${r.name} [${r.id}]').join('\n');
       return _result(
         c,
-        '${rows.length} $object\n${rows.map((r) => "${r.name} [${r.id}]").join("\n")}',
+        '${rows.length} $object\n$listing',
         facts: ['${rows.length}'],
       );
     }
     final adding = action == 'add';
     final old = adding ? null : resolveRecord(res.records(), target);
     if (action == 'show') {
+      final fields = {
+        // Keep the roster ahead of a potentially long, clipped system prompt.
+        if (object == 'assistant')
+          ..._delegationInfo(assistants.getById(old!.id)!),
+        for (final e in old!.fields.entries) e.key: _visible(e.key, e.value),
+      };
       return _result(
         c,
-        '${old!.name} [${old.id}]\n${jsonEncode({for (final e in old.fields.entries) e.key: _visible(e.key, e.value)})}',
+        '${old.name} [${old.id}]\n${jsonEncode(fields)}',
         id: old.id,
         target: old.name,
       );
@@ -375,6 +394,12 @@ class AppControlService {
     if (action != 'remove' && changes.isEmpty) {
       throw const ControlError('Supply at least one editable option.');
     }
+    if (object == 'task' && action != 'remove') {
+      _prepareTaskChanges(changes, old);
+    }
+    final limitIncrease = object == 'settings' && old?.id == 'subagent'
+        ? _limitIncrease(old!, changes)
+        : null;
     if (old != null) {
       changes.removeWhere((k, v) => _equal.equals(old.fields[k], v));
     }
@@ -404,6 +429,9 @@ class AppControlService {
             (changes['enabled'] ?? old?.fields['enabled']) == true ||
             changes.keys.any({'command', 'args', 'env'}.contains));
     final removing = action == 'remove';
+    final schedule = object == 'task'
+        ? await _taskSchedule(res.scope['assistant']!, old, changes)
+        : null;
     final disablesReferences =
         changes['enabled'] == false &&
         {'worldbook', 'provider', 'provider models'}.contains(object);
@@ -436,6 +464,7 @@ class AppControlService {
       if (address) 'endpoint',
       if (stdio) 'local-command',
       if (object == 'task') 'schedule',
+      if (limitIncrease != null) 'subagentLimit',
       if (removing) 'delete',
     ];
     final risk = effects.isNotEmpty;
@@ -447,6 +476,7 @@ class AppControlService {
       if (old != null) 'id': old.id,
       if (old != null && changes.containsKey('name'))
         'detail': '${old.name} → $name',
+      if (limitIncrease != null) 'detail': limitIncrease,
       'effects': effects,
       'command': _summaryCommand(c),
       if (stdio)
@@ -465,8 +495,7 @@ class AppControlService {
                 .toString(),
           ),
         ),
-      if (object == 'task')
-        'schedule': _clip({...?old?.fields, ...changes}, 800),
+      if (schedule != null) 'schedule': _clip(schedule, 800),
     };
     if (risk) await perm.authorize(needed: true, arguments: args);
     final unsafePreviousEndpoint =
@@ -593,7 +622,11 @@ class AppControlService {
       await _undoSelection(payload);
       return;
     }
-    final res = _resourceFor(object, Fields.from(payload['scope'] as Map));
+    final res = _resourceFor(
+      object,
+      Fields.from(payload['scope'] as Map),
+      restoring: true,
+    );
     final id = payload['id'] as String;
     void check() {
       final now = res.records().where((r) => r.id == id).firstOrNull;

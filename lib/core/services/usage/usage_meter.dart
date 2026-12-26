@@ -28,7 +28,7 @@ final class UsageMeter {
   final String providerId;
   final String modelId;
 
-  /// Resolved once, when the first request is written.
+  /// Resolve once per turn, but apply the schedule separately on each call.
   final UsagePrice? Function() price;
 
   /// The prompt's size when the provider reports none.
@@ -44,8 +44,7 @@ final class UsageMeter {
   bool _roundEnded = false;
   bool _finished = false;
   int _written = 0;
-  UsagePrice? _price;
-  bool _priceResolved = false;
+  late final UsagePrice? _price = price();
 
   /// What earlier requests produced and their tools returned. Every later
   /// request sends it back as input.
@@ -57,12 +56,21 @@ final class UsageMeter {
   /// An HTTP request left. Before any output it is the truest start time.
   void dispatched() {
     final at = _clock.elapsedMicroseconds;
+    // A provider can resume a paused turn without a tool call (and thus
+    // without AssistantRoundEnd). The previous usage is already complete.
+    if (!_roundEnded && _usage != null) {
+      _write(UsageStatus.ok);
+      _advance(_Round(at));
+    }
     final round = _roundEnded ? (_next ??= _Round(at)) : _round;
     round.dispatched = true;
+    round.dispatchedAt = _now();
     if (round.firstAt == null) round.startAt = at;
   }
 
-  void add(StreamChunk chunk) {
+  /// Return the same stream, annotating timed usage for the message footer
+  /// and imports. All consumers then share the exact same clock reading.
+  StreamChunk add(StreamChunk chunk) {
     switch (chunk) {
       case TextDelta(:final text) || ReasoningDelta(:final text):
         _content(text);
@@ -75,11 +83,20 @@ final class UsageMeter {
         // The request before this one is over, even if it reported nothing.
         if (startsRequest && (_usage != null || _roundEnded)) {
           _write(UsageStatus.ok);
-          _advance(_roundEnded ? _next : null);
+          _advance(_next);
         }
         _usage = startsRequest || _usage == null ? usage : _usage!.merge(usage);
         _usageEstimated =
             (startsRequest ? false : _usageEstimated) || estimated;
+        if (_price?.schedule != null && _round.dispatchedAt != null) {
+          return Usage(
+            usage.copyWith(
+              dispatchedAtMicros: _round.dispatchedAt!.microsecondsSinceEpoch,
+            ),
+            startsRequest: startsRequest,
+            estimated: estimated,
+          );
+        }
       case AssistantRoundEnd():
         _roundEnded = true;
         // Tools can wait on approval past midnight; the request is dated now.
@@ -87,6 +104,11 @@ final class UsageMeter {
       case ToolCallResult(:final output):
         if (output is String) _resultBytes += utf8ByteLength(output);
         if (_roundEnded) _next = _Round(_clock.elapsedMicroseconds);
+      case RetryPending():
+        // The empty attempt failed. Stopping during backoff must not charge
+        // it as an in-flight cancellation. The next dispatch sets this again.
+        final round = _roundEnded ? _next : _round;
+        round?.dispatched = false;
       case RetryAttemptStart():
         // The failed attempt's partial output is not part of this request.
         final round = _roundEnded ? _next : _round;
@@ -96,6 +118,7 @@ final class UsageMeter {
       default:
         break;
     }
+    return chunk;
   }
 
   void _content(String text) {
@@ -170,7 +193,8 @@ final class UsageMeter {
         estimated = true;
       }
     }
-    if (input == 0 && output == 0) return;
+    // Some flat-rate relays return a successful response with zero counters.
+    if (input == 0 && output == 0 && _price?.perRequestMicros == null) return;
 
     final usage = TokenUsage(
       promptTokens: input,
@@ -179,19 +203,17 @@ final class UsageMeter {
       cacheWriteTokens: reportedUsage?.cacheWriteTokens ?? 0,
       reasoningTokens: reportedUsage?.reasoningTokens ?? 0,
     );
-    if (!_priceResolved) {
-      _priceResolved = true;
-      _price = price();
-    }
     final first = round.firstAt;
     final end = round.lastAt ?? _clock.elapsedMicroseconds;
     final purpose = _written > 0 && attribution.purpose == UsagePurpose.chat
         ? UsagePurpose.toolRound
         : attribution.purpose;
     _written++;
+    final sent = _price?.schedule == null ? null : round.dispatchedAt;
+    final timestamp = sent ?? round.endedAt ?? _now();
     emit(
       UsageEvent(
-        timestamp: round.endedAt ?? _now(),
+        timestamp: timestamp,
         purpose: purpose,
         providerId: providerId,
         modelId: modelId,
@@ -203,7 +225,7 @@ final class UsageMeter {
         status: status,
         durationMs: (end - round.startAt) ~/ 1000,
         ttftMs: first == null ? null : (first - round.startAt) ~/ 1000,
-        costMicros: _price?.micros(usage).round(),
+        costMicros: _price?.micros(usage, at: timestamp).round(),
         currency: _price?.currency,
       ),
     );
@@ -217,6 +239,7 @@ class _Round {
   int? firstAt;
   int? lastAt;
   bool dispatched = false;
+  DateTime? dispatchedAt;
   DateTime? endedAt;
   final TokenTextSize output = TokenTextSize();
 }

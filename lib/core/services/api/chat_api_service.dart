@@ -457,6 +457,10 @@ class ChatApiService {
         conversationId: conversationId,
         extraHeaders: extraHeaders,
       );
+      final commandCodeSession = commandCodeSessionId(
+        config,
+        conversationId: conversationId,
+      );
       final codexTurnState = config.oauthProvider == OAuthProvider.chatgpt
           ? CodexTurnState()
           : null;
@@ -570,6 +574,7 @@ class ChatApiService {
                       () => toolHandler(name, args, toolCallId: toolCallId),
                     ),
               extraHeaders: sessionHeaders,
+              commandCodeSession: commandCodeSession,
               extraBody: textOnly ? null : extraBody,
               serviceTier: textOnly ? null : serviceTier,
               conversationId: conversationId,
@@ -592,18 +597,15 @@ class ChatApiService {
           ),
         ),
       );
-      yield* (meter == null
-              ? rounds
-              : rounds.map((chunk) {
-                  meter.add(chunk);
-                  return chunk;
-                }))
-          .handleError((Object error, StackTrace stack) {
-            streamFailed = true;
-            // Errors forwarded by yield* do not enter the surrounding catch.
-            checkRequestTimeout(sessionToken);
-            Error.throwWithStackTrace(error, stack);
-          });
+      yield* (meter == null ? rounds : rounds.map(meter.add)).handleError((
+        Object error,
+        StackTrace stack,
+      ) {
+        streamFailed = true;
+        // Errors forwarded by yield* do not enter the surrounding catch.
+        checkRequestTimeout(sessionToken);
+        Error.throwWithStackTrace(error, stack);
+      });
       checkRequestTimeout(sessionToken);
       if (!streamFailed) usageStatus = UsageStatus.ok;
     } catch (_) {
@@ -705,6 +707,7 @@ class ChatApiService {
 
   static Stream<StreamChunk> _sendOnce({
     required ProviderConfig config,
+    required String? commandCodeSession,
     String? conversationId,
     String? serviceTier,
     required String modelId,
@@ -733,7 +736,7 @@ class ChatApiService {
     }
     final cancelToken = CancelToken();
     _bridgeCancel(sessionToken, cancelToken);
-    final client = ProviderOAuthService.instance.authenticatedClient(
+    final authenticated = ProviderOAuthService.instance.authenticatedClient(
       ModelRequestAttempts.wrap(
         providerHttpClient(
           config,
@@ -751,6 +754,7 @@ class ChatApiService {
       codexTurnState: codexTurnState,
       cancelToken: cancelToken,
     );
+    final client = withCommandCodeSession(authenticated, commandCodeSession);
     try {
       if (useZhipuLayoutParsing) {
         yield* sendZhipuLayoutParsingStream(

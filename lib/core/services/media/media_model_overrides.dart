@@ -14,6 +14,8 @@ enum MediaApiProtocol {
   openAiVideo('OpenAI Videos / Sora', MediaMode.video),
   modelScopeVideo('ModelScope', MediaMode.video),
   newApiVideo('New API /video/generations', MediaMode.video),
+  klingVideo('Kling /kling/v1/videos', MediaMode.video),
+  miniMaxVideo('MiniMax H3 /minimax/v2', MediaMode.video),
   arkVideo('Ark / Seedance', MediaMode.video),
   dashScopeVideo('DashScope', MediaMode.video),
   geminiVideo('Gemini Interactions', MediaMode.video);
@@ -21,6 +23,29 @@ enum MediaApiProtocol {
   const MediaApiProtocol(this.label, [this.mode]);
   final String label;
   final MediaMode? mode;
+
+  static MediaApiProtocol? knownRelayVideo(String id) =>
+      switch (id.substring(id.lastIndexOf('/') + 1).toLowerCase()) {
+        'kling-video-v4' || 'kling-video-v4-flash' => klingVideo,
+        'minimax-h3' => miniMaxVideo,
+        _ => null,
+      };
+
+  /// New API forks can serve the same model over different protocols. Only
+  /// match dedicated endpoints when the model and catalog agree.
+  static MediaApiProtocol? advertisedRelayVideo(String id, Object? endpoints) {
+    if (endpoints is! List || endpoints.contains('OpenAI video format')) {
+      return null;
+    }
+    return switch (knownRelayVideo(id)) {
+      klingVideo
+          when endpoints.contains('Text to video') &&
+              endpoints.contains('Image to video') =>
+        klingVideo,
+      miniMaxVideo when endpoints.contains('hailuo-video') => miniMaxVideo,
+      _ => null,
+    };
+  }
 }
 
 class MediaModelOverrides {
@@ -127,6 +152,8 @@ class MediaModelOverrides {
       fixedAspectRatio: base.fixedAspectRatio,
       configurableReferences: base.configurableReferences,
       requestTimeout: base.requestTimeout,
+      variableImageCount: base.variableImageCount,
+      layerCounts: base.layerCounts,
       maxPerRequest: video
           ? 1
           : (maxPerRequest ?? base.maxPerRequest).clamp(
@@ -169,15 +196,8 @@ class MediaModelOverrides {
       requiresReference: base.requiresReference,
       referenceBounds: base.referenceBounds,
       maxCombinedInputsAndOutputs: base.maxCombinedInputsAndOutputs,
-      sizes:
-          sizes
-              ?.where(
-                (size) =>
-                    !const {'custom', '8K'}.contains(size) ||
-                    base.sizes.contains(size),
-              )
-              .toList() ??
-          base.sizes,
+      // A saved selection may belong to a previous upstream or protocol.
+      sizes: sizes?.where(base.sizes.contains).toList() ?? base.sizes,
       imageSizePresets: base.imageSizePresets,
       flexibleImageSize: base.flexibleImageSize,
       qualities: base.qualities,

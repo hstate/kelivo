@@ -700,10 +700,10 @@ abstract class AppLocalizations {
   /// **'Confirm deletion'**
   String get storageSpaceDeleteConfirmTitle;
 
-  /// Confirmation dialog body before deleting {count} selected uploads and their conversation attachment copies, warning they'll be unavailable in chat history.
+  /// Confirmation when usage details are off in Storage Space. count is the number selected, including protected items. Warn that deletion affects all conversations using these local images or files. Keep the number in all plural forms.
   ///
   /// In en, this message translates to:
-  /// **'Delete {count} items and their associated conversation attachment copies? These attachments will no longer be available in chat history.'**
+  /// **'Delete {count, plural, one{{count} selected attachment} other{{count} selected attachments}} and their chat copies? All affected chats will keep their text and mark these attachments as deleted. Attachments needed by other features will be kept.'**
   String storageSpaceDeleteUploadsConfirmMessage(int count);
 
   /// Success snackbar after deleting uploads, with {count} being the number deleted.
@@ -4930,6 +4930,18 @@ abstract class AppLocalizations {
   /// **'Render Web View'**
   String get messageMoreSheetRenderWebView;
 
+  /// Action in an assistant reply’s More menu on desktop and mobile. Generate new audio for this reply with the selected network TTS service, replacing its cached speech without changing the reply text.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate Speech'**
+  String get messageMoreSheetRegenerateSpeech;
+
+  /// Brief notice after choosing Regenerate Speech on an assistant reply with no speakable text after text selection and Markdown cleanup, such as a code-only reply. No TTS request was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'There’s no text to read aloud in this reply.'**
+  String get ttsNoReadableText;
+
   /// Placeholder status text indicating a feature is not yet available.
   ///
   /// In en, this message translates to:
@@ -7597,6 +7609,18 @@ abstract class AppLocalizations {
   /// **'Audio'**
   String get modelSpecFormAudioMode;
 
+  /// Confirmation title when enabling audio input for an Astra model on a third-party Responses API in the model editor. {host} is the domain of the configured provider that will receive recordings.
+  ///
+  /// In en, this message translates to:
+  /// **'Send audio to {host}?'**
+  String modelSpecFormRelayAudioTitle(String host);
+
+  /// Privacy, compatibility and cost warning shown before the user enables experimental audio input for a third-party Responses API in the model editor. Audio includes previous recordings sent again as chat context.
+  ///
+  /// In en, this message translates to:
+  /// **'When you use this model, audio attachments from the current message and chat history will be sent to this third-party provider. This experimental feature may not work and may cost extra. Enable it only if you trust the provider.'**
+  String get modelSpecFormRelayAudioMessage;
+
   /// Checkbox label for the Video modality in the model spec form, toggling video as an input or output.
   ///
   /// In en, this message translates to:
@@ -8077,11 +8101,17 @@ abstract class AppLocalizations {
   /// **'Max output'**
   String get modelSpecFormMaxOutput;
 
-  /// Field header label 'Pricing / 1M' for the per-million-token pricing inputs.
+  /// Heading in the model editor above the choice between token pricing and a fixed price per request.
   ///
   /// In en, this message translates to:
-  /// **'Pricing / 1M'**
+  /// **'Pricing'**
   String get modelSpecFormPricingSection;
+
+  /// Help below per-request pricing in the model editor. The fixed price applies to each call to the model, including follow-up requests after tool results.
+  ///
+  /// In en, this message translates to:
+  /// **'Each model request costs the same. A reply that uses tools may require several requests.'**
+  String get modelSpecFormPerRequestHint;
 
   /// Text field label for the input token price in the pricing section.
   ///
@@ -8136,6 +8166,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use a different positive whole number for each threshold. Enter non-negative input and output prices for every tier, including the base price.'**
   String get modelSpecFormInvalidPriceTier;
+
+  /// Model time-based pricing. Row in the model price editor, subpage title and label for the applied rate in usage details.
+  ///
+  /// In en, this message translates to:
+  /// **'Time-based pricing'**
+  String get timePricingTitle;
+
+  /// Model time-based pricing. Switch. Turning it off retains the saved periods.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable time-based pricing'**
+  String get timePricingEnabled;
+
+  /// Model time-based pricing. Summary of enabled pricing periods on the model editor row. Count is the number of periods.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 period} other{{count} periods}}'**
+  String timePricingCount(int count);
+
+  /// Model time-based pricing. Time zone in which all rules and excluded dates apply.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing time zone'**
+  String get timePricingZone;
+
+  /// Model time-based pricing. Time zone option following the device's current clock.
+  ///
+  /// In en, this message translates to:
+  /// **'Device time zone'**
+  String get timePricingLocal;
+
+  /// Model time-based pricing. Friendly display name for the Asia/Shanghai time zone.
+  ///
+  /// In en, this message translates to:
+  /// **'Beijing'**
+  String get timePricingBeijing;
+
+  /// Model time-based pricing. Search prompt in the billing time zone picker. Accepts a city or IANA identifier.
+  ///
+  /// In en, this message translates to:
+  /// **'Search cities or time zones'**
+  String get timePricingSearch;
+
+  /// Model time-based pricing. Heading of the list of weekly price rules.
+  ///
+  /// In en, this message translates to:
+  /// **'Pricing periods'**
+  String get timePricingPeriods;
+
+  /// Model time-based pricing. Action to add a recurring time range and price multiplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Add period'**
+  String get timePricingAdd;
+
+  /// Model time-based pricing. Title of the form for changing a pricing period.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit period'**
+  String get timePricingEdit;
+
+  /// Model time-based pricing. Action to delete the current pricing period.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete period'**
+  String get timePricingRemove;
+
+  /// Model time-based pricing. Confirmation with an undo action after removing a pricing period.
+  ///
+  /// In en, this message translates to:
+  /// **'Period deleted'**
+  String get timePricingRemoved;
+
+  /// Model time-based pricing. Shown below the switch while time-based pricing is disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'All requests use the regular price. Turning this off keeps your periods.'**
+  String get timePricingInactive;
+
+  /// Model time-based pricing. Explanation under the pricing periods. Each model call is priced independently.
+  ///
+  /// In en, this message translates to:
+  /// **'The time each request is sent determines its rate. Outside these periods and on excluded dates, regular prices apply.'**
+  String get timePricingHint;
+
+  /// Model time-based pricing. Validation when enabled without any periods.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one period or turn off time-based pricing.'**
+  String get timePricingEmpty;
+
+  /// Model time-based pricing. Row and calendar title for dates that always use regular prices.
+  ///
+  /// In en, this message translates to:
+  /// **'Excluded dates'**
+  String get timePricingExcluded;
+
+  /// Model time-based pricing. Instructions above the calendar for manually excluding dates.
+  ///
+  /// In en, this message translates to:
+  /// **'Select dates to charge the regular price all day, such as public holidays.'**
+  String get timePricingExcludeHint;
+
+  /// Model time-based pricing. Excluded date count. Count is the number of calendar days.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day} other{{count} days}}'**
+  String timePricingDates(int count);
+
+  /// Model time-based pricing. Start of a recurring price period in the billing zone. This minute is included.
+  ///
+  /// In en, this message translates to:
+  /// **'Start time'**
+  String get timePricingStart;
+
+  /// Model time-based pricing. End of a recurring price period. This minute is excluded and can fall on the next day.
+  ///
+  /// In en, this message translates to:
+  /// **'End time'**
+  String get timePricingEnd;
+
+  /// Model time-based pricing. Empty state for a search in the time zone selector.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching time zones'**
+  String get timePricingNoZones;
+
+  /// Model time-based pricing. End time marker for a period spanning midnight.
+  ///
+  /// In en, this message translates to:
+  /// **'Next day'**
+  String get timePricingNextDay;
+
+  /// Model time-based pricing. Overnight rule editor hint explaining which day owns the interval.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the days on which the period starts. It ends the following day.'**
+  String get timePricingNightHint;
+
+  /// Model time-based pricing. Shortcut selecting Monday through Friday, including holidays unless excluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon–Fri'**
+  String get timePricingWeekdays;
+
+  /// Model time-based pricing. Shortcut selecting Saturday and Sunday.
+  ///
+  /// In en, this message translates to:
+  /// **'Sat–Sun'**
+  String get timePricingWeekend;
+
+  /// Model time-based pricing. Multiplier applied to all token charges or the fixed per-request price in a period.
+  ///
+  /// In en, this message translates to:
+  /// **'Price multiplier'**
+  String get timePricingFactor;
+
+  /// Model time-based pricing. Decimal input help in the period editor.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 2 for twice the regular price or 0.5 for half price.'**
+  String get timePricingFactorHint;
+
+  /// Model time-based pricing. Validation for an empty, negative or invalid pricing multiplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a non-negative multiplier.'**
+  String get timePricingInvalidFactor;
+
+  /// Model time-based pricing. Validation when no weekdays are selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one day.'**
+  String get timePricingSelectDay;
+
+  /// Model time-based pricing. Validation when the two times are identical.
+  ///
+  /// In en, this message translates to:
+  /// **'Start and end times must differ.'**
+  String get timePricingEqualTimes;
+
+  /// Model time-based pricing. Period editor error. Period gives the days and times of the conflicting existing rule.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlaps {period}. Change the time or days.'**
+  String timePricingOverlap(String period);
+
+  /// Model time-based pricing. Heading and dialog title for simulating one request without sending it.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost preview'**
+  String get timePricingPreview;
+
+  /// Model time-based pricing. Clock picker and accessible label for the time slider in the cost preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Request time'**
+  String get timePricingTime;
+
+  /// Model time-based pricing. Indicates that a preview time has no applicable multiplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Regular price'**
+  String get timePricingRegular;
+
+  /// Model time-based pricing. Preview hint for an unpriced model.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a model price to preview the cost.'**
+  String get timePricingMissing;
+
+  /// Model time-based pricing. Compact preview usage. Input and output are formatted token counts.
+  ///
+  /// In en, this message translates to:
+  /// **'{input} in · {output} out'**
+  String timePricingSample(String input, String output);
+
+  /// Model time-based pricing. Validation for preview token counters.
+  ///
+  /// In en, this message translates to:
+  /// **'Use whole, non-negative token counts. Cache hits cannot exceed input.'**
+  String get timePricingInvalidTokens;
+
+  /// Model time-based pricing. Note in preview details. Provider and currency conversion factors are not included.
+  ///
+  /// In en, this message translates to:
+  /// **'This preview uses the model’s listed prices. It sends no requests and does not affect usage statistics.'**
+  String get timePricingSampleHint;
 
   /// Label for the applicable context-length price tier in token usage details and in the model editor. A reply with several requests can use more than one tier.
   ///
@@ -8329,6 +8587,216 @@ abstract class AppLocalizations {
   /// **'Models'**
   String get providerDetailPageModelsTab;
 
+  /// Provider details. Link to the provider website in the sponsor card.
+  ///
+  /// In en, this message translates to:
+  /// **'Website'**
+  String get providerDetailWebsite;
+
+  /// Provider details. Link to the sponsor’s purchase page.
+  ///
+  /// In en, this message translates to:
+  /// **'Buy'**
+  String get providerDetailBuy;
+
+  /// Provider details. Accessibility label for editing the provider name in place.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit name'**
+  String get providerDetailEditName;
+
+  /// Provider details. Accessibility label for choosing a new provider avatar.
+  ///
+  /// In en, this message translates to:
+  /// **'Change icon'**
+  String get providerDetailChangeAvatar;
+
+  /// Provider details. Status under the provider name when enabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get providerDetailEnabled;
+
+  /// Provider details. Status under the provider name when disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get providerDetailDisabled;
+
+  /// Provider details. Value on the account balance row when balance queries are disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get providerDetailBalanceOff;
+
+  /// Provider details. Short error replacing the account balance after a failed query.
+  ///
+  /// In en, this message translates to:
+  /// **'Query failed'**
+  String get providerDetailBalanceFailed;
+
+  /// Provider details. Heading above the API credentials, base URL and path.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get providerDetailConnection;
+
+  /// Provider details. Section heading for the provider protocol and API options.
+  ///
+  /// In en, this message translates to:
+  /// **'API'**
+  String get providerDetailInterface;
+
+  /// Title of the OpenAI Response API switch on the mobile provider detail page. The separate subtitle gives the endpoint. Keep the API name in English.
+  ///
+  /// In en, this message translates to:
+  /// **'Response API'**
+  String get providerDetailResponsesTitle;
+
+  /// Provider details. Subtitle of the Response API toggle. Keep the endpoint literal.
+  ///
+  /// In en, this message translates to:
+  /// **'Send requests to /responses'**
+  String get providerDetailResponsesHint;
+
+  /// Provider details. Short subtitle of the conversation cache key switch. Preserve prompt_cache_key.
+  ///
+  /// In en, this message translates to:
+  /// **'Include prompt_cache_key if supported'**
+  String get providerDetailCacheKeyHint;
+
+  /// Provider details. Subtitle of the Vertex AI authentication switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a region, project ID and service account JSON'**
+  String get providerDetailVertexHint;
+
+  /// Provider details. Subtitle of the Claude prompt caching switch. Preserve cache_control.
+  ///
+  /// In en, this message translates to:
+  /// **'Include cache_control for Claude requests'**
+  String get providerDetailClaudeCacheHint;
+
+  /// Provider details. Subtitle explaining how multiple API keys are used.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate keys using the load balancing strategy'**
+  String get providerDetailMultiKeyHint;
+
+  /// Provider details. Subtitle summarizing settings behind More.
+  ///
+  /// In en, this message translates to:
+  /// **'Context window, request budget, proxy, custom requests and pricing'**
+  String get providerDetailMoreHint;
+
+  /// Provider details. Section heading for the inline connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection test'**
+  String get providerDetailTestHeading;
+
+  /// Provider details. Title before the first connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Not tested yet'**
+  String get providerDetailUntested;
+
+  /// Provider details. Subtitle explaining the connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a minimal request to check the key and URL'**
+  String get providerDetailTestHint;
+
+  /// Provider details. Subtitle while a connection test is in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the provider'**
+  String get providerDetailAwaiting;
+
+  /// Provider details. Title of a failed connection test on mobile and desktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Test failed'**
+  String get providerDetailTestFailed;
+
+  /// Provider details. Title replacing a previous result after editing the connection or API options.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration changed'**
+  String get providerDetailModified;
+
+  /// Provider details. Subtitle explaining that the previous result is out of date.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes haven’t been tested yet'**
+  String get providerDetailRetestHint;
+
+  /// Provider details. Row for selecting the model used in the connection test.
+  ///
+  /// In en, this message translates to:
+  /// **'Test model'**
+  String get providerDetailTestModel;
+
+  /// Provider details. Expand or collapse the failed connection test request and response.
+  ///
+  /// In en, this message translates to:
+  /// **'Request details'**
+  String get providerDetailRequestDetails;
+
+  /// Provider details. Heading above the response or error in the failed connection test details.
+  ///
+  /// In en, this message translates to:
+  /// **'Response'**
+  String get providerDetailResponse;
+
+  /// Provider details. Placeholder for the mobile provider model ID filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Search models'**
+  String get providerDetailSearch;
+
+  /// Provider details. Number of models matching the current filter. count is the number of matches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} matches'**
+  String providerDetailMatches(int count);
+
+  /// Provider details. Empty result in model search. query is the entered filter.
+  ///
+  /// In en, this message translates to:
+  /// **'No model IDs contain “{query}”'**
+  String providerDetailNoMatch(String query);
+
+  /// Provider details. Empty model list. provider is the display name of this provider.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch available models from {provider} or enter a model ID manually.'**
+  String providerDetailEmptyHint(String provider);
+
+  /// Provider details. Secondary action on an empty model list to enter a model ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Add manually'**
+  String get providerDetailManualAdd;
+
+  /// Provider details. Short label for the switch to use streaming in batch model tests.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream'**
+  String get providerDetailStream;
+
+  /// Provider details. Desktop undo notification for a single removed model. model is the model ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {model}'**
+  String providerDetailRemoved(String model);
+
+  /// Provider details. Confirmation after undoing a model removal.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored'**
+  String get providerDetailRestored;
+
   /// Navigation row label and page title in mobile provider settings for image and request budgets, network proxy, custom requests, and pricing.
   ///
   /// In en, this message translates to:
@@ -8382,6 +8850,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start chatting right away with 20 free trials, no signup or API key required. Monthly plans on the official website offer unlimited chats without tracking credits. Sign up and check in daily to earn free credits. Popular models including Rumeng (入梦), DeepSeek, Gemini, and Claude are available for companionship, creative writing, and everyday chat.'**
   String get providerSponsorSeanAiDescription;
+
+  /// Sponsor copy on the LAYSO AI provider detail card. Describes its OpenAI-compatible API, pay-as-you-go pricing below 10% of the official price for select models, signup and referral rewards, and commissions on each referred top-up. Keep the 1🍪 credit amounts and brand names unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Use one API key for Claude, GPT, Gemini, DeepSeek, Grok, Codex, and more. LAYSO AI is fully compatible with the OpenAI API and uses smart routing to connect to Kelivo and other AI clients. Pay as you go without a subscription. Select models cost less than 10% of the official price. Sign up to get 1🍪. When a friend signs up through your invite, you each get 1🍪, and you earn a commission every time they top up.'**
+  String get providerSponsorLaysoAiDescription;
 
   /// Sponsor copy on the x6.ai provider detail card. Describes its OpenAI-compatible API, supported clients, monthly price in US dollars, approximate daily cost in Chinese yuan, and 20% discount on the first top-up after registration.
   ///
@@ -10477,6 +10951,42 @@ abstract class AppLocalizations {
   /// **'When off, thinking-process cards are hidden in chat.'**
   String get displaySettingsPageShowThinkingCardsSubtitle;
 
+  /// Switch directly below Show Thinking Cards in mobile Chat Item Display and desktop Preferences. Shows a button for manually translating an individual reasoning step. It does not start translation.
+  ///
+  /// In en, this message translates to:
+  /// **'Show thinking translation button'**
+  String get displaySettingsShowThinkingTranslation;
+
+  /// Info tooltip for the thinking translation switch in mobile and desktop display settings. Explains when the button appears and what text is sent on demand.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a translate button after each thinking step. Only tapping it sends that step to the translation model.'**
+  String get displaySettingsThinkingTranslationHint;
+
+  /// Tooltip and accessibility label for the translate icon in the heading of a completed thinking step in chat. Translates only that step.
+  ///
+  /// In en, this message translates to:
+  /// **'Translate this thinking step'**
+  String get reasoningTranslationStart;
+
+  /// Compact action at the bottom right of a thinking step, also the tooltip for its active translate icon. Folds only the translation and keeps the original in its current state.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide translation'**
+  String get reasoningTranslationCollapse;
+
+  /// Compact label next to the translation icon in the thinking step header. Reopens a folded translation without sending a new request.
+  ///
+  /// In en, this message translates to:
+  /// **'Show translation'**
+  String get reasoningTranslationExpand;
+
+  /// Tooltip for the refresh icon beside Copy under a translated thinking step. Translates the current step again in the selected language.
+  ///
+  /// In en, this message translates to:
+  /// **'Translate again'**
+  String get reasoningTranslationRetry;
+
   /// Toggle row label in display settings that shows or hides tool-use cards in chat; tip uses the Subtitle key.
   ///
   /// In en, this message translates to:
@@ -10867,6 +11377,18 @@ abstract class AppLocalizations {
   /// **'Chat Font Size'**
   String get displaySettingsPageChatFontSizeTitle;
 
+  /// Display settings row and size editor for inline code and code blocks in chat messages. Users can set a size in logical pixels independently of the chat text scale.
+  ///
+  /// In en, this message translates to:
+  /// **'Code Font Size'**
+  String get displaySettingsPageCodeFontSizeTitle;
+
+  /// Default value, reset action and switch in the code font size setting. Code scales with the chat text while retaining its own style's proportions.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow chat size'**
+  String get displaySettingsPageCodeFontSizeFollow;
+
   /// Label for the auto-follow-bottom setting controlling automatic scrolling to new messages.
   ///
   /// In en, this message translates to:
@@ -11011,7 +11533,7 @@ abstract class AppLocalizations {
   /// **'System Default'**
   String get desktopFontFamilySystemDefault;
 
-  /// Shown as the current value when no code font is selected, indicating the system default monospace font is in use.
+  /// Current value in Display settings when the code or built-in terminal font uses its default monospace typeface.
   ///
   /// In en, this message translates to:
   /// **'Monospace'**
@@ -11035,11 +11557,23 @@ abstract class AppLocalizations {
   /// **'Code Font'**
   String get displaySettingsPageCodeFontTitle;
 
+  /// Display settings row and search result on Android and iOS for the font used in the built-in command-line terminal. It is independent of the app and code fonts.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal Font'**
+  String get displaySettingsPageTerminalFontTitle;
+
   /// Option in the font picker sheet that lets the user pick a font file from local storage.
   ///
   /// In en, this message translates to:
   /// **'Choose Local File'**
   String get fontPickerChooseLocalFile;
+
+  /// Error shown in mobile Display settings when a selected local file cannot be imported as the app, code or terminal font. Keep the TTF and OTF file formats unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t apply this font. Choose a valid TTF or OTF file.'**
+  String get fontPickerImportFailed;
 
   /// Status text shown while the desktop font list is still loading.
   ///
@@ -11047,7 +11581,7 @@ abstract class AppLocalizations {
   /// **'Loading fonts…'**
   String get desktopFontLoading;
 
-  /// Displayed as the current font value when a custom local font file has been chosen for app or code font.
+  /// Current value in Display settings when the app, code or terminal font comes from a local font file.
   ///
   /// In en, this message translates to:
   /// **'Local file'**
@@ -11875,6 +12409,12 @@ abstract class AppLocalizations {
   /// **'Doubao Speech API Key'**
   String get ttsServicesVolcengineApiKeyLabel;
 
+  /// Short placeholder in the empty Doubao Speech API key field in the mobile and desktop Volcengine text-to-speech editor. Only the new API key is supported. Legacy access tokens cannot be used. Keep the HTTP header name X-Api-Key unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'X-Api-Key only'**
+  String get ttsServicesVolcengineApiKeyHint;
+
   /// Voice selector in the mobile and desktop Volcengine text-to-speech editor. The voice placeholder is the preset name key. Preserve all select keys, transliterate the Chinese voice names as appropriate, and use the other branch for entering a custom voice ID.
   ///
   /// In en, this message translates to:
@@ -12127,6 +12667,18 @@ abstract class AppLocalizations {
   /// **'Replay generated network audio without requesting the TTS service again.'**
   String get ttsSettingsCacheReplayDescription;
 
+  /// Switch under Reuse Audio for Replay in TTS playback settings. It controls whether the message menu shows the action named by messageMoreSheetRegenerateSpeech. Use the same action label in quotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Show “Regenerate Speech”'**
+  String get ttsSettingsRegenerateSpeechTitle;
+
+  /// Subtitle for the Show Regenerate Speech switch in TTS settings. The switch adds an action to assistant reply menus. Only using the action requests fresh network speech and may cost money.
+  ///
+  /// In en, this message translates to:
+  /// **'Add this action to the menu on assistant replies. Regenerating speech requests new audio from the TTS service and may incur charges.'**
+  String get ttsSettingsRegenerateSpeechDescription;
+
   /// Section header for settings controlling which parts of a reply are spoken.
   ///
   /// In en, this message translates to:
@@ -12222,6 +12774,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Replay'**
   String get ttsFloatingReplayTooltip;
+
+  /// Warning shown when network text-to-speech playback fails. The Retry button on the floating player restarts the interrupted section of the message. No placeholders.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-aloud stopped. Tap Retry to continue from this section.'**
+  String get ttsFloatingInterrupted;
 
   /// Tooltip for the floating player's rewind button, seeking back 15 seconds.
   ///
@@ -13242,6 +13800,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create calendar events on this device with your confirmation, requires the calendar permission.'**
   String get assistantEditLocalToolCalendarCreateSubtitle;
+
+  /// Name of the assistant local tool for editing one calendar event, also shown in the chat approval card.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Event'**
+  String get assistantEditLocalToolCalendarUpdateTitle;
+
+  /// Assistant local tools row explaining the calendar permission, non-recurring scope, and automatic edits under Full Access.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit one-time events with calendar access. Full Access allows automatic edits.'**
+  String get assistantEditLocalToolCalendarUpdateSubtitle;
+
+  /// Name of the assistant local tool for deleting one calendar event, also shown in the chat approval card.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Event'**
+  String get assistantEditLocalToolCalendarDeleteTitle;
+
+  /// Assistant local tools row explaining that deleting a non-recurring calendar event always requires individual confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete one-time events with calendar access. You must confirm each deletion.'**
+  String get assistantEditLocalToolCalendarDeleteSubtitle;
+
+  /// Chat approval for editing a calendar event. Label for the old and new event titles.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get calendarApprovalTitle;
+
+  /// Chat approval for editing a calendar event. Label for the event notes that will change.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get calendarApprovalDescription;
+
+  /// Chat approval for editing a calendar event. Label for the old and new event locations.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get calendarApprovalLocation;
+
+  /// Chat approval for editing a calendar event. Label for the start date or time.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get calendarApprovalStart;
+
+  /// Chat approval for editing a calendar event. Label for the end date or time.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get calendarApprovalEnd;
+
+  /// Chat calendar approval. A date range without specific times, as opposed to a timed event.
+  ///
+  /// In en, this message translates to:
+  /// **'All day'**
+  String get calendarApprovalAllDay;
+
+  /// Chat calendar approval. An event with specific times, as opposed to an all-day event.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed'**
+  String get calendarApprovalTimed;
+
+  /// Chat approval for editing a calendar event. Labels a list of reminder offsets in minutes before the event. Zero means at the start.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders (minutes before start)'**
+  String get calendarApprovalReminders;
+
+  /// Chat approval for an all-day calendar event. The displayed end date is the first day outside the event.
+  ///
+  /// In en, this message translates to:
+  /// **'End date excluded'**
+  String get calendarApprovalEndExclusive;
 
   /// Title of the Current Location local tool row in local tools settings; also the tool's display name in chat.
   ///
@@ -22347,6 +22983,18 @@ abstract class AppLocalizations {
   /// **'Request time to finish current tasks. Enable location or silent audio separately for additional background support.'**
   String get backgroundIosEnabledDetail;
 
+  /// Label for the independent iOS 26+ switch and runtime status in Background Tasks settings. Lets user-initiated chat generation and tool calls continue after leaving the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Continued background processing'**
+  String get backgroundContinuedProcessing;
+
+  /// Subtitle under the continued processing switch in iOS Background Tasks settings. The system shows progress and lets the user stop ongoing chats and tools. Background runtime is subject to iOS limits.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask iOS to keep chats and tool calls running when you leave the app. You can stop them from the system progress card. iOS decides how long they can run.'**
+  String get backgroundContinuedProcessingDetail;
+
   /// Toggle title for task completion/failure notifications.
   ///
   /// In en, this message translates to:
@@ -24869,6 +25517,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Code'**
   String get markdownCodeLabel;
+
+  /// Tooltip on the rightmost button of a mobile Markdown code block or table. Opens just this block for full-screen reading.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get markdownFullScreen;
+
+  /// Tooltip in the full-screen Markdown reader. Toggles the orientation of the reading area without changing the device orientation.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate view'**
+  String get markdownReaderRotate;
+
+  /// Menu action in the full-screen code and table reader. Adjusts zoom to show the width of the content as far as legibility permits.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit to width'**
+  String get markdownReaderFitWidth;
+
+  /// Accessibility label for the plus button in the full-screen code and table reader's zoom controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get markdownReaderZoomIn;
+
+  /// Accessibility label for the minus button in the full-screen code and table reader's zoom controls.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get markdownReaderZoomOut;
+
+  /// Tooltip on the zoom percentage in the full-screen code and table reader. Restores the original text size at 100% zoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Actual size'**
+  String get markdownReaderActualSize;
 
   /// Label for a collapsible details block in Markdown rendering.
   ///
@@ -31361,11 +32045,11 @@ abstract class AppLocalizations {
   /// **'Delete this image from this device? The chats listed below will keep their messages, but the image will no longer be available to view or send.'**
   String get storageAttachmentDeleteLocalImageConfirm;
 
-  /// Storage Space notice when a confirmed image cannot be removed, for example because a draft, appearance setting or active reply needs it.
+  /// Storage Space notice when a selected image or file cannot be removed because its usage changed or it is protected.
   ///
   /// In en, this message translates to:
-  /// **'The image was kept. Its usage changed or it is still needed by another feature.'**
-  String get storageAttachmentImageRetained;
+  /// **'The attachment was kept. Its usage changed or another feature still needs it.'**
+  String get storageAttachmentRetained;
 
   /// Placeholder shown in a chat at the position of a local image the user explicitly deleted in Storage Space.
   ///
@@ -31373,17 +32057,35 @@ abstract class AppLocalizations {
   /// **'Image deleted'**
   String get storageAttachmentImageDeleted;
 
+  /// Label next to the original filename in chat and message exports after the user deleted the local file from Storage Space.
+  ///
+  /// In en, this message translates to:
+  /// **'File deleted'**
+  String get storageAttachmentFileDeleted;
+
+  /// Progress message during confirmed removal of selected images or files in Storage Space.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting attachments…'**
+  String get storageAttachmentDeleting;
+
+  /// Hint shown with usage details in the Storage Space file list. Explicit selection can delete chat attachments, while Clean unused protects them.
+  ///
+  /// In en, this message translates to:
+  /// **'Select files to delete them, including chat attachments. Use “Clean unused” to keep all files in use.'**
+  String get storageAttachmentFilesCleanupHint;
+
   /// Hint when usage details are enabled in the Storage Space image gallery. Describes manual selection and the per-photo chat source action.
   ///
   /// In en, this message translates to:
   /// **'Select photos to delete. Tap a chat name below a photo to view its original message.'**
   String get storageAttachmentImagesCleanupHint;
 
-  /// Compact toggle button beside the selection actions in the Storage Space image gallery. Shows or hides chat reference details and cleanup of unused images. The image type filters are always available.
+  /// Toggle in Storage Space for both images and files. Shows or hides reference details and the Clean unused action.
   ///
   /// In en, this message translates to:
   /// **'Usage details'**
-  String get storageImagesShowUsage;
+  String get storageAttachmentShowUsage;
 
   /// Confirmation before deleting selected images from this device. count is the number eligible for removal and chats is the number of distinct affected conversations, including forks. Chat text is retained. Keep count and chats numeric in each plural form, including one for values like 21 in Russian.
   ///
@@ -31391,17 +32093,23 @@ abstract class AppLocalizations {
   /// **'Delete {count, plural, one{{count} local image} other{{count} local images}}? {chats, plural, =0{No chats use these images.} one{{chats} chat will show “Image deleted” in place of its pictures.} other{{chats} chats will show “Image deleted” in place of their pictures.}}'**
   String storageImagesConfirmRemoval(int count, int chats);
 
-  /// Additional line in the image deletion confirmation when some selected images are protected or no longer match the selected files. count is the number skipped. Keep its numeric placeholder even in the one form.
+  /// Storage Space file removal confirmation when usage details are visible. count is the number eligible for removal, chats is the number of affected conversations including forks. Keep numbers in all plural forms except explicit zero.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{{count} selected image will be kept.} other{{count} selected images will be kept.}}'**
-  String storageImagesKeptCount(int count);
+  /// **'Delete {count, plural, one{{count} local file} other{{count} local files}}? {chats, plural, =0{No chats use these files.} one{{chats} chat will keep the filenames and show “File deleted”.} other{{chats} chats will keep the filenames and show “File deleted”.}}'**
+  String storageFilesConfirmRemoval(int count, int chats);
 
-  /// Storage Space notification after the original was removed but a conversation copy could not be cleaned. Cleanup is retried during attachment maintenance.
+  /// Confirmation in Storage Space for image or file deletion. count is the number of selected attachments that will be skipped. Keep the number in all plural forms.
   ///
   /// In en, this message translates to:
-  /// **'Image deleted. Kelivo will retry cleaning up its conversation copies.'**
-  String get storageAttachmentImageCopiesPending;
+  /// **'{count, plural, one{{count} selected attachment will be kept.} other{{count} selected attachments will be kept.}}'**
+  String storageAttachmentKeptCount(int count);
+
+  /// Storage Space notification after originals were removed but one or more conversation copies need another cleanup attempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments deleted. Kelivo will retry cleaning up their chat copies.'**
+  String get storageAttachmentCopiesPending;
 
   /// Storage Space notice when an active compressed chat context retains the image and would otherwise keep sending its stored pixels.
   ///
@@ -32699,7 +33407,7 @@ abstract class AppLocalizations {
   /// **'Aspect ratio'**
   String get creationAspectRatio;
 
-  /// Heading of the number of images picker.
+  /// Label for image count in the Creation picker and the model editor, where the model may decide how many images it returns per request.
   ///
   /// In en, this message translates to:
   /// **'Image count'**
@@ -32825,7 +33533,7 @@ abstract class AppLocalizations {
   /// **'Generation options'**
   String get creationParameters;
 
-  /// Default aspect ratio that lets a media provider pick image dimensions.
+  /// Automatic setting in Creation and the model editor. The provider chooses the aspect ratio or the number of images returned in a single request.
   ///
   /// In en, this message translates to:
   /// **'Auto'**
@@ -33131,6 +33839,18 @@ abstract class AppLocalizations {
   /// **'Quality'**
   String get creationQuality;
 
+  /// Standard output quality option in image generation controls for models with standard and HD tiers.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get creationStandardQuality;
+
+  /// High-definition output quality option in image generation controls. This is the provider's HD tier.
+  ///
+  /// In en, this message translates to:
+  /// **'HD'**
+  String get creationHdQuality;
+
   /// Choice for a low rendering quality in the creation composer.
   ///
   /// In en, this message translates to:
@@ -33209,10 +33929,34 @@ abstract class AppLocalizations {
   /// **'Larger batches are split into multiple requests and kept in one group.'**
   String get creationMaxPerRequestHelp;
 
-  /// Help below the fixed per-request image count in the model editor for Gemini generateContent. Creation is the app's image creation page, where users can still choose the total number of images.
+  /// Image creation mode and active mode label. Split a single reference image into aligned raster layers in one request.
   ///
   /// In en, this message translates to:
-  /// **'Gemini may return a different number of images than requested. Choose the total in Creation. Kelivo requests one image at a time and groups the results.'**
+  /// **'Split into layers'**
+  String get creationSplitLayers;
+
+  /// Label above the suggested number of output layers including the background, or Auto for a model-selected count.
+  ///
+  /// In en, this message translates to:
+  /// **'Target layers'**
+  String get creationLayerCount;
+
+  /// Help below the layer count picker in Creation. Explain the one-image input, possible variation in count, and billing per output.
+  ///
+  /// In en, this message translates to:
+  /// **'Add one reference image. The model returns a background and transparent PNG layers in one request. The actual count may vary and each layer may be billed separately.'**
+  String get creationLayerHelp;
+
+  /// Placeholder in the Creation prompt field when splitting an image into layers. An empty prompt lets the model choose the elements.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional: describe which elements to separate'**
+  String get creationLayerPrompt;
+
+  /// Help in the Gemini generateContent model editor and the image count picker in Creation. The chosen count is a target for the batch. All images in the last response are kept even if they exceed that target.
+  ///
+  /// In en, this message translates to:
+  /// **'Gemini may return several images at once. Kelivo keeps them all and stops sending requests once it reaches the selected total.'**
   String get creationGeminiCountHelp;
 
   /// Model editor field for the maximum number of input images accepted by this model.
@@ -34061,6 +34805,12 @@ abstract class AppLocalizations {
   /// **'Image generation'**
   String get creationLocalToolTitle;
 
+  /// Help above image options in the assistant local tool settings. Only these generation parameters are saved per assistant and model. The model selection is shared.
+  ///
+  /// In en, this message translates to:
+  /// **'These defaults apply to this assistant and image model. Ask for different settings in chat to override them for one request.'**
+  String get creationToolDefaultsHelp;
+
   /// Help below the image generation toggle in the assistant local tools tab.
   ///
   /// In en, this message translates to:
@@ -34139,7 +34889,7 @@ abstract class AppLocalizations {
   /// **'Image creation cancelled'**
   String get creationChatCancelled;
 
-  /// Action that retries a cancelled chat image generation with its saved prompt.
+  /// Action to generate images again with the saved prompt after cancellation, interruption or a failed download in chat or Creation. Previously saved images are kept.
   ///
   /// In en, this message translates to:
   /// **'Generate again'**
@@ -34931,6 +35681,12 @@ abstract class AppLocalizations {
   /// **'See what changed'**
   String get appUpdateWhatsNew;
 
+  /// Short text button beside the installed version in the About header. Opens release notes for this version. Keep it brief and omit the app name and version number.
+  ///
+  /// In en, this message translates to:
+  /// **'What’s new'**
+  String get appUpdateNotesAction;
+
   /// Heading above release notes for the newly installed version.
   ///
   /// In en, this message translates to:
@@ -35105,6 +35861,12 @@ abstract class AppLocalizations {
   /// **'{percent} of context window · {window}'**
   String tokenUsageContext(String percent, String window);
 
+  /// Section heading in the token usage details popup for all recorded requests in the current conversation, across all turns. Includes token counts and optionally cost.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation totals'**
+  String get tokenUsageConversationTotals;
+
   /// Row in the token usage details popup for a chat reply. Shows the cumulative estimated cost of all recorded requests for this conversation, including requests after this reply.
   ///
   /// In en, this message translates to:
@@ -35116,6 +35878,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Conversation total (priced only)'**
   String get tokenUsagePricedConversationCost;
+
+  /// Cost row under Conversation totals in the token usage popup when only some requests have a price convertible to the display currency. The token counts above still include all requests.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost (priced only)'**
+  String get tokenUsagePricedCost;
+
+  /// Independent opt-in switch in Token usage display settings on mobile and desktop. Shows cumulative token counts and cache hit rate for the entire conversation in the reply usage popup.
+  ///
+  /// In en, this message translates to:
+  /// **'Show conversation tokens in usage details'**
+  String get tokenUsageShowConversationTokens;
 
   /// Opt-in switch on the Token usage display settings page on mobile and desktop. Shows the conversation cost when opening the token details popup for a reply.
   ///
@@ -35237,13 +36011,13 @@ abstract class AppLocalizations {
   /// **'Billing unit'**
   String get mediaPricingUnit;
 
-  /// Amount paid per selected billing unit in the image or video model editor.
+  /// Numeric field in the model editor for the price of one request or one selected media billing unit.
   ///
   /// In en, this message translates to:
   /// **'Unit price'**
   String get mediaPricingRate;
 
-  /// Media billing unit. One successful upstream generation request, including one that returns multiple outputs.
+  /// Billing unit in the model editor for one upstream model request, even when it generates multiple outputs. Keep the label short for a two-option selector.
   ///
   /// In en, this message translates to:
   /// **'Per request'**
@@ -35273,7 +36047,7 @@ abstract class AppLocalizations {
   /// **'Per megapixel'**
   String get mediaPricingMegapixel;
 
-  /// Media pricing unit for one million tokens. The image or video editor accepts separate input and output token rates.
+  /// Billing unit in the model editor for one million tokens, with separate input and output rates. Keep the label short for a two-option selector.
   ///
   /// In en, this message translates to:
   /// **'Per 1M tokens'**
@@ -35717,10 +36491,10 @@ abstract class AppLocalizations {
   /// **'Asks first'**
   String get appControlAskTitle;
 
-  /// Explains sensitive actions in the app control introduction.
+  /// Lists actions that normally ask for approval, including increases to shared subtask limits, in the app control introduction.
   ///
   /// In en, this message translates to:
-  /// **'Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, and bulk edits ask for approval.'**
+  /// **'Deletes, replacing credentials, changing endpoints, local MCP commands, scheduled tasks, higher subtask limits, and bulk edits ask for approval.'**
   String get appControlAskBody;
 
   /// Heading for unavailable app control operations.
@@ -35819,6 +36593,18 @@ abstract class AppLocalizations {
   /// **'The change was undone, but the chat could not save the updated step.'**
   String get appControlUndoHistoryFailed;
 
+  /// Subtitle for full access in the tool approval and chat permissions menus. Switching also approves ordinary pending calls in the parent chat and its subtasks. Calendar deletions still need individual approval.
+  ///
+  /// In en, this message translates to:
+  /// **'Approves pending requests in the parent chat and its subtasks, except calendar deletions.'**
+  String get toolApprovalFullAccessScope;
+
+  /// Warning on the app control approval card when increasing the shared number of parallel subtasks or requests per subtask.
+  ///
+  /// In en, this message translates to:
+  /// **'Raising this limit affects all assistants and may increase usage costs.'**
+  String get appControlSubagentLimit;
+
   /// Assistant settings tab for assigning independent tasks to subagents.
   ///
   /// In en, this message translates to:
@@ -35867,6 +36653,12 @@ abstract class AppLocalizations {
   /// **'Available subagents'**
   String get subagentRoster;
 
+  /// Hint below the list in Assistant settings > Delegation when delegation is enabled but no selected subagent is available. The assistant cannot delegate until the user selects an available subagent.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one subagent to delegate tasks.'**
+  String get subagentRosterEmpty;
+
   /// Built-in subagent name. It inherits the current chat model and tools.
   ///
   /// In en, this message translates to:
@@ -35891,7 +36683,7 @@ abstract class AppLocalizations {
   /// **'What tasks is this assistant suited for?'**
   String get subagentDescriptionHint;
 
-  /// Section heading above the shared concurrency, request limit and desktop notification settings on the delegation tab.
+  /// Section heading above the shared concurrency, request limit, model choices and desktop notification settings on the delegation tab.
   ///
   /// In en, this message translates to:
   /// **'Run settings for all assistants'**
@@ -35915,29 +36707,47 @@ abstract class AppLocalizations {
   /// **'Concurrent subtasks'**
   String get subagentConcurrency;
 
-  /// Global request budget per delegated task before returning partial results.
+  /// Global model request limit for each run of a delegated task, including a final text-only request on long tasks. A continuation starts a new run.
   ///
   /// In en, this message translates to:
-  /// **'Model requests per subtask'**
+  /// **'Model requests per run'**
   String get subagentRounds;
 
-  /// Read-only row in assistant delegation settings for the models the parent assistant can explicitly choose for individual subtasks.
+  /// Footer below the shared run settings in Assistant settings > Delegation. Explain when a subagent wraps up, and that the parent assistant may continue a limited task once with a new allowance. Explicit user continuations remain available.
   ///
   /// In en, this message translates to:
-  /// **'Available models'**
+  /// **'For multi-round tasks, the last request is reserved for reporting. At the limit, the main assistant can resume the task once with a fresh request budget.'**
+  String get subagentRoundsHelp;
+
+  /// Row label in Assistant settings > Delegation and heading of its multi-select model picker. These models can be explicitly requested for individual subtasks. The list applies to all assistants.
+  ///
+  /// In en, this message translates to:
+  /// **'Model overrides'**
   String get subagentModelChoices;
 
-  /// Subtitle below Available models in delegation settings. The parent assistant uses a favorite model when the user asks for one or requests a comparison.
+  /// Tooltip next to the title in the delegation model picker. Explain what the selection restricts and which defaults apply when no models are selected.
   ///
   /// In en, this message translates to:
-  /// **'The parent assistant can choose from your favorites on request.'**
+  /// **'The parent assistant can only specify models you select here. If you leave this empty, general subagents use the current chat model and other assistants use their own default.'**
   String get subagentModelChoicesHelp;
 
-  /// Value on the read-only Available models row in delegation settings. {count} is the number of eligible favorite chat models offered to the parent assistant, from 0 to 12.
+  /// Value on the model picker row in delegation settings. {count} is the number of selected, available chat models for explicit overrides. Zero means overrides are disabled.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 favorite} other{{count} favorites}}'**
+  /// **'{count, plural, =0{None} other{{count} selected}}'**
   String subagentModelChoicesCount(int count);
+
+  /// Button in the multi-select chat model picker to uncheck all selected models, including those hidden by search or filters. The change is saved only on Done.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get modelSelectSheetClearSelection;
+
+  /// Filter in the multi-select chat model picker to show only the models currently checked. Followed by the selected count and limit.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected'**
+  String get modelSelectSheetSelected;
 
   /// Timeline header while the model streams delegate arguments.
   ///
@@ -36011,10 +36821,10 @@ abstract class AppLocalizations {
   /// **'Stop subtask'**
   String get subagentStop;
 
-  /// Action to explicitly resume an interrupted subtask.
+  /// Tooltip on the play button in a delegation card and subtask details. Explicitly continue an interrupted or request-limited task and send the new result back to the parent assistant.
   ///
   /// In en, this message translates to:
-  /// **'Continue subtask'**
+  /// **'Continue and report back to the main assistant'**
   String get subagentContinue;
 
   /// Composer placeholder in a finished subtask conversation.
@@ -36077,7 +36887,7 @@ abstract class AppLocalizations {
   /// **'This subtask is no longer available.'**
   String get subagentGone;
 
-  /// Instruction sent when the user explicitly resumes an interrupted task.
+  /// Instruction sent to a subagent when the user resumes an interrupted or request-limited task with its existing conversation history.
   ///
   /// In en, this message translates to:
   /// **'Continue the assigned task from the existing work and return your conclusion.'**
@@ -36100,6 +36910,474 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send instructions'**
   String get subagentSend;
+
+  /// Title of the prompt template editor row and page for the single-pass Memory Writer background extraction step.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory Writer'**
+  String get memoryPromptEditWriterTitle;
+
+  /// Subtitle describing the Memory Writer prompt template in global memory settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Single-pass extraction of memories, observations, profile updates, and recent activity'**
+  String get memoryPromptEditWriterSubtitle;
+
+  /// Title of the prompt template editor row and page for synthesizing atomic memories into user knowledge and active context.
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge Consolidator'**
+  String get memoryPromptEditConsolidateTitle;
+
+  /// Subtitle describing the Knowledge Consolidator prompt template in global memory settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthesizes saved memories into a living user profile and active context'**
+  String get memoryPromptEditConsolidateSubtitle;
+
+  /// Step title badge in the memory trace viewer for the Memory Writer LLM step.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory Writer'**
+  String get memoryTraceStepWriter;
+
+  /// Step title badge in the memory trace viewer for the Knowledge Consolidator LLM step.
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge Consolidator'**
+  String get memoryTraceStepConsolidator;
+
+  /// Step title badge in the memory trace viewer for recording rolling recent activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent Activity'**
+  String get memoryTraceStepRecentActivity;
+
+  /// Mutation pill in the memory trace detail indicating the user knowledge snapshot was updated.
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge updated'**
+  String get memoryTraceMutationKnowledgeUpdated;
+
+  /// Mutation pill in the memory trace detail indicating a synthesized knowledge claim was rejected by the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim rejected'**
+  String get memoryTraceMutationKnowledgeRejected;
+
+  /// Mutation pill in the memory trace detail indicating a recent activity entry was saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity saved'**
+  String get memoryTraceMutationRecentActivityWritten;
+
+  /// Human-readable error shown when the background Memory Writer model request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the memory model while writing memories'**
+  String get memoryOutcomeWriterRequestFailed;
+
+  /// Human-readable error shown when the Memory Writer output JSON cannot be parsed.
+  ///
+  /// In en, this message translates to:
+  /// **'The memory writer reply could not be parsed'**
+  String get memoryOutcomeWriterParseFailed;
+
+  /// Human-readable error shown when the Memory Writer model reply is truncated before completing JSON.
+  ///
+  /// In en, this message translates to:
+  /// **'The memory writer reply was truncated'**
+  String get memoryOutcomeWriterTruncated;
+
+  /// Human-readable error shown when the Knowledge Consolidator model request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the memory model while consolidating knowledge'**
+  String get memoryOutcomeConsolidatorRequestFailed;
+
+  /// Human-readable error shown when the Knowledge Consolidator output JSON cannot be parsed.
+  ///
+  /// In en, this message translates to:
+  /// **'The knowledge consolidation reply could not be parsed'**
+  String get memoryOutcomeConsolidatorParseFailed;
+
+  /// Compact badge on a memory entry indicating it was manually created by the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get memoryEntryEvidenceManual;
+
+  /// Compact badge on a memory entry indicating the user explicitly stated this fact.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit'**
+  String get memoryEntryEvidenceExplicit;
+
+  /// Compact badge on a memory entry indicating the user explicitly asked the assistant to remember this.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested'**
+  String get memoryEntryEvidenceRequested;
+
+  /// Compact badge on a memory entry indicating it was inferred as an observation from behavior.
+  ///
+  /// In en, this message translates to:
+  /// **'Observed'**
+  String get memoryEntryEvidenceObserved;
+
+  /// Compact badge on a memory entry indicating it came from legacy or imported memory records.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported'**
+  String get memoryEntryEvidenceImported;
+
+  /// Tooltip and context menu action to pin a memory entry so automated updates cannot overwrite it.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get memoryEntryActionPin;
+
+  /// Tooltip and context menu action to remove pin protection from a memory entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get memoryEntryActionUnpin;
+
+  /// Compact expiry badge on a memory entry showing the date when it expires.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid until {date}'**
+  String memoryEntryValidUntil(String date);
+
+  /// Compact warning badge on a memory entry showing that it expired on the given date.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired {date}'**
+  String memoryEntryExpiredAt(String date);
+
+  /// Heading and navigation row title for the global synthesized user knowledge section and page.
+  ///
+  /// In en, this message translates to:
+  /// **'What I know about you'**
+  String get memoryKnowledgeTitle;
+
+  /// Navigation row subtitle for the global synthesized user knowledge page.
+  ///
+  /// In en, this message translates to:
+  /// **'Living synthesis of your background, preferences, and ongoing work'**
+  String get memoryKnowledgeSubtitle;
+
+  /// Heading and navigation row title for assistant-scoped synthesized user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'What this assistant knows'**
+  String get memoryKnowledgeAssistantTitle;
+
+  /// Navigation row subtitle for assistant-scoped synthesized user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant-specific knowledge and ongoing context'**
+  String get memoryKnowledgeAssistantSubtitle;
+
+  /// Disclaimer notice beneath the user knowledge header clarifying AI-generated claims may be inaccurate.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthesized by AI from accessible chats and memories; may be inaccurate.'**
+  String get memoryKnowledgeDisclaimer;
+
+  /// Empty-state title inside the user knowledge section before any claims have been consolidated.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing synthesized yet'**
+  String get memoryKnowledgeEmptyTitle;
+
+  /// Empty-state description explaining how user knowledge builds over time from conversations.
+  ///
+  /// In en, this message translates to:
+  /// **'As you continue chatting, a clearer picture of your background and preferences will gradually take shape here.'**
+  String get memoryKnowledgeEmptySubtitle;
+
+  /// Section title for synthesized background claims in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get memoryKnowledgeSectionBackground;
+
+  /// Section title for synthesized expertise claims in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Expertise'**
+  String get memoryKnowledgeSectionExpertise;
+
+  /// Section title for synthesized working style claims in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Working style'**
+  String get memoryKnowledgeSectionWorkingStyle;
+
+  /// Section title for synthesized communication preference claims in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Communication'**
+  String get memoryKnowledgeSectionCommunication;
+
+  /// Section title for synthesized preferences and constraints in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences & constraints'**
+  String get memoryKnowledgeSectionPreferences;
+
+  /// Section title for synthesized long-term interests and goals in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Interests & goals'**
+  String get memoryKnowledgeSectionInterestsGoals;
+
+  /// Section title for ongoing multi-session active context items inside user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Currently working on'**
+  String get memoryKnowledgeActiveContextTitle;
+
+  /// Compact badge on a knowledge claim indicating it is grounded in explicit user statements.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit'**
+  String get memoryKnowledgeEvidenceExplicit;
+
+  /// Compact badge on a knowledge claim indicating it was inferred from behavioral observations.
+  ///
+  /// In en, this message translates to:
+  /// **'Observed'**
+  String get memoryKnowledgeEvidenceObserved;
+
+  /// Tappable pill on a knowledge claim showing how many supporting memories back it.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on {count} memories'**
+  String memoryKnowledgeSourceCount(int count);
+
+  /// Title of the evidence inspector dialog or bottom sheet listing source memories for a claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Supporting memories'**
+  String get memoryKnowledgeEvidenceSheetTitle;
+
+  /// Empty-state message inside the evidence inspector when all supporting memories were removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Original supporting memories are no longer available.'**
+  String get memoryKnowledgeEvidenceEmpty;
+
+  /// Footnote inside the evidence inspector indicating some referenced memory IDs are no longer active.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} source memories were deleted or archived.'**
+  String memoryKnowledgeEvidenceMissingCount(int count);
+
+  /// Action tooltip on a knowledge claim to supply a user correction that replaces the AI summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct'**
+  String get memoryKnowledgeActionCorrect;
+
+  /// Action tooltip on a knowledge claim to reject it and prevent re-synthesis.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get memoryKnowledgeActionReject;
+
+  /// Action tooltip on a knowledge claim to remove it from the current snapshot without adding a rejection rule.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get memoryKnowledgeActionDelete;
+
+  /// Dialog title when correcting an AI-synthesized knowledge claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct this understanding'**
+  String get memoryKnowledgeCorrectTitle;
+
+  /// Text field label inside the knowledge correction dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Accurate description'**
+  String get memoryKnowledgeCorrectLabel;
+
+  /// Hint text inside the knowledge correction input field.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what is actually true; this overrides the AI summary'**
+  String get memoryKnowledgeCorrectHint;
+
+  /// Snackbar toast shown after saving a user correction for a knowledge claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Correction saved'**
+  String get memoryKnowledgeCorrectedToast;
+
+  /// Snackbar toast shown after rejecting a synthesized knowledge claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as rejected'**
+  String get memoryKnowledgeRejectedToast;
+
+  /// Snackbar toast shown after deleting a claim from the current snapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from snapshot'**
+  String get memoryKnowledgeDeletedToast;
+
+  /// Button label triggering an incremental knowledge consolidation pass.
+  ///
+  /// In en, this message translates to:
+  /// **'Incremental update'**
+  String get memoryKnowledgeActionIncremental;
+
+  /// Button label triggering a full knowledge rebuild after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Full rebuild'**
+  String get memoryKnowledgeActionRebuild;
+
+  /// Confirmation dialog title before running a full knowledge rebuild.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild knowledge from scratch?'**
+  String get memoryKnowledgeRebuildConfirmTitle;
+
+  /// Confirmation dialog body explaining token cost and safety before a full knowledge rebuild.
+  ///
+  /// In en, this message translates to:
+  /// **'This re-reads all active memories in this scope and uses more model tokens than an incremental update. Your saved memories and rejected rules are preserved.'**
+  String get memoryKnowledgeRebuildConfirmMessage;
+
+  /// Confirm button label inside the full rebuild confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild'**
+  String get memoryKnowledgeRebuildConfirmButton;
+
+  /// Status pill inside the user knowledge section while memory pipeline or consolidation is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating…'**
+  String get memoryKnowledgeStatusRunning;
+
+  /// Status pill inside the user knowledge section showing queued memory jobs.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} pending tasks'**
+  String memoryKnowledgeStatusPending(int count);
+
+  /// Status pill showing when the user knowledge snapshot was last updated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String memoryKnowledgeStatusUpdated(String time);
+
+  /// Status notice inside the user knowledge section when no memory model is configured.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory model not set; auto-update unavailable'**
+  String get memoryKnowledgeStatusModelUnset;
+
+  /// Status notice inside the user knowledge section when the latest update or job failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed: {reason}'**
+  String memoryKnowledgeStatusError(String reason);
+
+  /// Button label next to a knowledge update error to retry pending memory jobs.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get memoryKnowledgeActionRetry;
+
+  /// Snackbar toast shown when manual incremental update or full rebuild succeeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge updated'**
+  String get memoryKnowledgeUpdatedToast;
+
+  /// Snackbar toast shown when consolidation finds no active memories to synthesize.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough active memories to synthesize yet'**
+  String get memoryKnowledgeNoMaterialToast;
+
+  /// Page title and navigation row title for rolling recent conversation activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity'**
+  String get memoryRecentActivityTitle;
+
+  /// Navigation row subtitle for the global recent activity page.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent conversation topics used for cross-session continuity'**
+  String get memoryRecentActivitySubtitle;
+
+  /// Navigation row subtitle for assistant-scoped recent activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent topics for this assistant'**
+  String get memoryRecentActivityAssistantSubtitle;
+
+  /// Info banner at the top of the recent activity page clarifying dismissal semantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing an item here only hides it from cross-session memory context and does not delete the original chat.'**
+  String get memoryRecentActivityNotice;
+
+  /// Empty-state title on the recent activity page when no items are available.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent activity yet'**
+  String get memoryRecentActivityEmptyTitle;
+
+  /// Empty-state description on the recent activity page.
+  ///
+  /// In en, this message translates to:
+  /// **'Active topics from recent chats will appear here automatically.'**
+  String get memoryRecentActivityEmptySubtitle;
+
+  /// Tooltip on the dismiss button for a single recent activity card.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from recent activity'**
+  String get memoryRecentActivityDismiss;
+
+  /// Snackbar toast shown after dismissing a single recent activity entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from recent activity'**
+  String get memoryRecentActivityDismissedToast;
+
+  /// Button label to dismiss all visible recent activity items.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get memoryRecentActivityClearAll;
+
+  /// Confirmation dialog title before dismissing all recent activity entries.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all recent activity?'**
+  String get memoryRecentActivityClearAllTitle;
+
+  /// Confirmation dialog message before clearing all recent activity entries.
+  ///
+  /// In en, this message translates to:
+  /// **'This hides all listed items from cross-session memory context. Your original chats will not be deleted.'**
+  String get memoryRecentActivityClearAllMessage;
+
+  /// Small section label inside a recent activity card or active context card listing unresolved questions.
+  ///
+  /// In en, this message translates to:
+  /// **'Open questions'**
+  String get memoryRecentActivityOpenQuestions;
 }
 
 class _AppLocalizationsDelegate

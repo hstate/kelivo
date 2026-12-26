@@ -730,6 +730,37 @@ void main() {
             'updatedAt': 1786012880106000,
           },
         ]),
+        'user_knowledge_v1': jsonEncode([
+          {
+            'id': 'global',
+            'scope': 'global',
+            'sections': [
+              {
+                'key': 'preferences',
+                'claims': [
+                  {
+                    'id': 'clm_1',
+                    'text': 'Prefers concise answers.',
+                    'evidenceKind': 'explicit',
+                    'sourceMemoryIds': ['mem_a1b2c3d4'],
+                    'updatedAt': 1786012880106000,
+                  },
+                ],
+              },
+            ],
+            'revision': 1,
+          },
+        ]),
+        'recent_activities_v1': jsonEncode([
+          {
+            'id': 'conv_1',
+            'conversationId': 'conv_1',
+            'assistantId': 'a1',
+            'scope': 'assistant',
+            'topic': 'Memory refactor',
+            'updatedAt': 1786012880106000,
+          },
+        ]),
       });
 
       for (final kind in BusinessEntityKind.values) {

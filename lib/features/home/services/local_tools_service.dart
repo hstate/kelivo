@@ -7,9 +7,14 @@ import 'package:flutter/services.dart';
 import '../../../core/models/assistant.dart';
 import '../../../core/models/health_data_type.dart';
 import '../../../core/services/browser/browser_tools_service.dart';
+import '../../../core/services/media/chat_image_options.dart';
+import '../../../core/services/media/media_request.dart';
 import '../../../core/services/tools/generate_image_tool.dart';
 import 'calculator_service.dart';
 import '../../../core/services/app_control/command.dart';
+import '../../../core/services/conversation_tool_permissions.dart';
+
+part 'calendar_event_change.dart';
 
 typedef TextToSpeechStarter = Future<void> Function(String text);
 
@@ -25,6 +30,14 @@ class LocalToolNames {
   static const String screenTime = 'get_screen_time';
   static const String calendarQuery = 'calendar_query';
   static const String calendarCreate = 'calendar_create';
+  static const String calendarUpdate = 'calendar_update';
+  static const String calendarDelete = 'calendar_delete';
+  static const calendarTools = [
+    calendarQuery,
+    calendarCreate,
+    calendarUpdate,
+    calendarDelete,
+  ];
   static const String currentLocation = 'get_current_location';
   static const String appControl = 'kelivo';
   static const String phoneControl = 'phone_control';
@@ -43,8 +56,7 @@ class LocalToolNames {
     askUser,
     calculate,
     screenTime,
-    calendarQuery,
-    calendarCreate,
+    ...calendarTools,
     currentLocation,
     phoneControl,
     appControl,
@@ -428,6 +440,8 @@ class LocalToolsService {
         return DeviceLocalTools.screenTimeSupported;
       case LocalToolNames.calendarQuery:
       case LocalToolNames.calendarCreate:
+      case LocalToolNames.calendarUpdate:
+      case LocalToolNames.calendarDelete:
         return DeviceLocalTools.calendarSupported;
       case LocalToolNames.currentLocation:
         return DeviceLocalTools.locationSupported;
@@ -476,6 +490,9 @@ class LocalToolsService {
         return _calendarQueryDefinition();
       case LocalToolNames.calendarCreate:
         return _calendarCreateDefinition();
+      case LocalToolNames.calendarUpdate:
+      case LocalToolNames.calendarDelete:
+        return CalendarEventChange.definition(name);
       case LocalToolNames.currentLocation:
         return _currentLocationDefinition;
       case LocalToolNames.weather:
@@ -496,8 +513,7 @@ class LocalToolsService {
   static List<Map<String, dynamic>> buildToolDefinitions({
     required Assistant? assistant,
     required bool supportsTools,
-    int? imageReferenceLimit,
-    int minimumImageReferences = 0,
+    MediaCapabilities? imageCapabilities,
   }) {
     if (!supportsTools || assistant == null) {
       return const <Map<String, dynamic>>[];
@@ -512,12 +528,14 @@ class LocalToolsService {
       if (!assistant.localToolIds.contains(id)) continue;
       if (!isAvailableOnThisPlatform(id)) continue;
       if (id == LocalToolNames.generateImage) {
-        if (imageReferenceLimit != null) {
+        if (imageCapabilities != null) {
+          final limits = imageCapabilities.referenceLimits(const {});
           tools.add(
             GenerateImageTool.definition(
-              allowReferences: imageReferenceLimit > 0,
-              minReferences: minimumImageReferences,
-              maxReferences: imageReferenceLimit,
+              allowReferences: limits.max > 0,
+              minReferences: limits.min,
+              maxReferences: limits.max,
+              options: imageToolChoices(imageCapabilities),
             ),
           );
         }
@@ -960,7 +978,7 @@ class LocalToolsService {
       'description':
           "Query calendar events on the user's device within a time range. "
           "Specify a custom interval with 'begin'/'end', or use the 'range' preset (today/week/month). "
-          'Returns a list of events with title, description, location, start/end times, and calendar info. '
+          'Returns events with id, title, description, location, start/end times, calendar, recurring flag, and reminders in minutes before start. Use id as event_id for edits or deletions. '
           '${_deviceTimezoneHint()} '
           "Requires the 'Calendar' permission; if it is not granted, an error is returned.",
       'parameters': {
@@ -1168,14 +1186,18 @@ class LocalToolsService {
     },
   };
 
-  static String _deviceTimezoneHint() {
-    final now = DateTime.now();
-    final offset = now.timeZoneOffset;
+  static String utcOffset(DateTime time) {
+    final offset = time.timeZoneOffset;
     final sign = offset.isNegative ? '-' : '+';
     final abs = offset.abs();
     final hh = abs.inHours.toString().padLeft(2, '0');
     final mm = (abs.inMinutes % 60).toString().padLeft(2, '0');
-    return "The device timezone is '${now.timeZoneName}' (UTC offset $sign$hh:$mm); "
+    return '$sign$hh:$mm';
+  }
+
+  static String _deviceTimezoneHint() {
+    final now = DateTime.now();
+    return "The device timezone is '${now.timeZoneName}' (UTC offset ${utcOffset(now)}); "
         'times without an explicit offset are interpreted in this timezone.';
   }
 
@@ -1245,12 +1267,6 @@ class LocalToolsService {
   }
 
   static Map<String, dynamic> _buildTimeInfoPayload(DateTime now) {
-    final offset = now.timeZoneOffset;
-    final offsetSign = offset.isNegative ? '-' : '+';
-    final offsetAbs = offset.abs();
-    final offsetHours = offsetAbs.inHours.toString().padLeft(2, '0');
-    final offsetMinutes = (offsetAbs.inMinutes % 60).toString().padLeft(2, '0');
-
     final year = now.year.toString().padLeft(4, '0');
     final month = now.month.toString().padLeft(2, '0');
     final day = now.day.toString().padLeft(2, '0');
@@ -1270,7 +1286,7 @@ class LocalToolsService {
       'time': '$hour:$minute:$second',
       'datetime': now.toIso8601String(),
       'timezone': now.timeZoneName,
-      'utc_offset': '$offsetSign$offsetHours:$offsetMinutes',
+      'utc_offset': utcOffset(now),
       'timestamp_ms': now.millisecondsSinceEpoch,
     };
   }

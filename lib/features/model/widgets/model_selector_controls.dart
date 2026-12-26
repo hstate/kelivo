@@ -224,12 +224,81 @@ class _DesktopPickerPanel extends StatelessWidget {
   }
 }
 
+class _ModelSelectionBar extends StatelessWidget {
+  const _ModelSelectionBar({
+    required this.title,
+    required this.help,
+    required this.checked,
+    required this.onClear,
+  });
+
+  final String title, help;
+  final _CheckedModels checked;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        PlatformUtils.isDesktopTarget ? 4 : 0,
+        12,
+        0,
+      ),
+      child: CreationLabeledActions(
+        label: Row(
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: AppFontWeights.semibold,
+                ),
+              ),
+            ),
+            TipIcon(message: help),
+          ],
+        ),
+        actions: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          children: [
+            ValueListenableBuilder(
+              valueListenable: checked,
+              builder: (context, models, _) => IosTextButton(
+                label: l.modelSelectSheetClearSelection,
+                fontSize: 12.5,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                color: context._muted,
+                onPressed: models.isEmpty ? null : onClear,
+              ),
+            ),
+            CreationAction(
+              tone: CreationActionTone.primary,
+              small: true,
+              horizontalPadding: 12,
+              hitTestPadding: const EdgeInsets.symmetric(vertical: 8),
+              onPressed: () =>
+                  Navigator.of(context).pop(checked.value.toList()),
+              child: Text(l.homePageDone),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PickerToolbar extends StatelessWidget {
   const _PickerToolbar({
     required this.desktop,
     required this.search,
     required this.focus,
     required this.filter,
+    required this.checked,
     required this.counts,
     required this.onSearch,
     required this.onFilter,
@@ -242,6 +311,7 @@ class _PickerToolbar extends StatelessWidget {
   final TextEditingController search;
   final FocusNode focus;
   final _ModelFilter filter;
+  final _CheckedModels? checked;
   final Map<_ModelFilter, int> counts;
   final ValueChanged<String> onSearch;
   final ValueChanged<_ModelFilter> onFilter;
@@ -255,7 +325,12 @@ class _PickerToolbar extends StatelessWidget {
     final radius = desktop ? 10.0 : 12.0;
     final side = desktop ? 36.0 : 40.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, desktop ? 12 : 0, 12, desktop ? 6 : 4),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        desktop && checked == null ? 12 : 0,
+        12,
+        desktop ? 6 : 4,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -350,13 +425,28 @@ class _PickerToolbar extends StatelessWidget {
                 spacing: desktop ? 6 : 5,
                 children: [
                   for (final cap in _ModelFilter.values)
-                    _FilterChip(
-                      desktop: desktop,
-                      filter: cap,
-                      selected: filter == cap,
-                      count: counts[cap]!,
-                      onTap: () => onFilter(cap),
-                    ),
+                    if (cap == _ModelFilter.selected) ...[
+                      if (checked case final selection?)
+                        ValueListenableBuilder(
+                          valueListenable: selection,
+                          builder: (_, models, _) => _FilterChip(
+                            desktop: desktop,
+                            filter: cap,
+                            selected: filter == cap,
+                            count: '${models.length}/${selection.limit}',
+                            onTap: models.isEmpty && filter != cap
+                                ? null
+                                : () => onFilter(cap),
+                          ),
+                        ),
+                    ] else
+                      _FilterChip(
+                        desktop: desktop,
+                        filter: cap,
+                        selected: filter == cap,
+                        count: '${counts[cap]!}',
+                        onTap: () => onFilter(cap),
+                      ),
                 ],
               ),
             ),
@@ -377,8 +467,8 @@ class _FilterChip extends StatelessWidget {
   });
   final bool desktop, selected;
   final _ModelFilter filter;
-  final int count;
-  final VoidCallback onTap;
+  final String count;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -387,6 +477,11 @@ class _FilterChip extends StatelessWidget {
     final title = filter.label(AppLocalizations.of(context)!);
     final glyph = switch (filter) {
       _ModelFilter.all => null,
+      _ModelFilter.selected => Icon(
+        LucideIcons.circleCheck,
+        size: 12,
+        color: color,
+      ),
       _ModelFilter.favorites => Icon(Lucide.Heart, size: 12, color: color),
       _ModelFilter.reasoning => SvgPicture.asset(
         'assets/icons/deepthink.svg',
@@ -402,6 +497,7 @@ class _FilterChip extends StatelessWidget {
       button: true,
       child: IosCardPress(
         key: ValueKey('model-filter-${filter.name}'),
+        focusable: filter == _ModelFilter.selected,
         haptics: false,
         onTap: onTap,
         baseColor: Colors.transparent,
@@ -431,7 +527,7 @@ class _FilterChip extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '$count',
+                  count,
                   style: TextStyle(
                     fontSize: desktop ? 12 : 11,
                     color: color.withValues(alpha: color.a * .7),

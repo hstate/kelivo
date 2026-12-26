@@ -351,7 +351,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String storageSpaceDeleteUploadsConfirmMessage(int count) {
-    return 'Удалить элементы ($count) и связанные с ними копии вложений бесед? Эти вложения станут недоступны в истории чатов.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count выбранных вложения',
+      many: '$count выбранных вложений',
+      few: '$count выбранных вложения',
+      one: '$count выбранное вложение',
+    );
+    return 'Удалить $_temp0 и их копии в чатах? Все затронутые чаты сохранят текст и отметят эти вложения как удалённые. Вложения, нужные другим функциям, будут сохранены.';
   }
 
   @override
@@ -2718,6 +2726,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get messageMoreSheetRenderWebView => 'Отобразить веб-представление';
 
   @override
+  String get messageMoreSheetRegenerateSpeech => 'Создать речь заново';
+
+  @override
+  String get ttsNoReadableText => 'В этом ответе нет текста для озвучивания.';
+
+  @override
   String get messageMoreSheetNotImplemented => 'Пока не реализовано';
 
   @override
@@ -4232,6 +4246,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get modelSpecFormAudioMode => 'Аудио';
 
   @override
+  String modelSpecFormRelayAudioTitle(String host) {
+    return 'Отправлять аудио на $host?';
+  }
+
+  @override
+  String get modelSpecFormRelayAudioMessage =>
+      'При использовании этой модели аудиовложения из текущего сообщения и истории чата будут отправлены этому стороннему провайдеру. Эта экспериментальная функция может не работать и может привести к дополнительным расходам. Включайте её, только если доверяете провайдеру.';
+
+  @override
   String get modelSpecFormVideoMode => 'Видео';
 
   @override
@@ -4507,7 +4530,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get modelSpecFormMaxOutput => 'Макс. вывод';
 
   @override
-  String get modelSpecFormPricingSection => 'Цены / 1M';
+  String get modelSpecFormPricingSection => 'Цены';
+
+  @override
+  String get modelSpecFormPerRequestHint =>
+      'Каждый запрос к модели стоит одинаково. Ответ с использованием инструментов может потребовать нескольких запросов.';
 
   @override
   String get modelSpecFormPricingInput => 'Ввод';
@@ -4537,6 +4564,154 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get modelSpecFormInvalidPriceTier =>
       'Укажите разные положительные целые числа для каждого порога. Введите неотрицательные цены ввода и вывода для каждого уровня, включая базовую цену.';
+
+  @override
+  String get timePricingTitle => 'Цены по времени';
+
+  @override
+  String get timePricingEnabled => 'Включить цены по времени';
+
+  @override
+  String timePricingCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count периода',
+      many: '$count периодов',
+      few: '$count периода',
+      one: '$count период',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timePricingZone => 'Часовой пояс тарификации';
+
+  @override
+  String get timePricingLocal => 'Часовой пояс устройства';
+
+  @override
+  String get timePricingBeijing => 'Пекин';
+
+  @override
+  String get timePricingSearch => 'Поиск городов или часовых поясов';
+
+  @override
+  String get timePricingPeriods => 'Периоды тарификации';
+
+  @override
+  String get timePricingAdd => 'Добавить период';
+
+  @override
+  String get timePricingEdit => 'Изменить период';
+
+  @override
+  String get timePricingRemove => 'Удалить период';
+
+  @override
+  String get timePricingRemoved => 'Период удалён';
+
+  @override
+  String get timePricingInactive =>
+      'Все запросы тарифицируются по обычной цене. При отключении периоды сохранятся.';
+
+  @override
+  String get timePricingHint =>
+      'Тариф определяется временем отправки каждого запроса. Вне этих периодов и в исключённые даты действуют обычные цены.';
+
+  @override
+  String get timePricingEmpty =>
+      'Добавьте хотя бы один период или отключите цены по времени.';
+
+  @override
+  String get timePricingExcluded => 'Исключённые даты';
+
+  @override
+  String get timePricingExcludeHint =>
+      'Выберите даты, в которые весь день действует обычная цена, например государственные праздники.';
+
+  @override
+  String timePricingDates(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count дня',
+      many: '$count дней',
+      few: '$count дня',
+      one: '$count день',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timePricingStart => 'Время начала';
+
+  @override
+  String get timePricingEnd => 'Время окончания';
+
+  @override
+  String get timePricingNoZones => 'Нет подходящих часовых поясов';
+
+  @override
+  String get timePricingNextDay => 'Следующий день';
+
+  @override
+  String get timePricingNightHint =>
+      'Выберите дни, в которые начинается период. Он заканчивается на следующий день.';
+
+  @override
+  String get timePricingWeekdays => 'Пн–Пт';
+
+  @override
+  String get timePricingWeekend => 'Сб–Вс';
+
+  @override
+  String get timePricingFactor => 'Множитель цены';
+
+  @override
+  String get timePricingFactorHint =>
+      'Укажите 2 для двойной цены или 0.5 для половины цены.';
+
+  @override
+  String get timePricingInvalidFactor => 'Введите неотрицательный множитель.';
+
+  @override
+  String get timePricingSelectDay => 'Выберите хотя бы один день.';
+
+  @override
+  String get timePricingEqualTimes =>
+      'Время начала и окончания должно различаться.';
+
+  @override
+  String timePricingOverlap(String period) {
+    return 'Пересекается с $period. Измените время или дни.';
+  }
+
+  @override
+  String get timePricingPreview => 'Предварительный расчёт стоимости';
+
+  @override
+  String get timePricingTime => 'Время запроса';
+
+  @override
+  String get timePricingRegular => 'Обычная цена';
+
+  @override
+  String get timePricingMissing =>
+      'Задайте цену модели, чтобы рассчитать стоимость.';
+
+  @override
+  String timePricingSample(String input, String output) {
+    return 'Ввод $input · вывод $output';
+  }
+
+  @override
+  String get timePricingInvalidTokens =>
+      'Используйте целые неотрицательные значения токенов. Попадания в кэш не могут превышать объём ввода.';
+
+  @override
+  String get timePricingSampleHint =>
+      'Расчёт выполняется по указанным ценам модели. Запросы не отправляются, статистика использования не изменяется.';
 
   @override
   String get tokenUsagePriceTier => 'Ценовой уровень';
@@ -4642,6 +4817,125 @@ class AppLocalizationsRu extends AppLocalizations {
   String get providerDetailPageModelsTab => 'Модели';
 
   @override
+  String get providerDetailWebsite => 'Сайт';
+
+  @override
+  String get providerDetailBuy => 'Купить';
+
+  @override
+  String get providerDetailEditName => 'Изменить название';
+
+  @override
+  String get providerDetailChangeAvatar => 'Сменить иконку';
+
+  @override
+  String get providerDetailEnabled => 'Включён';
+
+  @override
+  String get providerDetailDisabled => 'Отключён';
+
+  @override
+  String get providerDetailBalanceOff => 'Выкл.';
+
+  @override
+  String get providerDetailBalanceFailed => 'Ошибка запроса';
+
+  @override
+  String get providerDetailConnection => 'Подключение';
+
+  @override
+  String get providerDetailInterface => 'API';
+
+  @override
+  String get providerDetailResponsesTitle => 'Response API';
+
+  @override
+  String get providerDetailResponsesHint => 'Отправлять запросы на /responses';
+
+  @override
+  String get providerDetailCacheKeyHint =>
+      'Добавлять prompt_cache_key, если поддерживается';
+
+  @override
+  String get providerDetailVertexHint =>
+      'Использовать регион, ID проекта и JSON сервисного аккаунта';
+
+  @override
+  String get providerDetailClaudeCacheHint =>
+      'Добавлять cache_control в запросы Claude';
+
+  @override
+  String get providerDetailMultiKeyHint =>
+      'Ротация ключей по стратегии балансировки нагрузки';
+
+  @override
+  String get providerDetailMoreHint =>
+      'Контекстное окно, лимит запросов, прокси, пользовательские запросы и цены';
+
+  @override
+  String get providerDetailTestHeading => 'Проверка подключения';
+
+  @override
+  String get providerDetailUntested => 'Ещё не проверено';
+
+  @override
+  String get providerDetailTestHint =>
+      'Отправить минимальный запрос для проверки ключа и адреса';
+
+  @override
+  String get providerDetailAwaiting => 'Ожидание ответа провайдера';
+
+  @override
+  String get providerDetailTestFailed => 'Проверка не удалась';
+
+  @override
+  String get providerDetailModified => 'Конфигурация изменена';
+
+  @override
+  String get providerDetailRetestHint => 'Изменения ещё не проверены';
+
+  @override
+  String get providerDetailTestModel => 'Тестовая модель';
+
+  @override
+  String get providerDetailRequestDetails => 'Детали запроса';
+
+  @override
+  String get providerDetailResponse => 'Ответ';
+
+  @override
+  String get providerDetailSearch => 'Поиск моделей';
+
+  @override
+  String providerDetailMatches(int count) {
+    return 'Совпадений: $count';
+  }
+
+  @override
+  String providerDetailNoMatch(String query) {
+    return 'Нет моделей с «$query» в названии';
+  }
+
+  @override
+  String providerDetailEmptyHint(String provider) {
+    return 'Получите доступные модели от $provider или введите ID модели вручную.';
+  }
+
+  @override
+  String get providerDetailManualAdd => 'Добавить вручную';
+
+  @override
+  String get providerDetailStream => 'Поток';
+
+  @override
+  String providerDetailRemoved(String model) {
+    return 'Удалено: $model';
+  }
+
+  @override
+  String get providerDetailRestored => 'Восстановлено';
+
+  @override
   String get providerDetailPageMore => 'Ещё';
 
   @override
@@ -4670,6 +4964,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get providerSponsorSeanAiDescription =>
       'Начните общаться сразу: 20 бесплатных попыток, без регистрации и API-ключа. Месячные тарифы на официальном сайте предлагают неограниченные чаты без учёта кредитов. Зарегистрируйтесь и отмечайтесь ежедневно, чтобы получать бесплатные кредиты. Доступны популярные модели, включая Rumeng (入梦), DeepSeek, Gemini и Claude, для общения, творческого письма и повседневных бесед.';
+
+  @override
+  String get providerSponsorLaysoAiDescription =>
+      'Один API-ключ для Claude, GPT, Gemini, DeepSeek, Grok, Codex и других. LAYSO AI полностью совместим с OpenAI API и использует умную маршрутизацию для подключения к Kelivo и другим AI-клиентам. Оплата по мере использования без подписки. Некоторые модели стоят менее 10% официальной цены. Зарегистрируйтесь и получите 1🍪. Когда друг регистрируется по вашей ссылке-приглашению, вы оба получаете по 1🍪, а вы получаете комиссию с каждого его пополнения.';
 
   @override
   String get providerSponsorX6AiDescription =>
@@ -5880,6 +6178,26 @@ class AppLocalizationsRu extends AppLocalizations {
       'Если выключено, карточки рассуждений скрыты в чате.';
 
   @override
+  String get displaySettingsShowThinkingTranslation =>
+      'Показывать кнопку перевода рассуждений';
+
+  @override
+  String get displaySettingsThinkingTranslationHint =>
+      'Показывать кнопку перевода после каждого шага рассуждения. Только при нажатии на неё этот шаг отправляется модели перевода.';
+
+  @override
+  String get reasoningTranslationStart => 'Перевести этот шаг рассуждения';
+
+  @override
+  String get reasoningTranslationCollapse => 'Скрыть перевод';
+
+  @override
+  String get reasoningTranslationExpand => 'Показать перевод';
+
+  @override
+  String get reasoningTranslationRetry => 'Перевести заново';
+
+  @override
   String get displaySettingsPageShowToolCardsTitle =>
       'Показывать карточки инструментов';
 
@@ -6128,6 +6446,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get displaySettingsPageChatFontSizeTitle => 'Размер шрифта чата';
 
   @override
+  String get displaySettingsPageCodeFontSizeTitle => 'Размер шрифта кода';
+
+  @override
+  String get displaySettingsPageCodeFontSizeFollow => 'Как в чате';
+
+  @override
   String get displaySettingsPageAutoScrollEnableTitle => 'Автопрокрутка вниз';
 
   @override
@@ -6221,7 +6545,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get displaySettingsPageCodeFontTitle => 'Шрифт кода';
 
   @override
+  String get displaySettingsPageTerminalFontTitle => 'Шрифт терминала';
+
+  @override
   String get fontPickerChooseLocalFile => 'Выбрать локальный файл';
+
+  @override
+  String get fontPickerImportFailed =>
+      'Не удалось применить этот шрифт. Выберите допустимый файл TTF или OTF.';
 
   @override
   String get desktopFontLoading => 'Загрузка шрифтов…';
@@ -6686,6 +7017,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ttsServicesVolcengineApiKeyLabel => 'API-ключ Doubao Speech';
 
   @override
+  String get ttsServicesVolcengineApiKeyHint => 'Только X-Api-Key';
+
+  @override
   String ttsServicesVolcengineVoice(String voice) {
     String _temp0 = intl.Intl.selectLogic(voice, {
       'tuanzi': 'Туаньцзы',
@@ -6836,6 +7170,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Повторно воспроизводить созданное сетевое аудио без нового запроса к сервису TTS.';
 
   @override
+  String get ttsSettingsRegenerateSpeechTitle =>
+      'Показывать «Создать речь заново»';
+
+  @override
+  String get ttsSettingsRegenerateSpeechDescription =>
+      'Добавляет это действие в меню ответов ассистента. При создании речи заново выполняется новый запрос к сервису TTS, что может повлечь расходы.';
+
+  @override
   String get ttsSettingsTextSelectionSection => 'Выбор текста';
 
   @override
@@ -6891,6 +7233,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ttsFloatingReplayTooltip => 'Повторить';
+
+  @override
+  String get ttsFloatingInterrupted =>
+      'Чтение вслух остановлено. Нажмите «Повторить», чтобы продолжить с этого раздела.';
 
   @override
   String get ttsFloatingRewind15Tooltip => 'Назад на 15 секунд';
@@ -7469,6 +7815,47 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get assistantEditLocalToolCalendarCreateSubtitle =>
       'Создание событий календаря на этом устройстве после вашего подтверждения, требуется разрешение на календарь.';
+
+  @override
+  String get assistantEditLocalToolCalendarUpdateTitle => 'Изменить событие';
+
+  @override
+  String get assistantEditLocalToolCalendarUpdateSubtitle =>
+      'Изменение разовых событий при доступе к календарю. Полный доступ позволяет изменять автоматически.';
+
+  @override
+  String get assistantEditLocalToolCalendarDeleteTitle => 'Удалить событие';
+
+  @override
+  String get assistantEditLocalToolCalendarDeleteSubtitle =>
+      'Удаление разовых событий при доступе к календарю. Каждое удаление требует вашего подтверждения.';
+
+  @override
+  String get calendarApprovalTitle => 'Название';
+
+  @override
+  String get calendarApprovalDescription => 'Заметки';
+
+  @override
+  String get calendarApprovalLocation => 'Место';
+
+  @override
+  String get calendarApprovalStart => 'Начало';
+
+  @override
+  String get calendarApprovalEnd => 'Окончание';
+
+  @override
+  String get calendarApprovalAllDay => 'Весь день';
+
+  @override
+  String get calendarApprovalTimed => 'С указанием времени';
+
+  @override
+  String get calendarApprovalReminders => 'Напоминания (минут до начала)';
+
+  @override
+  String get calendarApprovalEndExclusive => 'Дата окончания не включается';
 
   @override
   String get assistantEditLocalToolLocationTitle => 'Текущее местоположение';
@@ -12781,6 +13168,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Запрашивать время для завершения текущих задач. Для дополнительной поддержки в фоне отдельно включите геолокацию или беззвучное аудио.';
 
   @override
+  String get backgroundContinuedProcessing => 'Продолжение обработки в фоне';
+
+  @override
+  String get backgroundContinuedProcessingDetail =>
+      'Разрешить iOS продолжать чаты и вызовы инструментов после выхода из приложения. Остановить их можно на системной карточке прогресса. Длительность работы определяет iOS.';
+
+  @override
   String get backgroundNotifications => 'Уведомления о задачах';
 
   @override
@@ -14256,6 +14650,24 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get markdownCodeLabel => 'Код';
+
+  @override
+  String get markdownFullScreen => 'На весь экран';
+
+  @override
+  String get markdownReaderRotate => 'Повернуть вид';
+
+  @override
+  String get markdownReaderFitWidth => 'По ширине';
+
+  @override
+  String get markdownReaderZoomIn => 'Увеличить';
+
+  @override
+  String get markdownReaderZoomOut => 'Уменьшить';
+
+  @override
+  String get markdownReaderActualSize => 'Фактический размер';
 
   @override
   String get markdownDetailsLabel => 'Подробности';
@@ -18271,18 +18683,28 @@ class AppLocalizationsRu extends AppLocalizations {
       'Удалить это изображение с данного устройства? В перечисленных ниже чатах сообщения сохранятся, но изображение больше нельзя будет просмотреть или отправить.';
 
   @override
-  String get storageAttachmentImageRetained =>
-      'Изображение сохранено. Его использование изменилось, или оно всё ещё нужно другой функции.';
+  String get storageAttachmentRetained =>
+      'Вложение сохранено. Его использование изменилось, или оно всё ещё нужно другой функции.';
 
   @override
   String get storageAttachmentImageDeleted => 'Изображение удалено';
+
+  @override
+  String get storageAttachmentFileDeleted => 'Файл удалён';
+
+  @override
+  String get storageAttachmentDeleting => 'Удаление вложений…';
+
+  @override
+  String get storageAttachmentFilesCleanupHint =>
+      'Выберите файлы для удаления, включая вложения из чатов. Нажмите «Очистить неиспользуемые», чтобы сохранить все используемые файлы.';
 
   @override
   String get storageAttachmentImagesCleanupHint =>
       'Выберите фото для удаления. Нажмите на название чата под фото, чтобы открыть исходное сообщение.';
 
   @override
-  String get storageImagesShowUsage => 'Сведения об использовании';
+  String get storageAttachmentShowUsage => 'Сведения об использовании';
 
   @override
   String storageImagesConfirmRemoval(int count, int chats) {
@@ -18311,21 +18733,43 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String storageImagesKeptCount(int count) {
+  String storageFilesConfirmRemoval(int count, int chats) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count выбранного изображения будут сохранены.',
-      many: '$count выбранных изображений будут сохранены.',
-      few: '$count выбранных изображения будут сохранены.',
-      one: '$count выбранное изображение будет сохранено.',
+      other: '$count локальных файла',
+      many: '$count локальных файлов',
+      few: '$count локальных файла',
+      one: '$count локальный файл',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      chats,
+      locale: localeName,
+      other: '$chats чата сохранят имена файлов и покажут «Файл удалён».',
+      many: '$chats чатов сохранят имена файлов и покажут «Файл удалён».',
+      few: '$chats чата сохранят имена файлов и покажут «Файл удалён».',
+      one: '$chats чат сохранит имена файлов и покажет «Файл удалён».',
+      zero: 'Эти файлы не используются в чатах.',
+    );
+    return 'Удалить $_temp0? $_temp1';
+  }
+
+  @override
+  String storageAttachmentKeptCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count выбранных вложения будут сохранены.',
+      many: '$count выбранных вложений будут сохранены.',
+      few: '$count выбранных вложения будут сохранены.',
+      one: '$count выбранное вложение будет сохранено.',
     );
     return '$_temp0';
   }
 
   @override
-  String get storageAttachmentImageCopiesPending =>
-      'Изображение удалено. Kelivo повторит попытку очистки его копий в чате.';
+  String get storageAttachmentCopiesPending =>
+      'Вложения удалены. Kelivo повторит попытку очистки их копий в чатах.';
 
   @override
   String get storageAttachmentImageFrozen =>
@@ -19399,6 +19843,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get creationQuality => 'Качество';
 
   @override
+  String get creationStandardQuality => 'Стандартное';
+
+  @override
+  String get creationHdQuality => 'HD';
+
+  @override
   String get creationLowQuality => 'Низкое';
 
   @override
@@ -19442,8 +19892,22 @@ class AppLocalizationsRu extends AppLocalizations {
       'Большие пакеты разбиваются на несколько запросов и объединяются в одну группу.';
 
   @override
+  String get creationSplitLayers => 'Разделить на слои';
+
+  @override
+  String get creationLayerCount => 'Целевое число слоёв';
+
+  @override
+  String get creationLayerHelp =>
+      'Добавьте одно референсное изображение. Модель вернёт фон и прозрачные PNG-слои за один запрос. Фактическое число слоёв может отличаться, и каждый слой может тарифицироваться отдельно.';
+
+  @override
+  String get creationLayerPrompt =>
+      'Необязательно: опишите, какие элементы нужно разделить';
+
+  @override
   String get creationGeminiCountHelp =>
-      'Gemini может вернуть не то количество изображений, которое было запрошено. Выберите общее количество в разделе «Создание». Kelivo запрашивает по одному изображению за раз и группирует результаты.';
+      'Gemini может вернуть несколько изображений сразу. Kelivo сохраняет их все и прекращает отправлять запросы, как только достигает выбранного общего количества.';
 
   @override
   String get creationReferenceLimit => 'Референсные изображения';
@@ -19931,6 +20395,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get creationLocalToolTitle => 'Генерация изображений';
+
+  @override
+  String get creationToolDefaultsHelp =>
+      'Эти значения по умолчанию применяются к этому ассистенту и модели изображений. Чтобы переопределить их для одного запроса, укажите другие настройки в чате.';
 
   @override
   String get creationLocalToolHelp =>
@@ -20536,6 +21004,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appUpdateWhatsNew => 'Что изменилось';
 
   @override
+  String get appUpdateNotesAction => 'Что нового';
+
+  @override
   String appUpdateNotes(String version) {
     return 'Что нового в Kelivo $version';
   }
@@ -20635,11 +21106,21 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get tokenUsageConversationTotals => 'Итого по чату';
+
+  @override
   String get tokenUsageConversationCost => 'Итого по чату';
 
   @override
   String get tokenUsagePricedConversationCost =>
       'Итого по чату (только с ценой)';
+
+  @override
+  String get tokenUsagePricedCost => 'Стоимость (только с ценой)';
+
+  @override
+  String get tokenUsageShowConversationTokens =>
+      'Показывать токены чата в деталях использования';
 
   @override
   String get tokenUsageShowConversationCost =>
@@ -21048,7 +21529,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get appControlAskBody =>
-      'Удаление, замена учётных данных, смена адресов, локальные команды MCP, запланированные задачи и массовые изменения требуют подтверждения.';
+      'Удаление, замена учётных данных, изменение адресов, локальные команды MCP, запланированные задачи, повышение лимитов подзадач и массовые изменения требуют подтверждения.';
 
   @override
   String get appControlLimitsTitle => 'Вне его разрешений';
@@ -21160,6 +21641,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Изменение отменено, но чат не смог сохранить обновлённое состояние этого шага.';
 
   @override
+  String get toolApprovalFullAccessScope =>
+      'Одобряет ожидающие запросы в родительском чате и его подзадачах, кроме удаления событий календаря.';
+
+  @override
+  String get appControlSubagentLimit =>
+      'Повышение этого лимита влияет на всех ассистентов и может увеличить расходы на использование.';
+
+  @override
   String get subagentDelegation => 'Делегирование';
 
   @override
@@ -21185,6 +21674,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentRoster => 'Доступные субагенты';
+
+  @override
+  String get subagentRosterEmpty =>
+      'Выберите хотя бы одного субагента для делегирования задач.';
 
   @override
   String get subagentGeneral => 'Универсальный субагент';
@@ -21222,27 +21715,38 @@ class AppLocalizationsRu extends AppLocalizations {
   String get subagentConcurrency => 'Одновременные подзадачи';
 
   @override
-  String get subagentRounds => 'Запросов к модели на подзадачу';
+  String get subagentRounds => 'Запросов модели за запуск';
 
   @override
-  String get subagentModelChoices => 'Доступные модели';
+  String get subagentRoundsHelp =>
+      'В многораундовых задачах последний запрос зарезервирован для отчёта. При достижении лимита главный ассистент может один раз продолжить задачу с новым лимитом запросов.';
+
+  @override
+  String get subagentModelChoices => 'Переопределения моделей';
 
   @override
   String get subagentModelChoicesHelp =>
-      'Основной ассистент может выбрать из ваших избранных по запросу.';
+      'Родительский ассистент может указывать только те модели, которые вы выбрали здесь. Если оставить поле пустым, общие субагенты используют текущую модель чата, а другие ассистенты — свои модели по умолчанию.';
 
   @override
   String subagentModelChoicesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count избранных',
-      many: '$count избранных',
-      few: '$count избранные',
-      one: '$count избранная',
+      other: '$count выбрано',
+      many: '$count выбрано',
+      few: '$count выбрано',
+      one: '$count выбрана',
+      zero: 'Не выбрано',
     );
     return '$_temp0';
   }
+
+  @override
+  String get modelSelectSheetClearSelection => 'Очистить';
+
+  @override
+  String get modelSelectSheetSelected => 'Выбрано';
 
   @override
   String get subagentPlanning => 'Разделение задачи';
@@ -21301,7 +21805,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get subagentStop => 'Остановить подзадачу';
 
   @override
-  String get subagentContinue => 'Продолжить подзадачу';
+  String get subagentContinue => 'Продолжить и отчитаться главному ассистенту';
 
   @override
   String get subagentFollowUp => 'Задать уточняющий вопрос';
@@ -21346,7 +21850,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentContinuePrompt =>
-      'Продолжи поставленную задачу с учётом уже проделанной работы и верни свой вывод.';
+      'Продолжи назначенную задачу с текущего места и верни свой вывод.';
 
   @override
   String get subagentUsagePurpose => 'Подзадача';
@@ -21358,4 +21862,278 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentSend => 'Отправить инструкции';
+
+  @override
+  String get memoryPromptEditWriterTitle => 'Запись памяти';
+
+  @override
+  String get memoryPromptEditWriterSubtitle =>
+      'Извлечение долгосрочной памяти, наблюдений, обновлений профиля и недавней активности за один проход';
+
+  @override
+  String get memoryPromptEditConsolidateTitle => 'Консолидация знаний';
+
+  @override
+  String get memoryPromptEditConsolidateSubtitle =>
+      'Объединяет сохранённую память в обновляемый профиль знаний о пользователе и активный контекст';
+
+  @override
+  String get memoryTraceStepWriter => 'Запись памяти';
+
+  @override
+  String get memoryTraceStepConsolidator => 'Консолидация знаний';
+
+  @override
+  String get memoryTraceStepRecentActivity => 'Недавняя активность';
+
+  @override
+  String get memoryTraceMutationKnowledgeUpdated =>
+      'Знания о пользователе обновлены';
+
+  @override
+  String get memoryTraceMutationKnowledgeRejected => 'Утверждение отклонено';
+
+  @override
+  String get memoryTraceMutationRecentActivityWritten =>
+      'Недавняя активность сохранена';
+
+  @override
+  String get memoryOutcomeWriterRequestFailed =>
+      'Не удалось обратиться к модели памяти при записи воспоминаний';
+
+  @override
+  String get memoryOutcomeWriterParseFailed =>
+      'Не удалось разобрать ответ записи памяти';
+
+  @override
+  String get memoryOutcomeWriterTruncated => 'Ответ записи памяти был обрезан';
+
+  @override
+  String get memoryOutcomeConsolidatorRequestFailed =>
+      'Не удалось обратиться к модели памяти при консолидации знаний';
+
+  @override
+  String get memoryOutcomeConsolidatorParseFailed =>
+      'Не удалось разобрать ответ консолидации знаний';
+
+  @override
+  String get memoryEntryEvidenceManual => 'Вручную';
+
+  @override
+  String get memoryEntryEvidenceExplicit => 'Явное';
+
+  @override
+  String get memoryEntryEvidenceRequested => 'По запросу';
+
+  @override
+  String get memoryEntryEvidenceObserved => 'Наблюдение';
+
+  @override
+  String get memoryEntryEvidenceImported => 'Импортировано';
+
+  @override
+  String get memoryEntryActionPin => 'Закрепить';
+
+  @override
+  String get memoryEntryActionUnpin => 'Открепить';
+
+  @override
+  String memoryEntryValidUntil(String date) {
+    return 'Действует до $date';
+  }
+
+  @override
+  String memoryEntryExpiredAt(String date) {
+    return 'Истекло $date';
+  }
+
+  @override
+  String get memoryKnowledgeTitle => 'Что я о вас знаю';
+
+  @override
+  String get memoryKnowledgeSubtitle =>
+      'Живая сводка о вашем опыте, предпочтениях и текущих задачах';
+
+  @override
+  String get memoryKnowledgeAssistantTitle => 'Что знает этот ассистент';
+
+  @override
+  String get memoryKnowledgeAssistantSubtitle =>
+      'Знания и активный контекст, относящиеся только к этому ассистенту';
+
+  @override
+  String get memoryKnowledgeDisclaimer =>
+      'Сформировано ИИ на основе доступных чатов и памяти; возможны неточности.';
+
+  @override
+  String get memoryKnowledgeEmptyTitle => 'Сводка ещё не сформирована';
+
+  @override
+  String get memoryKnowledgeEmptySubtitle =>
+      'По мере общения здесь постепенно появится представление о вашем опыте и предпочтениях.';
+
+  @override
+  String get memoryKnowledgeSectionBackground => 'Опыт и контекст';
+
+  @override
+  String get memoryKnowledgeSectionExpertise => 'Компетенции';
+
+  @override
+  String get memoryKnowledgeSectionWorkingStyle => 'Стиль работы';
+
+  @override
+  String get memoryKnowledgeSectionCommunication => 'Стиль общения';
+
+  @override
+  String get memoryKnowledgeSectionPreferences => 'Предпочтения и ограничения';
+
+  @override
+  String get memoryKnowledgeSectionInterestsGoals => 'Интересы и цели';
+
+  @override
+  String get memoryKnowledgeActiveContextTitle => 'Текущие задачи';
+
+  @override
+  String get memoryKnowledgeEvidenceExplicit => 'Явное';
+
+  @override
+  String get memoryKnowledgeEvidenceObserved => 'Наблюдение';
+
+  @override
+  String memoryKnowledgeSourceCount(int count) {
+    return 'На основе $count записей памяти';
+  }
+
+  @override
+  String get memoryKnowledgeEvidenceSheetTitle =>
+      'Подтверждающие записи памяти';
+
+  @override
+  String get memoryKnowledgeEvidenceEmpty =>
+      'Исходные записи памяти больше недоступны.';
+
+  @override
+  String memoryKnowledgeEvidenceMissingCount(int count) {
+    return 'Ещё $count исходных записей памяти удалено или архивировано.';
+  }
+
+  @override
+  String get memoryKnowledgeActionCorrect => 'Исправить';
+
+  @override
+  String get memoryKnowledgeActionReject => 'Отклонить';
+
+  @override
+  String get memoryKnowledgeActionDelete => 'Удалить';
+
+  @override
+  String get memoryKnowledgeCorrectTitle => 'Исправить это представление';
+
+  @override
+  String get memoryKnowledgeCorrectLabel => 'Точное описание';
+
+  @override
+  String get memoryKnowledgeCorrectHint =>
+      'Опишите, как обстоят дела на самом деле; это заменит сводку ИИ';
+
+  @override
+  String get memoryKnowledgeCorrectedToast => 'Исправление сохранено';
+
+  @override
+  String get memoryKnowledgeRejectedToast => 'Отмечено как отклонённое';
+
+  @override
+  String get memoryKnowledgeDeletedToast => 'Удалено из сводки';
+
+  @override
+  String get memoryKnowledgeActionIncremental => 'Частичное обновление';
+
+  @override
+  String get memoryKnowledgeActionRebuild => 'Полная пересборка';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmTitle =>
+      'Полностью пересобрать знания?';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmMessage =>
+      'Будут заново прочитаны все активные записи в этой области; это расходует больше токенов, чем частичное обновление. Сохранённые записи и отклонённые правила останутся.';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmButton => 'Пересобрать';
+
+  @override
+  String get memoryKnowledgeStatusRunning => 'Обновление…';
+
+  @override
+  String memoryKnowledgeStatusPending(int count) {
+    return 'Задач в очереди: $count';
+  }
+
+  @override
+  String memoryKnowledgeStatusUpdated(String time) {
+    return 'Обновлено $time';
+  }
+
+  @override
+  String get memoryKnowledgeStatusModelUnset =>
+      'Модель памяти не выбрана; автообновление недоступно';
+
+  @override
+  String memoryKnowledgeStatusError(String reason) {
+    return 'Ошибка обновления: $reason';
+  }
+
+  @override
+  String get memoryKnowledgeActionRetry => 'Повторить';
+
+  @override
+  String get memoryKnowledgeUpdatedToast => 'Знания обновлены';
+
+  @override
+  String get memoryKnowledgeNoMaterialToast =>
+      'Пока недостаточно активных записей памяти для сводки';
+
+  @override
+  String get memoryRecentActivityTitle => 'Недавняя активность';
+
+  @override
+  String get memoryRecentActivitySubtitle =>
+      'Недавние темы чатов для непрерывности между сессиями';
+
+  @override
+  String get memoryRecentActivityAssistantSubtitle =>
+      'Недавние темы этого ассистента';
+
+  @override
+  String get memoryRecentActivityNotice =>
+      'Удаление отсюда лишь скрывает тему из контекста памяти и не удаляет исходный чат.';
+
+  @override
+  String get memoryRecentActivityEmptyTitle => 'Недавней активности пока нет';
+
+  @override
+  String get memoryRecentActivityEmptySubtitle =>
+      'Активные темы из недавних чатов появятся здесь автоматически.';
+
+  @override
+  String get memoryRecentActivityDismiss => 'Убрать из недавней активности';
+
+  @override
+  String get memoryRecentActivityDismissedToast =>
+      'Убрано из недавней активности';
+
+  @override
+  String get memoryRecentActivityClearAll => 'Очистить всё';
+
+  @override
+  String get memoryRecentActivityClearAllTitle =>
+      'Очистить всю недавнюю активность?';
+
+  @override
+  String get memoryRecentActivityClearAllMessage =>
+      'Все перечисленные темы будут скрыты из контекста памяти. Исходные чаты не будут удалены.';
+
+  @override
+  String get memoryRecentActivityOpenQuestions => 'Открытые вопросы';
 }

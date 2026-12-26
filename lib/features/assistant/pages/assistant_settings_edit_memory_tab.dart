@@ -120,8 +120,7 @@ class _MemoryTabState extends State<_MemoryTab> {
       } else {
         parts.add(l10n.memoryOrganizeStatusFailed(label));
       }
-    } else if (result.gate == MemoryGateParseResult.skip ||
-        (result.extractedCount == 0 && result.advanced)) {
+    } else if (result.extractedCount == 0 && result.advanced) {
       parts.add(l10n.memoryOrganizeStatusSkipped);
     } else {
       parts.add(l10n.memoryOrganizeStatusExtracted(result.extractedCount));
@@ -149,6 +148,40 @@ class _MemoryTabState extends State<_MemoryTab> {
     await Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const MemorySettingsPage()));
+  }
+
+  Future<void> _openAssistantKnowledge() async {
+    if (PlatformUtils.isDesktopTarget) {
+      await showDesktopUserKnowledgeDialog(
+        context,
+        scope: MemoryScope.assistant,
+        assistantId: widget.assistantId,
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => UserKnowledgePage(
+          scope: MemoryScope.assistant,
+          assistantId: widget.assistantId,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openRecentActivity() async {
+    if (PlatformUtils.isDesktopTarget) {
+      await showDesktopRecentActivityDialog(
+        context,
+        assistantId: widget.assistantId,
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RecentActivityPage(assistantId: widget.assistantId),
+      ),
+    );
   }
 
   bool get _isDesktopPlatform {
@@ -344,6 +377,25 @@ class _MemoryTabState extends State<_MemoryTab> {
         ),
 
         _MemorySettingsNavCard(onTap: _goMemorySettings),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: MemorySectionCard(
+            padding: EdgeInsets.zero,
+            children: [
+              MemoryNavRow(
+                title: l10n.memoryKnowledgeAssistantTitle,
+                subtitle: l10n.memoryKnowledgeAssistantSubtitle,
+                onTap: _openAssistantKnowledge,
+              ),
+              _iosDivider(context),
+              MemoryNavRow(
+                title: l10n.memoryRecentActivityTitle,
+                subtitle: l10n.memoryRecentActivityAssistantSubtitle,
+                onTap: _openRecentActivity,
+              ),
+            ],
+          ),
+        ),
 
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -601,6 +653,7 @@ class _MemoryTabState extends State<_MemoryTab> {
       label: l10n.assistantEditSummaryDialogTitle,
       hintText: l10n.assistantEditSummaryDialogHint,
       initialValue: conversation.summary ?? '',
+      textCapitalization: TextCapitalization.sentences,
       allowEmpty: true,
     );
     if (text == null) return;
@@ -659,6 +712,7 @@ Future<String?> _showMemoryTextSheet(
   int minLines = 3,
   int maxLines = 10,
   TextInputType? keyboardType,
+  TextCapitalization textCapitalization = TextCapitalization.none,
   bool allowEmpty = false,
 }) {
   if (PlatformUtils.isDesktopTarget) {
@@ -691,6 +745,7 @@ Future<String?> _showMemoryTextSheet(
       minLines: minLines,
       maxLines: maxLines,
       keyboardType: keyboardType,
+      textCapitalization: textCapitalization,
       allowEmpty: allowEmpty,
     ),
   );
@@ -704,6 +759,7 @@ class _MemoryTextInputForm extends StatefulWidget {
     required this.minLines,
     required this.maxLines,
     required this.allowEmpty,
+    required this.textCapitalization,
     this.hintText,
     this.description,
     this.keyboardType,
@@ -717,6 +773,7 @@ class _MemoryTextInputForm extends StatefulWidget {
   final int minLines;
   final int maxLines;
   final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
   final bool allowEmpty;
 
   @override
@@ -800,6 +857,7 @@ class _MemoryTextInputFormState extends State<_MemoryTextInputForm> {
                           autofocus: true,
                           textAlign: TextAlign.start,
                           keyboardType: widget.keyboardType,
+                          textCapitalization: widget.textCapitalization,
                         ),
                       ],
                     ),

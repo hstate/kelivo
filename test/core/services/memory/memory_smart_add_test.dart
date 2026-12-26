@@ -365,5 +365,141 @@ Sure:
         expect(created.content, '用户住在杭州。');
       },
     );
+
+    test('extracted item does not merge into manual or pinned entry', () async {
+      await seedAssistant('a1');
+      final manual = await memoryRepository.create(
+        scope: MemoryScope.global,
+        type: MemoryType.instruction,
+        content: '用户要求回复简洁直接。',
+        source: MemorySource.manual,
+      );
+      final pinned = await memoryRepository.create(
+        scope: MemoryScope.global,
+        type: MemoryType.instruction,
+        content: '用户要求代码示例带中文注释。',
+        source: MemorySource.extracted,
+        userPinned: true,
+      );
+
+      final r1 = await smartAdd.addOne(
+        item: const SmartAddItem(
+          type: MemoryType.instruction,
+          content: '用户要求回复简洁并附要点。',
+          scope: MemoryScope.global,
+        ),
+        visibilityAssistantId: 'a1',
+        source: MemorySource.extracted,
+        lang: MemoryPromptLang.zh,
+        llmCall: (_) async => jsonEncode({
+          'action': 'MERGE',
+          'targetId': manual.id,
+          'mergedContent': 'overwritten',
+        }),
+      );
+      expect(r1.action, SmartAddAction.neu);
+      expect(
+        (await chatRepository.memoriesByIds([manual.id])).single.content,
+        '用户要求回复简洁直接。',
+      );
+
+      final r2 = await smartAdd.addOne(
+        item: const SmartAddItem(
+          type: MemoryType.instruction,
+          content: '用户要求代码示例不加注释。',
+          scope: MemoryScope.global,
+        ),
+        visibilityAssistantId: 'a1',
+        source: MemorySource.extracted,
+        lang: MemoryPromptLang.zh,
+        llmCall: (_) async =>
+            jsonEncode({'action': 'CONFLICT', 'targetId': pinned.id}),
+      );
+      expect(r2.action, SmartAddAction.neu);
+      expect(
+        (await chatRepository.memoriesByIds([pinned.id])).single.status,
+        MemoryStatus.active,
+      );
+    });
+
+    test(
+      'exact duplicate merges new conversation source without LLM',
+      () async {
+        await seedAssistant('a1');
+        final t1 = DateTime.utc(2026, 12, 1);
+        final t2 = DateTime.utc(2026, 12, 2);
+        final existing = await memoryRepository.create(
+          scope: MemoryScope.global,
+          type: MemoryType.voice,
+          content: '用户偏好直接给结论。',
+          source: MemorySource.extracted,
+          sources: [
+            MemorySourceRef(
+              conversationId: 'c1',
+              messageId: 'm1',
+              observedAt: t1,
+            ),
+          ],
+        );
+
+        final r = await smartAdd.addOne(
+          item: SmartAddItem(
+            type: MemoryType.voice,
+            content: '用户偏好直接给结论。',
+            scope: MemoryScope.global,
+            sources: [
+              MemorySourceRef(
+                conversationId: 'c2',
+                messageId: 'm2',
+                observedAt: t2,
+              ),
+            ],
+          ),
+          visibilityAssistantId: 'a1',
+          source: MemorySource.extracted,
+          lang: MemoryPromptLang.zh,
+          llmCall: (_) async => throw StateError('LLM should not be called'),
+        );
+        expect(r.action, SmartAddAction.skip);
+        expect(r.id, existing.id);
+        final updated = (await chatRepository.memoriesByIds([
+          existing.id,
+        ])).single;
+        expect(updated.distinctConversationCount, 2);
+      },
+    );
+
+    test(
+      'explicit replaces supersedes non-protected match without LLM',
+      () async {
+        await seedAssistant('a1');
+        final oldEntry = await memoryRepository.create(
+          scope: MemoryScope.global,
+          type: MemoryType.identity,
+          content: '用户住在上海。',
+          source: MemorySource.extracted,
+        );
+
+        final r = await smartAdd.addOne(
+          item: const SmartAddItem(
+            type: MemoryType.identity,
+            content: '用户住在杭州。',
+            scope: MemoryScope.global,
+            replaces: '用户住在上海。',
+          ),
+          visibilityAssistantId: 'a1',
+          source: MemorySource.extracted,
+          lang: MemoryPromptLang.zh,
+          llmCall: (_) async => throw StateError('LLM should not be called'),
+        );
+        expect(r.action, SmartAddAction.conflict);
+        expect(r.reason, oldEntry.id);
+        final archived = (await chatRepository.memoriesByIds([
+          oldEntry.id,
+        ])).single;
+        expect(archived.status, MemoryStatus.archived);
+        expect(archived.supersededBy, r.id);
+      },
+    );
   });
 }

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
+import '../../../core/models/memory_entry.dart';
+import '../../../core/providers/memory_provider_v2.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../desktop/setting/memory_dialogs.dart';
@@ -16,10 +18,12 @@ import '../../../utils/platform_utils.dart';
 import '../../model/widgets/model_select_sheet.dart';
 import '../../../shared/widgets/tip_icon.dart';
 import '../widgets/memory_ui.dart';
+import '../widgets/user_knowledge_section.dart';
 import 'legacy_memory_page.dart';
 import 'memory_about_page.dart';
 import 'memory_entries_page.dart';
 import 'memory_trace_page.dart';
+import 'recent_activity_page.dart';
 import 'user_profile_page.dart';
 
 /// Global memory settings: mode, model, prompt templates, data.
@@ -129,10 +133,23 @@ class MemorySettingsContent extends StatelessWidget {
       ),
     ];
 
+    final hasMemoryProvider = () {
+      try {
+        Provider.of<MemoryProviderV2>(context, listen: false);
+        return true;
+      } on ProviderNotFoundException {
+        return false;
+      }
+    }();
+
     final newChildren = <Widget>[
       if (!modelSet) ...[
         MemoryInfoBanner(body: l10n.memorySettingsModelTip),
         const SizedBox(height: 12),
+      ],
+      if (hasMemoryProvider) ...[
+        const UserKnowledgeSection(scope: MemoryScope.global, embedded: true),
+        const SizedBox(height: 18),
       ],
       _SettingsSection(
         title: l10n.memorySettingsModelSection,
@@ -199,6 +216,16 @@ class MemorySettingsContent extends StatelessWidget {
       _SettingsSection(
         title: l10n.memorySettingsEntriesSection,
         children: [
+          _NavRow(
+            title: l10n.memoryKnowledgeTitle,
+            subtitle: l10n.memoryKnowledgeSubtitle,
+            onTap: () => _openUserKnowledge(context),
+          ),
+          _NavRow(
+            title: l10n.memoryRecentActivityTitle,
+            subtitle: l10n.memoryRecentActivitySubtitle,
+            onTap: () => _openRecentActivity(context),
+          ),
           _NavRow(
             title: l10n.memorySettingsEntriesTitle,
             subtitle: l10n.memorySettingsEntriesSubtitle,
@@ -367,6 +394,26 @@ Future<String?> _showInjectionCountInput(
   );
 }
 
+Future<void> _openUserKnowledge(BuildContext context) async {
+  if (PlatformUtils.isDesktopTarget) {
+    await showDesktopUserKnowledgeDialog(context);
+    return;
+  }
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const UserKnowledgePage()));
+}
+
+Future<void> _openRecentActivity(BuildContext context) async {
+  if (PlatformUtils.isDesktopTarget) {
+    await showDesktopRecentActivityDialog(context);
+    return;
+  }
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const RecentActivityPage()));
+}
+
 Future<void> _openMemoryEntries(BuildContext context) async {
   if (PlatformUtils.isDesktopTarget) {
     await showDesktopMemoryEntriesDialog(context);
@@ -429,15 +476,7 @@ class _PromptEntry {
   final _PromptKind kind;
 }
 
-enum _PromptKind {
-  rules,
-  gate,
-  extract,
-  smartAdd,
-  distill,
-  migrate,
-  legacyRules,
-}
+enum _PromptKind { rules, writer, smartAdd, consolidate, migrate, legacyRules }
 
 _PromptEntry _legacyPromptEntry(AppLocalizations l10n) => _PromptEntry(
   title: l10n.memorySettingsLegacyPromptTitle,
@@ -452,14 +491,9 @@ List<_PromptEntry> _promptEntries(AppLocalizations l10n) => [
     kind: _PromptKind.rules,
   ),
   _PromptEntry(
-    title: l10n.memoryPromptEditGateTitle,
-    subtitle: l10n.memoryPromptEditGateSubtitle,
-    kind: _PromptKind.gate,
-  ),
-  _PromptEntry(
-    title: l10n.memoryPromptEditExtractTitle,
-    subtitle: l10n.memoryPromptEditExtractSubtitle,
-    kind: _PromptKind.extract,
+    title: l10n.memoryPromptEditWriterTitle,
+    subtitle: l10n.memoryPromptEditWriterSubtitle,
+    kind: _PromptKind.writer,
   ),
   _PromptEntry(
     title: l10n.memoryPromptEditSmartAddTitle,
@@ -467,9 +501,9 @@ List<_PromptEntry> _promptEntries(AppLocalizations l10n) => [
     kind: _PromptKind.smartAdd,
   ),
   _PromptEntry(
-    title: l10n.memoryPromptEditDistillTitle,
-    subtitle: l10n.memoryPromptEditDistillSubtitle,
-    kind: _PromptKind.distill,
+    title: l10n.memoryPromptEditConsolidateTitle,
+    subtitle: l10n.memoryPromptEditConsolidateSubtitle,
+    kind: _PromptKind.consolidate,
   ),
   _PromptEntry(
     title: l10n.memoryPromptEditMigrateTitle,
@@ -557,16 +591,14 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
     switch (widget.entry.kind) {
       case _PromptKind.rules:
         return _isZh ? s.memoryRulesPromptZh : s.memoryRulesPromptEn;
-      case _PromptKind.gate:
-        return _isZh ? s.memoryGatePromptZh : s.memoryGatePromptEn;
-      case _PromptKind.extract:
-        return _isZh ? s.memoryExtractPromptZh : s.memoryExtractPromptEn;
+      case _PromptKind.writer:
+        return _isZh ? s.memoryWriterPromptZh : s.memoryWriterPromptEn;
       case _PromptKind.smartAdd:
         return _isZh ? s.memorySmartAddPromptZh : s.memorySmartAddPromptEn;
-      case _PromptKind.distill:
+      case _PromptKind.consolidate:
         return _isZh
-            ? s.memoryProfileDistillPromptZh
-            : s.memoryProfileDistillPromptEn;
+            ? s.memoryConsolidatePromptZh
+            : s.memoryConsolidatePromptEn;
       case _PromptKind.migrate:
         return _isZh ? s.memoryMigratePromptZh : s.memoryMigratePromptEn;
       case _PromptKind.legacyRules:
@@ -583,15 +615,10 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
             ? s.setMemoryRulesPromptZh(text)
             : s.setMemoryRulesPromptEn(text));
         break;
-      case _PromptKind.gate:
+      case _PromptKind.writer:
         await (_isZh
-            ? s.setMemoryGatePromptZh(text)
-            : s.setMemoryGatePromptEn(text));
-        break;
-      case _PromptKind.extract:
-        await (_isZh
-            ? s.setMemoryExtractPromptZh(text)
-            : s.setMemoryExtractPromptEn(text));
+            ? s.setMemoryWriterPromptZh(text)
+            : s.setMemoryWriterPromptEn(text));
         break;
       case _PromptKind.smartAdd:
         await (_isZh
@@ -601,10 +628,10 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
             ? s.setMemorySmartAddBatchPromptZh(_batch!.text)
             : s.setMemorySmartAddBatchPromptEn(_batch!.text));
         break;
-      case _PromptKind.distill:
+      case _PromptKind.consolidate:
         await (_isZh
-            ? s.setMemoryProfileDistillPromptZh(text)
-            : s.setMemoryProfileDistillPromptEn(text));
+            ? s.setMemoryConsolidatePromptZh(text)
+            : s.setMemoryConsolidatePromptEn(text));
         break;
       case _PromptKind.migrate:
         await (_isZh
@@ -629,17 +656,11 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
             : s.resetMemoryRulesPromptEn());
         _main.text = _isZh ? MemoryPrompts.rulesZh : MemoryPrompts.rulesEn;
         break;
-      case _PromptKind.gate:
+      case _PromptKind.writer:
         await (_isZh
-            ? s.resetMemoryGatePromptZh()
-            : s.resetMemoryGatePromptEn());
-        _main.text = _isZh ? MemoryPrompts.gateZh : MemoryPrompts.gateEn;
-        break;
-      case _PromptKind.extract:
-        await (_isZh
-            ? s.resetMemoryExtractPromptZh()
-            : s.resetMemoryExtractPromptEn());
-        _main.text = _isZh ? MemoryPrompts.extractZh : MemoryPrompts.extractEn;
+            ? s.resetMemoryWriterPromptZh()
+            : s.resetMemoryWriterPromptEn());
+        _main.text = _isZh ? MemoryPrompts.writerZh : MemoryPrompts.writerEn;
         break;
       case _PromptKind.smartAdd:
         await (_isZh
@@ -655,13 +676,13 @@ class _MemoryPromptEditPageState extends State<_MemoryPromptEditPage> {
             ? MemoryPrompts.smartAddBatchZh
             : MemoryPrompts.smartAddBatchEn;
         break;
-      case _PromptKind.distill:
+      case _PromptKind.consolidate:
         await (_isZh
-            ? s.resetMemoryProfileDistillPromptZh()
-            : s.resetMemoryProfileDistillPromptEn());
+            ? s.resetMemoryConsolidatePromptZh()
+            : s.resetMemoryConsolidatePromptEn());
         _main.text = _isZh
-            ? MemoryPrompts.profileDistillZh
-            : MemoryPrompts.profileDistillEn;
+            ? MemoryPrompts.consolidateZh
+            : MemoryPrompts.consolidateEn;
         break;
       case _PromptKind.migrate:
         await (_isZh
@@ -882,6 +903,7 @@ class _PromptField extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       child: TextField(
         controller: controller,
+        textCapitalization: TextCapitalization.sentences,
         maxLines: null,
         minLines: 12,
         textAlignVertical: TextAlignVertical.top,

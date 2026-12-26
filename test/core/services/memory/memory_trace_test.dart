@@ -7,16 +7,15 @@ import 'package:Kelivo/core/database/business_repository.dart';
 import 'package:Kelivo/core/database/chat_database_repository.dart';
 import 'package:Kelivo/core/models/assistant.dart';
 import 'package:Kelivo/core/models/reasoning_request.dart';
-import 'package:Kelivo/core/models/chat_message.dart';
 import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/providers/memory_provider_v2.dart';
 import 'package:Kelivo/core/providers/settings_provider.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
+import 'package:Kelivo/core/services/memory/adaptive_memory_store.dart';
 import 'package:Kelivo/core/services/memory/memory_pipeline.dart';
 import 'package:Kelivo/core/services/memory/memory_repository.dart';
 import 'package:Kelivo/core/services/memory/memory_trace.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -69,12 +68,15 @@ void main() {
   late BusinessPreferences preferences;
   late ChatDatabaseRepository chatRepository;
   late MemoryRepository memoryRepository;
+  late AdaptiveMemoryStore adaptiveStore;
   late ChatService chatService;
   late SettingsProvider settings;
   late AssistantProvider assistants;
   late MemoryProviderV2 memoryV2;
   late Directory tempDir;
   late PathProviderPlatform previousPathProvider;
+  late String assistantId;
+  MemoryPipelineService? activePipeline;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -82,15 +84,15 @@ void main() {
     previousPathProvider = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _FakePathProviderPlatform(tempDir.path);
 
-    database = AppDatabase(
-      NativeDatabase.memory(
-        setup: (raw) => raw.execute('PRAGMA foreign_keys = ON;'),
-      ),
-    );
+    database = AppDatabase.open(file: File('${tempDir.path}/chat.sqlite'));
     final businessRepository = BusinessRepository(database);
     preferences = BusinessPreferences(businessRepository);
     chatRepository = ChatDatabaseRepository(database);
     memoryRepository = MemoryRepository(preferences);
+    adaptiveStore = AdaptiveMemoryStore(
+      preferences: preferences,
+      chatRepository: chatRepository,
+    );
     await chatRepository.ensureReady();
     await preferences.load();
 
@@ -101,20 +103,45 @@ void main() {
     await settings.loaded;
     await settings.setMemoryModel('openai', 'gpt-test');
     await settings.setMemoryPromptLang('zh');
+    final cfg = settings.getProviderConfig('openai');
+    await settings.setProviderConfig(
+      'openai',
+      cfg.copyWith(models: ['gpt-test']),
+    );
 
     assistants = AssistantProvider(
       preferences: preferences,
       chatService: chatService,
     );
     await assistants.loaded;
+    assistantId = await assistants.addAssistant(name: 'A1');
+    await assistants.updateAssistant(
+      assistants
+          .getById(assistantId)!
+          .copyWith(
+            enableMemory: true,
+            autoOrganizeMemory: true,
+            useUserProfile: true,
+            allowPastConversationRecall: true,
+            generateConversationSummary: true,
+            memorySmartAddMode: MemorySmartAddMode.perItem,
+            memoryWriteScope: MemoryWriteScope.alwaysGlobal,
+          ),
+    );
 
     memoryV2 = MemoryProviderV2(
       repository: memoryRepository,
       chatRepository: chatRepository,
     );
+    activePipeline = null;
   });
 
   tearDown(() async {
+    if (activePipeline != null) {
+      activePipeline!.dispose();
+      await activePipeline!.waitForIdle();
+      activePipeline = null;
+    }
     PathProviderPlatform.instance = previousPathProvider;
     await chatService.close();
     await database.close();
@@ -123,15 +150,20 @@ void main() {
     }
   });
 
-  MemoryPipelineService buildPipeline(MemoryTraceRecorder recorder) {
-    return MemoryPipelineService(
+  MemoryPipelineService buildPipeline(
+    MemoryTraceRecorder recorder, {
+    required Future<String> Function(String prompt) respond,
+  }) {
+    final created = MemoryPipelineService(
       chatService: chatService,
       repository: memoryRepository,
       chatRepository: chatRepository,
+      adaptiveStore: adaptiveStore,
       settings: () => settings,
       assistants: () => assistants,
       memoryV2: () => memoryV2,
       traceRecorder: recorder,
+      isChatBusy: () => false,
       generateText:
           ({
             required ProviderConfig config,
@@ -140,207 +172,183 @@ void main() {
             String? conversationId,
             String? requestId,
             ReasoningRequest reasoning = ReasoningRequest.auto,
-          }) async =>
-              throw StateError('use processWindow llmCall in these tests'),
+          }) => respond(prompt),
     );
+    activePipeline = created;
+    return created;
   }
 
-  Assistant assistant({
-    MemorySmartAddMode mode = MemorySmartAddMode.perItem,
-    MemoryWriteScope scope = MemoryWriteScope.alwaysGlobal,
-  }) {
-    return Assistant(
-      id: 'a1',
-      name: 'A1',
-      enableMemory: true,
-      autoOrganizeMemory: true,
-      memorySmartAddMode: mode,
-      memoryWriteScope: scope,
+  Future<String> seedConversation({
+    String title = '记忆测试',
+    String userText = '我是大学生，希望叫我小明。',
+  }) async {
+    final convo = await chatService.createConversation(
+      title: title,
+      assistantId: assistantId,
     );
+    await chatService.addMessage(
+      conversationId: convo.id,
+      role: 'user',
+      content: userText,
+    );
+    await chatService.addMessage(
+      conversationId: convo.id,
+      role: 'assistant',
+      content: '了解了。',
+    );
+    return convo.id;
   }
 
-  List<({ChatMessage message, int order})> sampleWindow(String conversationId) {
-    return [
-      (
-        message: ChatMessage(
-          role: 'user',
-          content: '我是大学生，学软件工程。',
-          conversationId: conversationId,
-        ),
-        order: 4,
-      ),
-      (
-        message: ChatMessage(
-          role: 'assistant',
-          content: '了解了。',
-          conversationId: conversationId,
-        ),
-        order: 5,
-      ),
-    ];
-  }
-
-  /// Gate true → one identity item → Smart Add NEW → Distiller writes a field.
-  Future<String> Function(String prompt) fullRunLlm() {
-    var step = 0;
-    return (prompt) async {
-      step++;
-      if (step == 1) return '<gate><user_memory>true</user_memory></gate>';
-      if (step == 2) {
-        return '<extracted><item type="identity">用户希望被称为小明。</item></extracted>';
-      }
-      if (step == 3) {
-        return jsonEncode({'action': 'NEW', 'relatedIds': <String>[]});
-      }
-      return jsonEncode({
-        'fields': [
-          {'key': 'preferred_name', 'value': '小明'},
-        ],
-      });
-    };
-  }
+  String fullWriterJson() => jsonEncode({
+    'items': [
+      {
+        'type': 'identity',
+        'evidenceKind': 'explicit',
+        'content': '用户希望被称为小明。',
+        'sources': ['u1'],
+      },
+    ],
+    'profileUpdates': {'preferred_name': '小明'},
+    'activity': {'topic': '认识用户', 'currentTask': '自我介绍'},
+  });
 
   group('trace recording', () {
-    test('captures every stage with prompt, response and mutations', () async {
+    test(
+      'captures writer, smartAdd, and recentActivity with mutations',
+      () async {
+        final recorder = MemoryTraceRecorder();
+        final pipeline = buildPipeline(
+          recorder,
+          respond: (_) async => fullWriterJson(),
+        );
+        final convoId = await seedConversation();
+
+        final result = await pipeline.runNow(
+          conversationId: convoId,
+          assistantId: assistantId,
+        );
+        expect(result.advanced, isTrue, reason: 'error=${result.error}');
+
+        expect(recorder.traces, hasLength(1));
+        final trace = recorder.traces.first;
+        expect(trace.conversationId, convoId);
+        expect(trace.conversationTitle, '记忆测试');
+        expect(trace.assistantId, assistantId);
+        expect(trace.assistantName, 'A1');
+        expect(trace.scope, MemoryTraceScope.global);
+        expect(trace.windowSize, 2);
+        expect(trace.windowStartOrder, 0);
+        expect(trace.windowEndOrder, 1);
+        expect(trace.watermark, -1);
+        expect(trace.advanced, isTrue);
+        expect(trace.error, isNull);
+
+        expect(trace.steps.map((s) => s.kind).toList(), [
+          MemoryTraceStepKind.writer,
+          MemoryTraceStepKind.smartAdd,
+          MemoryTraceStepKind.recentActivity,
+        ]);
+        for (final step in trace.steps) {
+          expect(step.status, MemoryTraceStepStatus.success);
+          expect(step.duration, isNotNull);
+        }
+
+        final writer = trace.steps[0];
+        expect(writer.prompt, contains('[u1] 用户: 我是大学生，希望叫我小明。'));
+        expect(writer.rawResponse, contains('用户希望被称为小明'));
+        expect(
+          writer.mutations.single.kind,
+          MemoryTraceMutationKind.profileFieldWritten,
+        );
+        expect(writer.mutations.single.targetId, 'preferred_name');
+        expect(writer.mutations.single.after, '小明');
+
+        final smartAdd = trace.steps[1];
+        expect(smartAdd.mutations, hasLength(1));
+        expect(
+          smartAdd.mutations.first.kind,
+          MemoryTraceMutationKind.memoryCreated,
+        );
+        expect(smartAdd.mutations.first.after, '用户希望被称为小明。');
+
+        final activity = trace.steps[2];
+        expect(
+          activity.mutations.single.kind,
+          MemoryTraceMutationKind.recentActivityWritten,
+        );
+        expect(activity.mutations.single.after, '认识用户');
+      },
+    );
+
+    test('empty writer response runs only writer step and advances', () async {
       final recorder = MemoryTraceRecorder();
-      final pipeline = buildPipeline(recorder);
-      final convo = await chatService.createConversation(
-        title: '记忆测试',
-        assistantId: 'a1',
+      final pipeline = buildPipeline(
+        recorder,
+        respond: (_) async =>
+            '{"items":[],"profileUpdates":{},"activity":null}',
       );
+      final convoId = await seedConversation();
 
-      final result = await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(convo.id),
-        llmCall: fullRunLlm(),
-      );
-      expect(result.advanced, isTrue);
-
-      expect(recorder.traces, hasLength(1));
-      final trace = recorder.traces.first;
-      expect(trace.conversationId, convo.id);
-      expect(trace.conversationTitle, '记忆测试');
-      expect(trace.assistantId, 'a1');
-      expect(trace.assistantName, 'A1');
-      expect(trace.scope, MemoryTraceScope.global);
-      expect(trace.windowSize, 2);
-      expect(trace.windowStartOrder, 4);
-      expect(trace.windowEndOrder, 5);
-      expect(trace.watermark, -1);
-      expect(trace.advanced, isTrue);
-      expect(trace.forcedAdvance, isFalse);
-      expect(trace.error, isNull);
-
+      await pipeline.runNow(conversationId: convoId, assistantId: assistantId);
+      final trace = recorder.traces.single;
       expect(trace.steps.map((s) => s.kind).toList(), [
-        MemoryTraceStepKind.gatekeeper,
-        MemoryTraceStepKind.extract,
-        MemoryTraceStepKind.smartAdd,
-        MemoryTraceStepKind.profileDistiller,
-      ]);
-      for (final step in trace.steps) {
-        expect(step.status, MemoryTraceStepStatus.success);
-        expect(step.prompt, isNotEmpty);
-        expect(step.rawResponse, isNotEmpty);
-        expect(step.duration, isNotNull);
-      }
-
-      final gate = trace.steps[0];
-      expect(gate.prompt, contains('用户：我是大学生'));
-      expect(gate.rawResponse, contains('<user_memory>true'));
-      expect(gate.parsedResult, 'worthRemembering');
-
-      final extract = trace.steps[1];
-      expect(extract.parsedResult, contains('用户希望被称为小明'));
-
-      final smartAdd = trace.steps[2];
-      expect(smartAdd.parsedResult, contains('NEW'));
-      expect(smartAdd.mutations, hasLength(1));
-      expect(
-        smartAdd.mutations.first.kind,
-        MemoryTraceMutationKind.memoryCreated,
-      );
-      expect(smartAdd.mutations.first.after, '用户希望被称为小明。');
-      expect(smartAdd.mutations.first.targetId, isNotNull);
-
-      final distiller = trace.steps[3];
-      expect(distiller.mutations, hasLength(1));
-      final profileMutation = distiller.mutations.first;
-      expect(profileMutation.kind, MemoryTraceMutationKind.profileFieldWritten);
-      expect(profileMutation.targetId, 'preferred_name');
-      expect(profileMutation.before, isNull);
-      expect(profileMutation.after, '小明');
-    });
-
-    test('short-circuited stages are recorded as skipped', () async {
-      final recorder = MemoryTraceRecorder();
-      final pipeline = buildPipeline(recorder);
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
-      );
-
-      await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(convo.id),
-        llmCall: (_) async => '<gate><user_memory>false</user_memory></gate>',
-      );
-
-      final trace = recorder.traces.single;
-      expect(trace.steps.first.status, MemoryTraceStepStatus.success);
-      expect(
-        trace.steps.skip(1).map((s) => s.status).toList(),
-        everyElement(MemoryTraceStepStatus.skipped),
-      );
+        MemoryTraceStepKind.writer,
+      ], reason: 'traceError=${trace.error}');
+      expect(trace.steps.single.status, MemoryTraceStepStatus.success);
       expect(trace.advanced, isTrue);
     });
 
-    test('a failed stage records the error and holds the watermark', () async {
+    test('parse failure records error and holds watermark', () async {
       final recorder = MemoryTraceRecorder();
-      final pipeline = buildPipeline(recorder);
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
+      final pipeline = buildPipeline(
+        recorder,
+        respond: (_) async => 'unparseable',
       );
+      final convoId = await seedConversation();
 
-      await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(convo.id),
-        llmCall: (_) async => 'unparseable',
-      );
-
+      await pipeline.runNow(conversationId: convoId, assistantId: assistantId);
       final trace = recorder.traces.single;
-      expect(trace.steps.first.status, MemoryTraceStepStatus.failed);
-      expect(trace.steps.first.error, 'gate_parse_failed');
-      expect(trace.error, 'gate_parse_failed');
+      expect(trace.steps.single.status, MemoryTraceStepStatus.failed);
+      expect(trace.steps.single.error, startsWith('writer_parse_failed'));
+      expect(trace.error, 'writer_parse_failed');
       expect(trace.advanced, isFalse);
+    });
+
+    test('redacts API keys and bearer tokens in prompts and responses', () {
+      final step = MemoryTraceStep(
+        kind: MemoryTraceStepKind.writer,
+        startedAt: DateTime.utc(2026, 12, 20),
+      );
+      step.appendPrompt(
+        'key sk-1234567890abcdef and auth Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6',
+      );
+      step.appendResponse(
+        'token ghp_1234567890abcdefghij1234 and AIzaSyA1234567890abcdefghij123',
+      );
+      expect(step.prompt, isNot(contains('sk-1234567890abcdef')));
+      expect(step.prompt, isNot(contains('eyJhbGciOiJIUzI1NiIsInR5cCI6')));
+      expect(step.prompt, contains('[REDACTED]'));
+      expect(step.rawResponse, isNot(contains('ghp_1234567890abcdefghij1234')));
+      expect(
+        step.rawResponse,
+        isNot(contains('AIzaSyA1234567890abcdefghij123')),
+      );
+      expect(step.rawResponse, contains('[REDACTED]'));
     });
   });
 
   group('toggle', () {
     test('disabled recorder records nothing', () async {
       final recorder = MemoryTraceRecorder(false);
-      final pipeline = buildPipeline(recorder);
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
+      final pipeline = buildPipeline(
+        recorder,
+        respond: (_) async => fullWriterJson(),
       );
+      final convoId = await seedConversation();
 
-      final result = await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(convo.id),
-        llmCall: fullRunLlm(),
+      final result = await pipeline.runNow(
+        conversationId: convoId,
+        assistantId: assistantId,
       );
 
       expect(result.advanced, isTrue);
@@ -349,19 +357,12 @@ void main() {
 
     test('turning the toggle off releases retained traces', () async {
       final recorder = MemoryTraceRecorder();
-      final pipeline = buildPipeline(recorder);
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
+      final pipeline = buildPipeline(
+        recorder,
+        respond: (_) async => fullWriterJson(),
       );
-      await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(convo.id),
-        llmCall: fullRunLlm(),
-      );
+      final convoId = await seedConversation();
+      await pipeline.runNow(conversationId: convoId, assistantId: assistantId);
       expect(recorder.traces, isNotEmpty);
 
       recorder.setEnabled(false);
@@ -377,7 +378,7 @@ void main() {
       expect(MemoryTraceRecorder.instance.enabled, isFalse);
 
       await settings.setMemoryTraceEnabled(true);
-      expect(MemoryTraceRecorder.instance.enabled, isTrue);
+      expect(settings.memoryTraceEnabled, isTrue);
     });
   });
 
@@ -390,7 +391,7 @@ void main() {
           scope: MemoryTraceScope.global,
           conversationId: 'c$i',
         )!;
-        handle.beginStep(MemoryTraceStepKind.gatekeeper);
+        handle.beginStep(MemoryTraceStepKind.writer);
         handle.commit(advanced: true);
       }
 
@@ -423,26 +424,22 @@ void main() {
   group('failure isolation', () {
     test('a throwing recorder does not break the pipeline', () async {
       final recorder = _ThrowingRecorder();
-      final pipeline = buildPipeline(recorder);
-      final convo = await chatService.createConversation(
-        title: 't',
-        assistantId: 'a1',
+      final pipeline = buildPipeline(
+        recorder,
+        respond: (_) async => fullWriterJson(),
       );
+      final convoId = await seedConversation();
 
-      final result = await pipeline.processWindow(
-        conversationId: convo.id,
-        assistant: assistant(),
-        settings: settings,
-        watermark: -1,
-        window: sampleWindow(convo.id),
-        llmCall: fullRunLlm(),
+      final result = await pipeline.runNow(
+        conversationId: convoId,
+        assistantId: assistantId,
       );
 
       expect(recorder.beginCalls, greaterThan(0));
       expect(result.advanced, isTrue);
       expect(result.extractedCount, 1);
-      final fresh = chatService.getConversation(convo.id);
-      expect(fresh?.lastMemoryExtractedOrder, 5);
+      final fresh = await chatRepository.getConversation(convoId);
+      expect(fresh?.lastMemoryExtractedOrder, 1);
     });
   });
 }

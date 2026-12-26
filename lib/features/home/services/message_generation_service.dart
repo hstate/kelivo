@@ -444,13 +444,15 @@ class MessageGenerationService {
         apiMessages,
         [
           'Available subagents for delegate (respect an explicit @mention in the user request):',
-          if (delegationModels.isEmpty)
-            'general: inherits your current model and tools.'
-          else
-            'general: inherits your tools and defaults to your current model. '
-                'Set a task model only for a named model or a requested model comparison.',
+          if (roster.containsKey(Delegation.general))
+            delegationModels.isEmpty
+                ? 'general: inherits your current model and tools.'
+                : 'general: inherits your tools and defaults to your current model.',
+          if (delegationModels.isNotEmpty)
+            'Set a task model only for a named model or a requested model comparison.',
           for (final e in roster.entries)
-            '${e.key}: ${e.value.subagentDescription}',
+            if (e.key != Delegation.general)
+              '${e.key}: ${e.value.subagentDescription}',
         ].join('\n'),
       );
     }
@@ -821,6 +823,7 @@ class MessageGenerationService {
     var requestRevision = currentConversation == null
         ? null
         : chatService.contextRevision(currentConversation.id);
+    final assistants = contextProvider.read<AssistantProvider?>();
     final instructions = contextProvider.read<InstructionInjectionProvider?>();
     final worldBooks = contextProvider.read<WorldBookProvider?>();
     await instructions?.initialize();
@@ -831,6 +834,7 @@ class MessageGenerationService {
       providerKey: providerKey,
       modelId: modelId,
       assistant: assistant,
+      assistants: assistants,
       assistantId: assistantId,
       instructions: instructions,
       worldBooks: worldBooks,

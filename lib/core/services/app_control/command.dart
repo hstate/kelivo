@@ -125,6 +125,9 @@ const bookOption = ControlOption('Parent world book name or id.');
 const assistantOption = ControlOption(
   'Assistant name or id. Defaults to the calling assistant.',
 );
+const chatModelOption = ControlOption(
+  'Enabled chat model as provider-id::model-id. Empty inherits the default.',
+);
 const lastOption = ControlOption(
   'Number of recent results, 1–50. Default 10.',
   kind: ValueKind.integer,
@@ -314,9 +317,7 @@ const assistantFields = {
     kind: ValueKind.boolean,
     key: 'streamOutput',
   ),
-  'model': ControlOption(
-    'Enabled chat model as provider-id::model-id. Empty inherits the default.',
-  ),
+  'model': chatModelOption,
 };
 const regexFields = {
   'name': nameOption,
@@ -340,7 +341,42 @@ const regexFields = {
 };
 const taskFields = {
   'name': nameOption,
-  'prompt': ControlOption('Message sent at the scheduled time.'),
+  'run-mode': ControlOption(
+    'Open a new chat (default), send a follow-up or regenerate an answer to a user message.',
+    kind: ValueKind.choice,
+    values: ['new', 'followup', 'rerun'],
+    key: 'mode',
+  ),
+  'target-chat': ControlOption(
+    'Saved conversation ID for followup or rerun, owned by the task assistant. Defaults to this chat on creation. Edits keep the target. Use "" to bind this chat.',
+    key: 'conversationId',
+  ),
+  'target-message': ControlOption(
+    'Required for rerun only. Use the selected user messageId at or after the fixed context start. If chat_search is available, search this chat with conversation_id from task list.',
+    key: 'messageId',
+  ),
+  'prompt': ControlOption('Message to send. Required for new and followup.'),
+  'model': chatModelOption,
+  'allow-preparation': ControlOption(
+    'Allow early text-only generation on iOS. May incur model costs. Unavailable for rerun.',
+    kind: ValueKind.boolean,
+    key: 'allowPreparation',
+  ),
+  'unavailable-policy': ControlOption(
+    'On iOS, skip (default) or send a reminder when no result is available. Reminders require --notify true and system notification permission.',
+    kind: ValueKind.choice,
+    values: ['skip', 'remind'],
+    key: 'unavailablePolicy',
+  ),
+  'notify': ControlOption(
+    'Send result notifications and reminders. Default true.',
+    kind: ValueKind.boolean,
+  ),
+  'show-preview': ControlOption(
+    'Include result text in notifications, subject to privacy settings. Default true.',
+    kind: ValueKind.boolean,
+    key: 'showPreview',
+  ),
   'time': ControlOption('Local time in HH:mm (24-hour).'),
   'weekdays': ControlOption(
     'Comma-separated ISO weekdays 1–7. Default daily.',
@@ -439,6 +475,17 @@ const serviceFields = {
   'base-url': urlOption,
 };
 const settingFields = {
+  'concurrency': ControlOption(
+    'Allow 1–8 simultaneous subtasks across all assistants.',
+    kind: ValueKind.integer,
+    min: 1,
+    max: 8,
+  ),
+  'max-requests': ControlOption(
+    'Limit model requests per subtask run to a positive integer. The parent may resume a limited task once with a fresh budget.',
+    kind: ValueKind.integer,
+    min: 1,
+  ),
   'title-model': ControlOption(
     'Title model as provider-id::model-id. Empty clears it.',
   ),
@@ -497,7 +544,7 @@ const settingFields = {
   'requests': ControlOption('Record request logs.', kind: ValueKind.boolean),
   'context': ControlOption('Record context logs.', kind: ValueKind.boolean),
   'app': ControlOption('Record Flutter logs.', kind: ValueKind.boolean),
-  'model': ControlOption('Default model as provider-id::model-id.'),
+  'model': ControlOption('Default chat model as provider-id::model-id.'),
   'assistant-bubble': ControlOption(
     'Show assistant body bubbles.',
     kind: ValueKind.boolean,
@@ -554,6 +601,7 @@ Iterable<CommandSpec> _resource(
 }
 
 const manualTopics = [
+  'subagent',
   'rendering',
   'rendering math',
   'rendering html',
@@ -649,7 +697,7 @@ final commandSpecs = [
     assistantFields,
     actions: 'list show set',
     help:
-        'Edit an existing assistant. Tool grants, bindings, and assistant deletion are unavailable.',
+        'Show includes delegation status and the available subagents. An empty roster prevents delegation. Only users can change the roster in Assistant settings. Tool grants, bindings, and assistant deletion are unavailable.',
   ),
   ..._resource(
     'assistant regex',
@@ -687,7 +735,8 @@ final commandSpecs = [
     taskFields,
     scope: {'assistant': assistantOption},
     help:
-        'Adding, changing, enabling or deleting a scheduled task requires approval.',
+        'Adding, changing, enabling or deleting a scheduled task requires approval. '
+        'To continue this chat daily, use kelivo task add --name Check-in --time 09:00 --run-mode followup --prompt "Review progress".',
   ),
   ..._resource(
     'search',
@@ -700,14 +749,16 @@ final commandSpecs = [
     'voice',
     {
       ...serviceFields,
-      'voice': const ControlOption('Voice id.'),
+      'voice': const ControlOption(
+        'Voice ID. Volcengine 2.0 automatically uses seed-icl-2.0 for IDs starting with S_.',
+      ),
       'model': const ControlOption('Speech model id.'),
       'enabled': enabledOption,
     },
     actions: 'list show add set remove select enable disable',
     help:
         'Speech output types: openai_compatible, openai_realtime, deepseek, volcengine, gemini, azure, minimax, qwen, qwen_audio, groq, xai, elevenlabs, mimo, step, fish_audio. '
-        'Volcengine uses a Doubao Speech API key. Choose --model doubao-seed-tts-3.0 (default) or doubao-seed-tts-2.0. '
+        'Volcengine requires a Doubao Speech API key (X-Api-Key). Choose --model doubao-seed-tts-3.0 (default) or doubao-seed-tts-2.0. '
         'Changing versions resets the default base URL and voice. Custom base URLs are retained. Use --voice for a matching voice ID.',
   ),
   ..._resource(
@@ -729,7 +780,7 @@ final commandSpecs = [
     settingFields,
     actions: 'list show set',
     help:
-        'Targets: rendering, logging, default-model, display. Change one setting per call.',
+        'Change one setting per call in rendering, logging, default-model, display or subagent. Model slots require chat models. Raising shared subagent limits requires approval. See kelivo help subagent.',
   ),
   ..._resource(
     'message-style',
@@ -1118,6 +1169,8 @@ class AppCommand {
         );
       }
       if (object == 'assistant' && action == 'show') {
+        // Another assistant's rename can change this assistant's roster.
+        accesses.add(access('assistant', null, writing: false));
         accesses.add(
           access('assistant regex', null, writing: false, parent: primary),
         );
@@ -1127,8 +1180,17 @@ class AppCommand {
           access('workspace-files', null, writing: action == 'export'),
         );
       }
+      // An earlier command can change a task's saved override before it runs.
+      // Without an explicit model, serialize against provider and model writes.
+      final readsTaskModel =
+          object == 'task' &&
+          (options.containsKey('model')
+              ? options['model']!.isNotEmpty
+              : action == 'enable' ||
+                    action == 'set' && options['enabled'] != 'false');
       if (object == 'settings' && target == 'default-model' ||
-          object == 'assistant' && options.containsKey('model')) {
+          object == 'assistant' && options.containsKey('model') ||
+          readsTaskModel) {
         final model = options.entries
             .where((e) => e.key.endsWith('model'))
             .firstOrNull
@@ -1189,9 +1251,9 @@ class AppCommand {
         for (final e in opts.entries)
           '  --${e.key}  ${e.value.help}${e.value.values.isEmpty ? "" : " Values: ${e.value.values.join(", ")}."}',
       if (path.isNotEmpty && specs.any((s) => !s.readOnly))
-        'Reversible edits run directly. Deletes, credential replacements, endpoint changes, local MCP processes, schedules and multi-object edits require approval.',
+        'Reversible edits run directly. Deletes, credential replacements, endpoint changes, local MCP processes, schedules, higher subagent limits and multi-object edits require approval.',
       if (path.isEmpty)
-        'Reads and reversible edits run directly. Deletes, credential replacements, endpoint changes, local MCP commands, schedules and bulk edits require approval. Credential reads, permission grants, backup/restore and assistant deletion are unavailable.',
+        'Reads and reversible edits run directly. Deletes, credential replacements, endpoint changes, local MCP commands, schedules, higher subagent limits and bulk edits require approval. Credential reads, permission grants, backup/restore and assistant deletion are unavailable.',
     ].join('\n');
   }
 

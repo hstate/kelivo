@@ -1,6 +1,19 @@
 part of 'app_control_service.dart';
 
 extension _AssistantCommands on AppControlService {
+  Fields _delegationInfo(Assistant a) => {
+    'delegationEnabled': a.delegationEnabled,
+    'availableAsSubagent': a.availableAsSubagent,
+    'subagentDescription': a.subagentDescription,
+    if (a.delegationEnabled)
+      'subagents': {
+        for (final entry in Delegation.roster(a, assistants.assistants).entries)
+          entry.key: entry.key == Delegation.general
+              ? 'Uses the current model and tools by default.'
+              : entry.value.subagentDescription,
+      },
+  };
+
   ControlRecord _assistantRecord(Assistant a) => ControlRecord(a.id, a.name, {
     'name': a.name,
     'temperature': a.temperature,
@@ -14,14 +27,14 @@ extension _AssistantCommands on AppControlService {
         ? ''
         : '${a.chatModelProvider}::${a.chatModelId}',
   }, revision: a.toJson);
-  ControlResource _assistants() => ControlResource(
+  ControlResource _assistants({bool restoring = false}) => ControlResource(
     records: () => assistants.assistants.map(_assistantRecord),
     save: (id, v, {required adding, required check}) async {
       check();
       final old = assistants.getById(id)!;
       final model = v['model'] == null || v['model'] == ''
           ? null
-          : _resolveModel(v['model']);
+          : _resolveModel(v['model'], restoring: restoring);
       final next = old.copyWith(
         name: v['name'],
         temperature: v['temperature'],
@@ -43,7 +56,7 @@ extension _AssistantCommands on AppControlService {
       return _assistantRecord(next);
     },
   );
-  (String, String) _resolveModel(String input) {
+  (String, String) _resolveModel(String input, {required bool restoring}) {
     final split = input.indexOf('::');
     if (split < 1) {
       throw const ControlError(
@@ -58,6 +71,12 @@ extension _AssistantCommands on AppControlService {
     final cfg = settings.getProviderConfig(provider.id);
     if (!cfg.enabled || !cfg.isModelEnabled(id)) {
       throw const ControlError('Choose an enabled provider and model.');
+    }
+    // The regular model picker also offers embeddings. Allow restoring a
+    // previously selected one, but never replace a chat model with it.
+    final type = ModelSpecResolver.instance.spec(cfg, id).type;
+    if (type != ModelType.chat && !(restoring && type == ModelType.embedding)) {
+      throw const ControlError('Choose a chat model for this setting.');
     }
     return (provider.id, id);
   }
@@ -254,81 +273,6 @@ extension _AssistantCommands on AppControlService {
           'description': skill.description,
           'enabled': v['enabled'],
         });
-      },
-    );
-  }
-
-  ControlResource _tasks(String? owner) {
-    final svc = ScheduledTasksService.instance;
-    final aid = _assistantId(owner);
-    ControlRecord record(ScheduledTask t) => ControlRecord(
-      t.id,
-      t.name,
-      {
-        'name': t.name,
-        'prompt': t.prompt,
-        'time': t.timeLabel,
-        'weekdays': t.weekdays.map((d) => '$d').toList(),
-        'date': ScheduledTask.dateKey(t.onceDate),
-        'enabled': t.enabled,
-        'assistant': t.assistantId,
-      },
-      revision: () => t.toJson()
-        ..remove('revision')
-        ..remove('scheduleRevision'),
-    );
-    return ControlResource(
-      scope: {'assistant': aid},
-      serialKey: 'tasks:$aid',
-      records: () => svc.tasks.where((t) => t.assistantId == aid).map(record),
-      save: (id, v, {required adding, required check}) async {
-        check();
-        final old = svc.tasks.firstWhereOrNull((t) => t.id == id);
-        final time = v['time'] ?? old?.timeLabel;
-        if (time is! String ||
-            !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(time)) {
-          throw const ControlError('Supply local --time HH:mm.');
-        }
-        final t = time.split(':');
-        final days =
-            (v['weekdays'] as List?)
-                ?.map((e) => int.tryParse(e.toString()) ?? 0)
-                .toSet()
-                .toList() ??
-            old?.weekdays ??
-            [1, 2, 3, 4, 5, 6, 7];
-        if (days.isEmpty || days.any((d) => d < 1 || d > 7)) {
-          throw const ControlError('Weekdays are 1–7.');
-        }
-        final date = v.containsKey('date')
-            ? v['date']
-            : ScheduledTask.dateKey(old?.onceDate);
-        if (date != null &&
-            date != '' &&
-            (DateTime.tryParse(date) == null ||
-                ScheduledTask.dateKey(DateTime.parse(date)) != date)) {
-          throw const ControlError('Use YYYY-MM-DD.');
-        }
-        final prompt = v['prompt'] ?? old?.prompt ?? '';
-        if (prompt.trim().isEmpty) throw const ControlError('Supply --prompt.');
-        final next = ScheduledTask.fromJson({
-          ...?old?.toStoredJson(),
-          'id': id,
-          'name': v['name'] ?? old?.name,
-          'prompt': prompt,
-          'assistantId': aid,
-          'hour': int.parse(t[0]),
-          'minute': int.parse(t[1]),
-          'weekdays': days,
-          'onceDate': date == '' ? null : date,
-          'enabled': v['enabled'] ?? old?.enabled ?? true,
-        });
-        await svc.save(next, enabled: next.enabled);
-        return record(next);
-      },
-      remove: (id, check) {
-        check();
-        return svc.delete(id);
       },
     );
   }

@@ -50,10 +50,14 @@ class ProviderOAuthService extends ChangeNotifier {
       <(SettingsProvider, String, CodexVersionSnapshot?), Future<void>>{};
   final _usage = <String, ProviderUsageSnapshot>{};
   final _usageRequests = <String, Future<ProviderUsageSnapshot>>{};
+  var _claudeUsage = ClaudeOAuthAdapter();
   OAuthCancellation? _login;
 
   void bind(SettingsProvider settings) {
-    if (!identical(settings, _settings)) _claudeRenewals.clear();
+    if (!identical(settings, _settings)) {
+      _claudeRenewals.clear();
+      _claudeUsage = ClaudeOAuthAdapter();
+    }
     _settings = settings;
   }
 
@@ -62,6 +66,7 @@ class ProviderOAuthService extends ChangeNotifier {
       _login?.cancel();
       _settings = null;
       _usage.clear();
+      _claudeUsage = ClaudeOAuthAdapter();
       _claudeRenewals.clear();
     }
   }
@@ -571,7 +576,21 @@ class ProviderOAuthService extends ChangeNotifier {
       _oauthDiscoveredSpec(resolved.base, row),
       applyDisplayName: true,
     );
-    if (_usesGrokComposerMetadata(config.oauthProvider, spec)) {
+    if (config.oauthProvider == OAuthProvider.chatgpt) {
+      final reasoning = oauthDiscoveredReasoning(OAuthProvider.chatgpt, row);
+      if (reasoning != null) {
+        // Catalog refreshes can both remove and restore reasoning. Retain
+        // unrelated model edits when replacing the saved capability.
+        spec = spec.copyWith(
+          abilities: [
+            ...spec.abilities.where((a) => a != ModelAbility.reasoning),
+            if (reasoning.dialect != ReasoningDialect.none)
+              ModelAbility.reasoning,
+          ],
+          reasoning: reasoning.applyTo(spec.reasoning),
+        );
+      }
+    } else if (_usesGrokComposerMetadata(config.oauthProvider, spec)) {
       spec = spec.copyWith(
         input: const [Modality.text],
         abilities: {...spec.abilities, ModelAbility.reasoning}.toList(),
@@ -779,13 +798,15 @@ class ProviderOAuthService extends ChangeNotifier {
           ? _modelFromRow(current, row)
           : model;
       final composer = _usesGrokComposerMetadata(provider, discovered);
+      final reasoning = composer
+          ? _grokComposerReasoning
+          : oauthDiscoveredReasoning(provider, row);
       overrides[model.id] = mergeOAuthModelOverride(
         existing: overrides[model.id],
         model: discovered,
-        reasoning: composer
-            ? _grokComposerReasoning
-            : oauthDiscoveredReasoning(provider, row),
-        refreshCapabilities: composer,
+        reasoning: reasoning,
+        refreshCapabilities:
+            composer || provider == OAuthProvider.chatgpt && reasoning != null,
         extra: {
           if (provider == OAuthProvider.chatgpt) ...{
             'oauthServiceTiers': [
@@ -815,13 +836,22 @@ class ProviderOAuthService extends ChangeNotifier {
   Future<ProviderUsageSnapshot> fetchUsage(ProviderConfig original) async {
     final key = _sessionKey(original);
     if (_usageRequests[key] case final pending?) return pending;
+    final claude = original.oauthProvider == OAuthProvider.claude
+        ? _claudeUsage
+        : null;
+    if (claude != null) {
+      _requireCurrentSession(original);
+      claude.checkUsageLimit();
+    }
     final request = _authenticated(original, (wire, config) async {
-      final adapter = ProviderOAuthAdapter.forProvider(
-        config.oauthProvider!,
-        codexVersion: config.oauthProvider == OAuthProvider.chatgpt
-            ? await _currentCodexVersion()
-            : null,
-      );
+      final adapter =
+          claude ??
+          ProviderOAuthAdapter.forProvider(
+            config.oauthProvider!,
+            codexVersion: config.oauthProvider == OAuthProvider.chatgpt
+                ? await _currentCodexVersion()
+                : null,
+          );
       return adapter.usage(
         wire,
         config.oauthCredentials!,
@@ -947,12 +977,32 @@ ReasoningSpecOverride? oauthDiscoveredReasoning(
   OAuthProvider provider,
   Map<String, dynamic> row,
 ) {
-  if (oauthRowReasoningSupport(row) != true) return null;
+  final support = oauthRowReasoningSupport(row);
+  if (provider == OAuthProvider.chatgpt) {
+    final presets =
+        row['supported_reasoning_levels'] ?? row['supported_reasoning_efforts'];
+    if (presets is List || support == false) {
+      // An explicit list with no usable depth (including none-only) must
+      // replace previously synced levels and suppress saved effort choices.
+      final raw = support == false
+          ? const <String>[]
+          : _oauthRawEfforts(presets);
+      final levels = _oauthLevelNames(raw);
+      return ReasoningSpecOverride.fromJson({
+        'dialect': levels.isEmpty
+            ? ReasoningDialect.none.name
+            : ReasoningDialect.openaiResponsesReasoning.name,
+        'levels': levels,
+        'canDisable': levels.isNotEmpty && raw.contains('none'),
+      });
+    }
+  }
+  if (support != true) return null;
   final required = row['supports_thinking_type'] == 'only';
   switch (provider) {
     case OAuthProvider.kimi:
       final levels = oauthMap(row['think_efforts'])['support'] == true
-          ? _oauthLevelNames(row)
+          ? _oauthLevelNames(_oauthEffortNames(row))
           : <String>[];
       final defaultLevel = _oauthDefaultLevel(row);
       return ReasoningSpecOverride.fromJson({
@@ -969,8 +1019,8 @@ ReasoningSpecOverride? oauthDiscoveredReasoning(
       });
     case OAuthProvider.chatgpt:
     case OAuthProvider.grok:
-      final levels = _oauthLevelNames(row);
       final raw = _oauthEffortNames(row);
+      final levels = _oauthLevelNames(raw);
       return ReasoningSpecOverride.fromJson({
         'dialect': ReasoningDialect.openaiResponsesReasoning.name,
         if (levels.isNotEmpty) 'levels': levels,
@@ -1031,10 +1081,11 @@ ReasoningSpecOverride? _mergeReasoningOverride(
 
 List<String> _oauthRawEfforts(Object? raw) {
   if (raw is! List) return const [];
+  // Codex presets carry an effort and a display description.
   return [
     for (final item in raw)
-      if (item != null && item.toString().trim().isNotEmpty)
-        item.toString().trim().toLowerCase(),
+      if (oauthString(item is Map ? item['effort'] : item) case final effort?)
+        effort.trim().toLowerCase(),
   ];
 }
 
@@ -1052,10 +1103,10 @@ List<String> _oauthEffortNames(Map<String, dynamic> row) {
   return const [];
 }
 
-List<String> _oauthLevelNames(Map<String, dynamic> row) {
+List<String> _oauthLevelNames(List<String> efforts) {
   final names = <String>[];
   final seen = <String>{};
-  for (final effort in _oauthEffortNames(row)) {
+  for (final effort in efforts) {
     if (effort == 'none' || effort == 'auto' || effort == 'off') continue;
     for (final level in ReasoningLevel.values) {
       if (level.name == effort && seen.add(level.name)) {
@@ -1145,6 +1196,7 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
   final String? _sessionId;
   final CodexTurnState _codexTurnState;
   final String _claudeConversationId = const Uuid().v4();
+  late final _rejectedClaudeBetas = <String>{};
 
   void _checkSession() {
     final cancellation = _cancelToken?.cancelError;
@@ -1208,6 +1260,11 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
         : await request.finalize().toBytes();
     final isClaude = config.oauthProvider == OAuthProvider.claude;
     final claudeMessages = isClaude && request.url.path.endsWith('/messages');
+    final claudeTurn = request is ClaudeMessagesRequest
+        ? request.turn
+        : claudeMessages
+        ? ClaudeOAuthTurn()
+        : null;
     final codexVersion = config.oauthProvider == OAuthProvider.chatgpt
         ? await service._currentCodexVersion()
         : null;
@@ -1248,7 +1305,7 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
           result.headers,
           'anthropic-beta',
           {
-            ...claudeOAuthBetas,
+            claudeOAuthBeta,
             ...?existingBeta
                 ?.split(',')
                 .map((value) => value.trim())
@@ -1322,6 +1379,8 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
                   config,
                   result.headers,
                   _claudeConversationId,
+                  turn: claudeTurn,
+                  rejectedBetas: _rejectedClaudeBetas,
                 )
               : jsonEncode(payload);
         }
@@ -1335,12 +1394,14 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
 
     var refreshed = false;
     var retriedClaudeVersion = false;
+    var retriedClaudeBetas = false;
     while (true) {
       final requestVersion = claudeCodeVersion;
       final requestConfig = config;
       http.StreamedResponse response;
+      final outgoing = build();
       try {
-        response = await inner.send(build());
+        response = await inner.send(outgoing);
       } on ProviderHttpException catch (error) {
         // Request logging may read a failed response before send returns.
         if (isClaude && error.statusCode == 401) {
@@ -1355,16 +1416,18 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
         _codexTurnState.capture(response.headers, requestConfig);
       }
       var rejected = response.statusCode == 401;
-      final checkVersion =
+      final checkClaudeRequest =
           claudeMessages &&
           request.method == 'POST' &&
           response.statusCode == 400 &&
-          !retriedClaudeVersion;
-      if (checkVersion || isClaude && response.statusCode == 403) {
+          response.headers['x-should-retry']?.trim().toLowerCase() != 'false' &&
+          (!retriedClaudeVersion || !retriedClaudeBetas);
+      if (checkClaudeRequest || isClaude && response.statusCode == 403) {
         final bytes = await response.stream.toBytes();
         final text = utf8.decode(bytes, allowMalformed: true);
         _checkSession();
-        if (checkVersion &&
+        if (checkClaudeRequest &&
+            !retriedClaudeVersion &&
             adoptRequiredClaudeCodeVersion(
               text,
               requestVersion: requestVersion,
@@ -1373,6 +1436,17 @@ class _ProviderOAuthHttpClient extends http.BaseClient {
           // Rebuild from the original body so version, billing and cch agree,
           // without duplicating system blocks or tool prefixes.
           continue;
+        }
+        if (checkClaudeRequest && !retriedClaudeBetas) {
+          final refused = rejectedClaudeBetas(
+            text,
+            outgoing.headers['anthropic-beta'],
+          );
+          if (refused.isNotEmpty) {
+            retriedClaudeBetas = true;
+            _rejectedClaudeBetas.addAll(refused);
+            continue;
+          }
         }
         rejected = response.statusCode == 403 && _claudeBodyRevokesBearer(text);
         response = http.StreamedResponse(

@@ -1,111 +1,80 @@
-import 'package:uuid/uuid.dart';
-import '../../models/usage_event.dart';
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
-import '../../../utils/utf16_safe_cut.dart';
 import '../../database/chat_database_repository.dart';
+import '../../models/adaptive_memory.dart';
 import '../../models/assistant.dart';
-import '../../models/reasoning_request.dart';
-import '../../models/chat_message.dart';
 import '../../models/memory_entry.dart';
+import '../../models/reasoning_request.dart';
+import '../../models/usage_event.dart';
 import '../../providers/assistant_provider.dart';
 import '../../providers/memory_provider_v2.dart';
 import '../../providers/settings_provider.dart';
 import '../api/chat_api_service.dart';
 import '../chat/chat_service.dart';
+import 'adaptive_memory_store.dart';
 import 'memory_block_builder.dart';
-import 'memory_extractor.dart';
-import 'memory_gatekeeper.dart';
-import 'memory_profile_distiller.dart';
-import 'memory_prompts.dart';
 import 'memory_repository.dart';
 import 'memory_smart_add.dart';
 import 'memory_trace.dart';
+import 'memory_writer.dart';
 
-class _MemoryPromptTail {
-  _MemoryPromptTail(this.lang);
-
-  static const maxMessageChars = 2000;
-  final MemoryPromptLang lang;
-  final List<String> _lines = [];
-  int _length = 0;
-
-  // Newest first. Once the suffix is longer than the prompt budget, earlier
-  // messages cannot change either the text or its leading truncation marker.
-  bool addText(String role, String text) {
-    final prefix = switch (role) {
-      'user' => lang == MemoryPromptLang.zh ? '用户：' : 'User: ',
-      'assistant' => lang == MemoryPromptLang.zh ? '助手：' : 'Assistant: ',
-      _ => null,
-    };
-    if (prefix == null || text.isEmpty) return true;
-    final line = text.length > maxMessageChars
-        ? '$prefix${text.substring(0, utf16SafeHeadEnd(text, maxMessageChars))}…'
-        : '$prefix$text';
-    _length += (_lines.isEmpty ? 0 : 2) + line.length;
-    _lines.add(line);
-    return _length <= 12000;
-  }
-
-  String build() {
-    final joined = _lines.reversed.join('\n\n');
-    return joined.length > 12000
-        ? '…${joined.substring(utf16SafeTailStart(joined, joined.length - 12000))}'
-        : joined;
-  }
-}
-
-/// Result of a background organize run (§12 / §13.6).
+/// Result of one background memory organize window run.
 class MemoryOrganizeResult {
   const MemoryOrganizeResult({
     required this.advanced,
-    required this.gate,
     this.extractedCount = 0,
     this.error,
-    this.forcedAdvance = false,
     this.windowSize = 0,
+    this.hasMore = false,
+    this.droppedItems = 0,
   });
 
   final bool advanced;
-  final MemoryGateParseResult? gate;
   final int extractedCount;
   final String? error;
-  final bool forcedAdvance;
-
-  /// Messages in the processed window; 0 when the run stopped before building
-  /// one.
   final int windowSize;
+  final bool hasMore;
+  final int droppedItems;
 }
 
 class MemoryOrganizeStatus {
-  const MemoryOrganizeStatus({this.lastAt, this.lastResult});
+  const MemoryOrganizeStatus({
+    this.lastAt,
+    this.lastResult,
+    this.pendingCount = 0,
+    this.isRunning = false,
+    this.pausedError,
+  });
 
   final DateTime? lastAt;
   final MemoryOrganizeResult? lastResult;
+  final int pendingCount;
+  final bool isRunning;
+  final String? pausedError;
 }
 
-class _PipelineJob {
-  _PipelineJob({
-    required this.conversationId,
-    required this.assistantId,
-    required this.force,
-    this.completer,
-    this.onError,
-  });
+typedef MemoryConsolidateCallback =
+    Future<void> Function(MemoryScope scope, String? assistantId, {bool force});
 
-  final String conversationId;
-  final String assistantId;
-  final bool force;
-  final Completer<MemoryOrganizeResult>? completer;
-  final void Function(String error)? onError;
-}
+typedef MemoryGenerateTextFn =
+    Future<String> Function({
+      required ProviderConfig config,
+      required String modelId,
+      required String prompt,
+      String? conversationId,
+      String? requestId,
+      ReasoningRequest reasoning,
+    });
 
-/// Background memory pipeline: Gatekeeper → Extract → Smart Add → Distiller.
+/// Adaptive single-pass background memory pipeline and durable scheduler.
 ///
-/// Process-wide single-concurrency queue (max 8; drop oldest when full) (§12.8).
+/// Replaces the 3-stage `Gatekeeper -> Extractor -> ProfileDistiller` chain
+/// with: durable queue (`chat_storage_meta_rows`) -> single-concurrency
+/// chat-yielding scheduler -> `MemoryWriter` -> rule-first `MemorySmartAdd` ->
+/// `RecentActivity` + cleared-key-aware profile updates -> dirty knowledge flag.
 class MemoryPipelineService {
   MemoryPipelineService({
     required this.chatService,
@@ -114,23 +83,23 @@ class MemoryPipelineService {
     required this._settings,
     required this._assistants,
     required this._memoryV2,
+    AdaptiveMemoryStore? adaptiveStore,
     MemoryTraceRecorder? traceRecorder,
-    Future<String> Function({
-      required ProviderConfig config,
-      required String modelId,
-      required String prompt,
-      String? conversationId,
-      String? requestId,
-      ReasoningRequest reasoning,
-    })?
-    generateText,
-  }) : traceRecorder = traceRecorder ?? MemoryTraceRecorder.instance,
+    MemoryGenerateTextFn? generateText,
+    this._isChatBusy,
+    DateTime Function()? clock,
+    this.onConsolidate,
+    this.onStatusChanged,
+  }) : adaptiveStore =
+           adaptiveStore ??
+           AdaptiveMemoryStore(
+             preferences: repository.preferences,
+             chatRepository: chatRepository,
+           ),
+       traceRecorder = traceRecorder ?? MemoryTraceRecorder.instance,
        _generateText = generateText ?? _defaultGenerateText,
+       _clock = clock ?? DateTime.now,
        smartAdd = MemorySmartAdd(
-         repository: repository,
-         chatRepository: chatRepository,
-       ),
-       distiller = MemoryProfileDistiller(
          repository: repository,
          chatRepository: chatRepository,
        );
@@ -157,166 +126,16 @@ class MemoryPipelineService {
     );
   }
 
-  final ChatService chatService;
-  final MemoryRepository repository;
-  final ChatDatabaseRepository chatRepository;
-  final MemorySmartAdd smartAdd;
-  final MemoryProfileDistiller distiller;
-
-  /// Collects step-by-step traces of every background run (§debug viewer).
-  final MemoryTraceRecorder traceRecorder;
-
-  final SettingsProvider Function() _settings;
-  final AssistantProvider Function() _assistants;
-  final MemoryProviderV2 Function() _memoryV2;
-  final Future<String> Function({
-    required ProviderConfig config,
-    required String modelId,
-    required String prompt,
-    String? conversationId,
-    String? requestId,
-    ReasoningRequest reasoning,
-  })
-  _generateText;
-
-  static const int queueLimit = 8;
-  static const int firstWindowCap = 20;
-  static const int maxWindowFailures = 3;
-
-  final Queue<_PipelineJob> _queue = Queue<_PipelineJob>();
-  bool _running = false;
-
-  /// Failures keyed by `(conversationId, watermark, windowEndOrder)`.
-  final Map<String, int> _windowFailures = {};
-
-  MemoryOrganizeStatus _lastStatus = const MemoryOrganizeStatus();
-  MemoryOrganizeStatus get lastStatus => _lastStatus;
-
-  /// Build `buildConversationText(window)` (§12.3).
-  static String buildConversationText(
-    List<ChatMessage> window,
-    MemoryPromptLang lang,
-  ) {
-    final tail = _MemoryPromptTail(lang);
-    for (final m in window.reversed) {
-      if (!tail.addText(m.role, m.content.trim())) break;
-    }
-    return tail.build();
-  }
-
-  /// Whether conversation summary generation is allowed (§12.10 / D-27).
-  static bool shouldGenerateConversationSummary({
-    required bool allowPastConversationRecall,
-    required bool generateConversationSummary,
-  }) {
-    return allowPastConversationRecall && generateConversationSummary;
-  }
-
-  /// Schedule after an assistant finalize. Never awaits; never throws to chat.
-  void scheduleIfNeeded({
-    required String conversationId,
-    required String assistantId,
-    void Function(String error)? onError,
-  }) {
-    try {
-      _enqueue(
-        _PipelineJob(
-          conversationId: conversationId,
-          assistantId: assistantId,
-          force: false,
-          onError: onError,
-        ),
-      );
-    } catch (e, st) {
-      debugPrint('MemoryPipeline.scheduleIfNeeded: $e\n$st');
-      onError?.call(e.toString());
-    }
-  }
-
-  /// Manual "整理记忆" — bypasses autoOrganize + N-turns; still needs model.
-  Future<MemoryOrganizeResult> runNow({
-    required String conversationId,
-    required String assistantId,
-  }) {
-    final completer = Completer<MemoryOrganizeResult>();
-    _enqueue(
-      _PipelineJob(
-        conversationId: conversationId,
-        assistantId: assistantId,
-        force: true,
-        completer: completer,
-      ),
-    );
-    return completer.future;
-  }
-
-  void _enqueue(_PipelineJob job) {
-    // A temporary conversation is discarded when the user leaves it and never
-    // reaches the database. Distilling it into long-term memory would outlive
-    // the conversation the user asked to be throwaway.
-    if (chatService.isTemporaryConversation(job.conversationId)) {
-      job.completer?.complete(
-        const MemoryOrganizeResult(
-          advanced: false,
-          gate: null,
-          error: 'temporary_conversation',
-        ),
-      );
-      return;
-    }
-
-    // Coalesce pending (not running) jobs for the same conversation.
-    _queue.removeWhere(
-      (j) =>
-          j.conversationId == job.conversationId &&
-          j.completer == null &&
-          job.completer == null,
-    );
-    _queue.addLast(job);
-    while (_queue.length > queueLimit) {
-      final dropped = _queue.removeFirst();
-      dropped.onError?.call('queue_overflow');
-      dropped.completer?.complete(
-        const MemoryOrganizeResult(
-          advanced: false,
-          gate: null,
-          error: 'queue_overflow',
-        ),
-      );
-    }
-    unawaited(_drain());
-  }
-
-  Future<void> _drain() async {
-    if (_running) return;
-    _running = true;
-    try {
-      while (_queue.isNotEmpty) {
-        final job = _queue.removeFirst();
-        MemoryOrganizeResult result;
-        try {
-          result = await _runJob(job);
-        } catch (e, st) {
-          debugPrint('MemoryPipeline job failed: $e\n$st');
-          result = MemoryOrganizeResult(
-            advanced: false,
-            gate: null,
-            error: e.toString(),
-          );
-        }
-        _lastStatus = MemoryOrganizeStatus(
-          lastAt: DateTime.now(),
-          lastResult: result,
-        );
-        if (result.error != null && _isTaskFailure(result.error!)) {
-          job.onError?.call(result.error!);
-        }
-        job.completer?.complete(result);
-      }
-    } finally {
-      _running = false;
-    }
-  }
+  static const int maxWindowMessages = 16;
+  static const int maxWindowChars = 8000;
+  static const int maxMessageChars = 2400;
+  static const int maxRetryAttempts = 3;
+  static const Duration idleCompensationDelay = Duration(minutes: 10);
+  static const Duration chatBusyDelay = Duration(seconds: 5);
+  static const List<Duration> retryBackoffs = [
+    Duration(minutes: 1),
+    Duration(minutes: 5),
+  ];
 
   /// Outcome codes that skip organize without counting as a task failure.
   static const Set<String> skipReasonCodes = {
@@ -326,19 +145,402 @@ class MemoryPipelineService {
     'streaming',
     'below_threshold',
     'empty_window',
+    'assistant_missing',
+    'conversation_missing',
+    'memory_model_unset',
+    'memory_model_missing',
   };
 
   static bool _isTaskFailure(String error) => !skipReasonCodes.contains(error);
 
-  /// Open a trace for [job]. Returns null when recording is off or fails.
-  MemoryTraceHandle? _beginJobTrace(_PipelineJob job) {
-    // Temporary chats are discarded on exit; keep their traces out of the UI.
-    if (chatService.isTemporaryConversation(job.conversationId)) {
-      return null;
+  static bool shouldGenerateConversationSummary({
+    required bool allowPastConversationRecall,
+    required bool generateConversationSummary,
+  }) => allowPastConversationRecall && generateConversationSummary;
+
+  final ChatService chatService;
+  final MemoryRepository repository;
+  final ChatDatabaseRepository chatRepository;
+  final AdaptiveMemoryStore adaptiveStore;
+  final MemorySmartAdd smartAdd;
+  final MemoryTraceRecorder traceRecorder;
+  final MemoryConsolidateCallback? onConsolidate;
+  final VoidCallback? onStatusChanged;
+
+  final SettingsProvider Function() _settings;
+  final AssistantProvider Function() _assistants;
+  final MemoryProviderV2 Function() _memoryV2;
+  final MemoryGenerateTextFn _generateText;
+  final bool Function()? _isChatBusy;
+  final DateTime Function() _clock;
+
+  final Map<String, Completer<MemoryOrganizeResult>> _waiters = {};
+  final Map<String, void Function(String error)> _errorCallbacks = {};
+  final Set<String> _idleCompensatedJobs = {};
+
+  bool _disposed = false;
+  bool _draining = false;
+  bool _rerunRequested = false;
+  Future<void>? _drainFuture;
+  Timer? _wakeTimer;
+
+  @visibleForTesting
+  Future<void> waitForIdle() => _drainFuture ?? Future<void>.value();
+
+  MemoryOrganizeStatus _lastStatus = const MemoryOrganizeStatus();
+  MemoryOrganizeStatus get lastStatus => _lastStatus;
+  final ValueNotifier<MemoryOrganizeStatus> statusNotifier =
+      ValueNotifier<MemoryOrganizeStatus>(const MemoryOrganizeStatus());
+
+  /// Schedule after an assistant finalize. Never awaits; never throws to chat.
+  void scheduleIfNeeded({
+    required String conversationId,
+    required String assistantId,
+    void Function(String error)? onError,
+  }) {
+    if (_disposed) return;
+    if (chatService.isTemporaryConversation(conversationId)) return;
+    if (onError != null) _errorCallbacks[conversationId] = onError;
+    final jobId = 'write:$conversationId';
+    _idleCompensatedJobs.remove(jobId);
+    final now = _clock().toUtc();
+    unawaited(
+      adaptiveStore
+          .enqueueJob(
+            MemoryJob(
+              id: jobId,
+              kind: MemoryJobKind.write,
+              conversationId: conversationId,
+              assistantId: assistantId,
+              enqueuedAt: now,
+              nextAttemptAt: now,
+            ),
+          )
+          .then((_) => _drain())
+          .catchError((Object e, StackTrace st) {
+            debugPrint('MemoryPipeline.scheduleIfNeeded: $e\n$st');
+            onError?.call(e.toString());
+          }),
+    );
+  }
+
+  /// Enqueue a consolidation job for [scope] / [assistantId].
+  void scheduleConsolidation({
+    required MemoryScope scope,
+    String? assistantId,
+    bool force = false,
+  }) {
+    if (_disposed) return;
+    final key = UserKnowledgeSnapshot.scopeKeyFor(scope, assistantId);
+    final now = _clock().toUtc();
+    unawaited(
+      adaptiveStore
+          .enqueueJob(
+            MemoryJob(
+              id: 'consolidate:$key',
+              kind: MemoryJobKind.consolidate,
+              assistantId: assistantId ?? '',
+              scope: scope,
+              enqueuedAt: now,
+              nextAttemptAt: now,
+              force: force,
+            ),
+          )
+          .then((_) {
+            if (!_disposed) return _drain();
+          })
+          .catchError((Object e) {
+            if (!_disposed) {
+              debugPrint('MemoryPipeline.scheduleConsolidation: $e');
+            }
+          }),
+    );
+  }
+
+  /// Resume any durable pending jobs left from a previous app session.
+  void resumePendingJobs() {
+    if (_disposed) return;
+    unawaited(_drain());
+  }
+
+  /// Reset backoff counters on paused/failed jobs and immediately drain.
+  Future<void> retryPendingJobs() async {
+    if (_disposed) return;
+    await adaptiveStore.retryAllJobs(now: _clock().toUtc());
+    await _drain();
+  }
+
+  /// Manual "Organize memory" — bypasses autoOrganize and N-turns threshold.
+  Future<MemoryOrganizeResult> runNow({
+    required String conversationId,
+    required String assistantId,
+  }) async {
+    if (_disposed) {
+      return const MemoryOrganizeResult(advanced: false, error: 'disposed');
+    }
+    if (chatService.isTemporaryConversation(conversationId)) {
+      return const MemoryOrganizeResult(
+        advanced: false,
+        error: 'temporary_conversation',
+      );
+    }
+    final jobId = 'write:$conversationId';
+    final previous = _waiters[jobId];
+    if (previous != null && !previous.isCompleted) return previous.future;
+    final completer = Completer<MemoryOrganizeResult>();
+    _waiters[jobId] = completer;
+    final now = _clock().toUtc();
+    await adaptiveStore.enqueueJob(
+      MemoryJob(
+        id: jobId,
+        kind: MemoryJobKind.write,
+        conversationId: conversationId,
+        assistantId: assistantId,
+        enqueuedAt: now,
+        nextAttemptAt: now,
+        force: true,
+      ),
+    );
+    unawaited(_drain());
+    return completer.future;
+  }
+
+  /// Cleans up pending jobs, activity summary, and auto-extracted source links
+  /// for a deleted conversation, pruning knowledge snapshots immediately.
+  Future<void> notifyConversationDeleted(String conversationId) async {
+    await adaptiveStore.removeJobsForConversation(conversationId);
+    await adaptiveStore.removeActivity(conversationId);
+    await adaptiveStore.pruneConversationReferences(conversationId);
+    final archivedIds = await repository.removeConversationSources(
+      conversationId,
+    );
+    if (archivedIds.isNotEmpty) {
+      await adaptiveStore.pruneMemoryReferences(archivedIds);
     }
     try {
+      await _memoryV2().reloadCurrentScope();
+    } catch (_) {}
+  }
+
+  void dispose() {
+    _disposed = true;
+    _wakeTimer?.cancel();
+    _wakeTimer = null;
+    for (final waiter in _waiters.values) {
+      if (!waiter.isCompleted) {
+        waiter.complete(
+          const MemoryOrganizeResult(advanced: false, error: 'disposed'),
+        );
+      }
+    }
+    _waiters.clear();
+    statusNotifier.dispose();
+  }
+
+  bool _isAnyChatStreaming() {
+    if (_isChatBusy != null) return _isChatBusy();
+    try {
+      for (final convo in chatService.getAllConversations()) {
+        if (chatService.getMessages(convo.id).any((m) => m.isStreaming)) {
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  void _scheduleWake(Duration delay) {
+    if (_disposed) return;
+    _wakeTimer?.cancel();
+    _wakeTimer = Timer(delay, () {
+      _wakeTimer = null;
+      unawaited(_drain());
+    });
+  }
+
+  void _emitStatus(MemoryOrganizeStatus next) {
+    _lastStatus = next;
+    if (!_disposed) {
+      statusNotifier.value = next;
+    }
+    onStatusChanged?.call();
+  }
+
+  Future<void> _drain() {
+    if (_disposed) return Future<void>.value();
+    if (_draining) {
+      _rerunRequested = true;
+      return _drainFuture ?? Future<void>.value();
+    }
+    _draining = true;
+    Future<void> run() async {
+      try {
+        do {
+          _rerunRequested = false;
+          while (!_disposed) {
+            final now = _clock().toUtc();
+            final job = await adaptiveStore.nextReadyJob(now);
+            if (_disposed) break;
+            if (job == null) {
+              await _refreshPendingStatus(isRunning: false);
+              if (_disposed) break;
+              await _armNextTimer(now);
+              break;
+            }
+            if (!job.force && _isAnyChatStreaming()) {
+              await _refreshPendingStatus(isRunning: false);
+              _scheduleWake(chatBusyDelay);
+              break;
+            }
+            await _refreshPendingStatus(isRunning: true);
+            if (_disposed) break;
+            if (job.kind == MemoryJobKind.consolidate) {
+              await _handleConsolidateJob(job);
+              continue;
+            }
+            await _handleWriteJob(job);
+          }
+        } while (_rerunRequested && !_disposed);
+      } catch (e, st) {
+        if (!_disposed) {
+          debugPrint('MemoryPipeline._drain error: $e\n$st');
+        }
+      } finally {
+        _draining = false;
+        _drainFuture = null;
+      }
+    }
+
+    final future = run();
+    _drainFuture = future;
+    return future;
+  }
+
+  Future<void> _armNextTimer(DateTime now) async {
+    final jobs = await adaptiveStore.readJobs();
+    DateTime? earliest;
+    for (final job in jobs) {
+      if (job.attempts >= maxRetryAttempts && !job.force) continue;
+      if (earliest == null || job.nextAttemptAt.isBefore(earliest)) {
+        earliest = job.nextAttemptAt;
+      }
+    }
+    if (earliest == null) return;
+    final wait = earliest.difference(now);
+    _scheduleWake(wait.isNegative ? const Duration(seconds: 1) : wait);
+  }
+
+  Future<void> _refreshPendingStatus({
+    required bool isRunning,
+    MemoryOrganizeResult? lastResult,
+  }) async {
+    final jobs = await adaptiveStore.readJobs();
+    String? pausedError;
+    for (final job in jobs) {
+      if (job.attempts >= maxRetryAttempts && job.lastError != null) {
+        pausedError = job.lastError;
+        break;
+      }
+    }
+    _emitStatus(
+      MemoryOrganizeStatus(
+        lastAt: lastResult != null ? _clock() : _lastStatus.lastAt,
+        lastResult: lastResult ?? _lastStatus.lastResult,
+        pendingCount: jobs.length,
+        isRunning: isRunning,
+        pausedError: pausedError,
+      ),
+    );
+  }
+
+  Future<void> _handleConsolidateJob(MemoryJob job) async {
+    final callback = onConsolidate;
+    if (callback == null) {
+      await adaptiveStore.removeJob(job.id);
+      return;
+    }
+    try {
+      final aid = job.assistantId.isEmpty ? null : job.assistantId;
+      await callback(job.scope, aid, force: job.force);
+      await adaptiveStore.removeJob(job.id);
+    } catch (e) {
+      debugPrint('MemoryPipeline consolidate failed: $e');
+      await _rescheduleFailure(job, e.toString());
+    }
+  }
+
+  Future<void> _handleWriteJob(MemoryJob job) async {
+    final conversationId = job.conversationId;
+    if (conversationId == null || conversationId.isEmpty) {
+      await adaptiveStore.removeJob(job.id);
+      return;
+    }
+    final bypassThreshold = job.force || _idleCompensatedJobs.contains(job.id);
+    final result = await _runWriteJob(
+      job,
+      conversationId: conversationId,
+      bypassThreshold: bypassThreshold,
+    );
+    final error = result.error;
+    if (error == 'streaming') {
+      await adaptiveStore.updateJob(
+        job.copyWith(nextAttemptAt: _clock().toUtc().add(chatBusyDelay)),
+      );
+      _scheduleWake(chatBusyDelay);
+    } else if (error == 'below_threshold' && !job.force && !bypassThreshold) {
+      // Short-chat idle compensation: revisit after idle delay with threshold=1.
+      _idleCompensatedJobs.add(job.id);
+      await adaptiveStore.updateJob(
+        job.copyWith(
+          nextAttemptAt: _clock().toUtc().add(idleCompensationDelay),
+          force: false,
+        ),
+      );
+    } else if (error != null && _isTaskFailure(error)) {
+      await _rescheduleFailure(job, error);
+      _errorCallbacks.remove(conversationId)?.call(error);
+    } else if (result.hasMore) {
+      // Backlog continuation: immediately re-run next chunk from new watermark.
+      await adaptiveStore.updateJob(
+        job.copyWith(
+          attempts: 0,
+          nextAttemptAt: _clock().toUtc(),
+          clearLastError: true,
+        ),
+      );
+    } else {
+      await adaptiveStore.removeJob(job.id);
+      _idleCompensatedJobs.remove(job.id);
+      _errorCallbacks.remove(conversationId);
+    }
+
+    await _refreshPendingStatus(isRunning: false, lastResult: result);
+    final waiter = _waiters.remove(job.id);
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.complete(result);
+    }
+  }
+
+  Future<void> _rescheduleFailure(MemoryJob job, String error) async {
+    final nextAttempts = job.attempts + 1;
+    final delay = nextAttempts >= maxRetryAttempts
+        ? const Duration(days: 365) // Paused until user retries or new message.
+        : retryBackoffs[(nextAttempts - 1).clamp(0, retryBackoffs.length - 1)];
+    await adaptiveStore.updateJob(
+      job.copyWith(
+        attempts: nextAttempts,
+        nextAttemptAt: _clock().toUtc().add(delay),
+        lastError: error,
+        force: false,
+      ),
+    );
+  }
+
+  MemoryTraceHandle? _beginJobTrace(MemoryJob job, String conversationId) {
+    if (chatService.isTemporaryConversation(conversationId)) return null;
+    try {
       final assistant = _assistants().getById(job.assistantId);
-      final convo = chatService.getConversation(job.conversationId);
+      final convo = chatService.getConversation(conversationId);
       return traceRecorder.begin(
         trigger: job.force
             ? MemoryTraceTrigger.manual
@@ -346,7 +548,7 @@ class MemoryPipelineService {
         scope: assistant == null
             ? MemoryTraceScope.global
             : memoryTraceScopeOf(assistant.memoryWriteScope),
-        conversationId: job.conversationId,
+        conversationId: conversationId,
         conversationTitle: convo?.title,
         assistantId: assistant?.id ?? job.assistantId,
         assistantName: assistant?.name,
@@ -356,48 +558,57 @@ class MemoryPipelineService {
     }
   }
 
-  Future<MemoryOrganizeResult> _runJob(_PipelineJob job) async {
-    final handle = _beginJobTrace(job);
-    MemoryOrganizeResult result;
+  Future<MemoryOrganizeResult> _runWriteJob(
+    MemoryJob job, {
+    required String conversationId,
+    required bool bypassThreshold,
+  }) async {
+    final handle = _beginJobTrace(job, conversationId);
     try {
-      result = await _runJobBody(job, handle);
+      final result = await _runWriteJobBody(
+        job,
+        conversationId: conversationId,
+        bypassThreshold: bypassThreshold,
+        handle: handle,
+      );
+      handle?.commit(advanced: result.advanced, error: result.error);
+      return result;
     } catch (e) {
       handle?.commit(error: e.toString());
-      rethrow;
+      return MemoryOrganizeResult(advanced: false, error: e.toString());
     }
-    handle?.commit(
-      advanced: result.advanced,
-      forcedAdvance: result.forcedAdvance,
-      error: result.error,
-    );
-    return result;
   }
 
-  Future<MemoryOrganizeResult> _runJobBody(
-    _PipelineJob job,
-    MemoryTraceHandle? handle,
-  ) async {
+  Future<MemoryOrganizeResult> _runWriteJobBody(
+    MemoryJob job, {
+    required String conversationId,
+    required bool bypassThreshold,
+    required MemoryTraceHandle? handle,
+  }) async {
+    if (chatService.isTemporaryConversation(conversationId)) {
+      return const MemoryOrganizeResult(
+        advanced: false,
+        error: 'temporary_conversation',
+      );
+    }
     final settings = _settings();
     final assistants = _assistants();
     final assistant = assistants.getById(job.assistantId);
     if (assistant == null) {
       return const MemoryOrganizeResult(
         advanced: false,
-        gate: null,
         error: 'assistant_missing',
       );
     }
     if (!assistant.enableMemory) {
       return const MemoryOrganizeResult(
         advanced: false,
-        gate: null,
         error: 'memory_disabled',
       );
     }
     if (!job.force && !assistant.autoOrganizeMemory) {
       return const MemoryOrganizeResult(
         advanced: false,
-        gate: null,
         error: 'auto_organize_off',
       );
     }
@@ -407,11 +618,9 @@ class MemoryPipelineService {
     if (provKey == null || mdlId == null) {
       return const MemoryOrganizeResult(
         advanced: false,
-        gate: null,
         error: 'memory_model_unset',
       );
     }
-    // Provider/model must still exist (D-20).
     final cfg = settings.getProviderConfig(provKey);
     if (cfg.disabledModels.contains(mdlId) ||
         (cfg.models.isNotEmpty &&
@@ -419,256 +628,138 @@ class MemoryPipelineService {
             cfg.modelOverrides[mdlId] == null)) {
       return const MemoryOrganizeResult(
         advanced: false,
-        gate: null,
         error: 'memory_model_missing',
       );
     }
 
-    final convo = chatService.getConversation(job.conversationId);
+    final convo = chatService.getConversation(conversationId);
     if (convo == null) {
       return const MemoryOrganizeResult(
         advanced: false,
-        gate: null,
         error: 'conversation_missing',
       );
     }
 
     final watermark = convo.lastMemoryExtractedOrder;
-    final tail = _MemoryPromptTail(settings.resolvedMemoryPromptLang);
-    final window = await chatRepository.readMemoryOrganizeWindow(
-      job.conversationId,
+    final minTurns = job.force
+        ? 0
+        : bypassThreshold
+        ? 1
+        : assistant.memoryOrganizeEveryNTurns.clamp(1, 20);
+    final window = await chatRepository.readAdaptiveMemoryWindow(
+      conversationId,
       watermark: watermark,
-      minAssistantTurns: job.force
-          ? 0
-          : assistant.memoryOrganizeEveryNTurns.clamp(1, 20),
-      firstWindowLimit: firstWindowCap,
-      // The extra unit distinguishes an exact fit from a truncated message.
-      textPrefixLength: _MemoryPromptTail.maxMessageChars + 1,
-      addText: tail.addText,
+      minAssistantTurns: minTurns,
+      maxMessages: maxWindowMessages,
+      maxChars: maxWindowChars,
+      maxMessageChars: maxMessageChars,
     );
     if (window == null) {
-      return const MemoryOrganizeResult(
-        advanced: false,
-        gate: null,
-        error: 'streaming',
-      );
+      return const MemoryOrganizeResult(advanced: false, error: 'streaming');
     }
-
-    if (window.length == 0) {
+    if (window.messages.isEmpty) {
+      if (window.endOrder > watermark) {
+        await _advance(conversationId, window.endOrder);
+        return MemoryOrganizeResult(
+          advanced: true,
+          windowSize: 0,
+          hasMore: window.hasMore,
+        );
+      }
       return MemoryOrganizeResult(
         advanced: false,
-        gate: null,
         error: job.force ? 'empty_window' : 'below_threshold',
       );
     }
+
     final reasoning = settings.memoryModelThinkingEnabled
         ? (assistant.reasoning ?? ReasoningRequest.auto)
         : ReasoningRequest.off;
-
     bool canUseUserProfile() =>
         assistant.canUseUserProfile &&
         (assistants.getById(assistant.id)?.canUseUserProfile ?? false);
-    Future<String> callModel(String prompt, {String? requestId}) =>
-        _generateText(
-          conversationId: job.conversationId,
-          requestId: requestId,
-          config: cfg,
-          modelId: mdlId,
-          prompt: prompt,
-          reasoning: reasoning,
-        );
-    Future<String> callProfileModel(String prompt) async {
-      final requestId = const Uuid().v4();
-      void cancelIfRevoked() {
-        if (!canUseUserProfile()) ChatApiService.cancelRequest(requestId);
-      }
+    Future<String> llmCall(String prompt, {String? requestId}) => _generateText(
+      conversationId: conversationId,
+      requestId: requestId,
+      config: cfg,
+      modelId: mdlId,
+      prompt: prompt,
+      reasoning: reasoning,
+    );
 
-      if (!canUseUserProfile()) throw const UserProfileAccessRevoked();
-      assistants.addListener(cancelIfRevoked);
-      try {
-        return await callModel(prompt, requestId: requestId);
-      } finally {
-        assistants.removeListener(cancelIfRevoked);
-      }
-    }
-
-    return _processWindowBody(
-      conversationId: job.conversationId,
+    return _processWriterWindow(
+      conversationId: conversationId,
       assistant: assistant,
       settings: settings,
       watermark: watermark,
-      window: window,
-      conversationText: tail.build(),
+      startOrder: window.startOrder,
+      endOrder: window.endOrder,
+      hasMore: window.hasMore,
+      messages: [
+        for (final m in window.messages)
+          MemoryWriterMessage(
+            id: m.id,
+            role: m.role,
+            text: m.text,
+            timestamp: m.timestamp,
+          ),
+      ],
       canUseUserProfile: canUseUserProfile,
+      llmCall: llmCall,
       handle: handle,
-      llmCall: callModel,
-      profileLlmCall: callProfileModel,
     );
   }
 
-  /// Gatekeeper → Extract → Smart Add → Distiller for a prepared window.
-  ///
-  /// Exposed for tests (§18.1 / watermark / short-circuit).
-  ///
-  /// When [trace] is null a trace is opened and committed here, so direct
-  /// callers are recorded too.
+  /// Directly processes a prepared window (also exposed for unit tests).
   @visibleForTesting
-  Future<MemoryOrganizeResult> processWindow({
+  Future<MemoryOrganizeResult> processWriterMessages({
     required String conversationId,
     required Assistant assistant,
     required SettingsProvider settings,
     required int watermark,
-    required List<({ChatMessage message, int order})> window,
+    required int endOrder,
+    required List<MemoryWriterMessage> messages,
     required Future<String> Function(String prompt) llmCall,
-    MemoryTraceHandle? trace,
-  }) async {
-    final ownsTrace = trace == null;
-    MemoryTraceHandle? handle = trace;
-    if (ownsTrace) {
-      if (chatService.isTemporaryConversation(conversationId)) {
-        handle = null;
-      } else {
-        try {
-          handle = traceRecorder.begin(
-            trigger: MemoryTraceTrigger.manual,
-            scope: memoryTraceScopeOf(assistant.memoryWriteScope),
-            conversationId: conversationId,
-            conversationTitle: chatService
-                .getConversation(conversationId)
-                ?.title,
-            assistantId: assistant.id,
-            assistantName: assistant.name,
-          );
-        } catch (_) {
-          handle = null;
-        }
-      }
-    }
-    MemoryOrganizeResult result;
-    try {
-      result = await _processWindowBody(
-        conversationId: conversationId,
-        assistant: assistant,
-        settings: settings,
-        watermark: watermark,
-        window: (
-          startOrder: window.isEmpty ? -1 : window.first.order,
-          endOrder: window.isEmpty ? -1 : window.last.order,
-          length: window.length,
-        ),
-        conversationText: buildConversationText([
-          for (final row in window) row.message,
-        ], settings.resolvedMemoryPromptLang),
-        canUseUserProfile: () => assistant.canUseUserProfile,
-        profileLlmCall: llmCall,
-        llmCall: llmCall,
-        handle: handle,
-      );
-    } catch (e) {
-      if (ownsTrace) handle?.commit(error: e.toString());
-      rethrow;
-    }
-    if (ownsTrace) {
-      handle?.commit(
-        advanced: result.advanced,
-        forcedAdvance: result.forcedAdvance,
-        error: result.error,
-      );
-    }
-    return result;
+    bool hasMore = false,
+  }) {
+    return _processWriterWindow(
+      conversationId: conversationId,
+      assistant: assistant,
+      settings: settings,
+      watermark: watermark,
+      startOrder: watermark + 1,
+      endOrder: endOrder,
+      hasMore: hasMore,
+      messages: messages,
+      canUseUserProfile: () => assistant.canUseUserProfile,
+      llmCall: (prompt, {requestId}) => llmCall(prompt),
+      handle: null,
+    );
   }
 
-  Future<MemoryOrganizeResult> _processWindowBody({
+  Future<MemoryOrganizeResult> _processWriterWindow({
     required String conversationId,
     required Assistant assistant,
     required SettingsProvider settings,
     required int watermark,
-    required ({int startOrder, int endOrder, int length}) window,
-    required String conversationText,
+    required int startOrder,
+    required int endOrder,
+    required bool hasMore,
+    required List<MemoryWriterMessage> messages,
     required bool Function() canUseUserProfile,
-    required Future<String> Function(String prompt) profileLlmCall,
-    required Future<String> Function(String prompt) llmCall,
+    required Future<String> Function(String prompt, {String? requestId})
+    llmCall,
     required MemoryTraceHandle? handle,
   }) async {
-    if (window.length == 0) {
-      return const MemoryOrganizeResult(
-        advanced: false,
-        gate: null,
-        error: 'empty_window',
-      );
-    }
-    final windowEnd = window.endOrder;
-    final failureKey = '$conversationId|$watermark|$windowEnd';
     final lang = settings.resolvedMemoryPromptLang;
+    final formatted = MemoryWriter.formatConversation(messages, lang);
     handle?.setWindow(
       watermark: watermark,
-      startOrder: window.startOrder,
-      endOrder: windowEnd,
-      size: window.length,
+      startOrder: startOrder,
+      endOrder: endOrder,
+      size: messages.length,
     );
 
-    // ── Gatekeeper ────────────────────────────────────────────────────────
-    final gateStep = handle?.beginStep(MemoryTraceStepKind.gatekeeper);
-    final gatePrompt = MemoryGatekeeper.buildPrompt(
-      lang: lang,
-      conversation: conversationText,
-      overrideZh: settings.memoryGatePromptZh,
-      overrideEn: settings.memoryGatePromptEn,
-    );
-    gateStep?.appendPrompt(gatePrompt);
-    final String gateRaw;
-    try {
-      gateRaw = await llmCall(gatePrompt);
-    } catch (e) {
-      gateStep?.finish(
-        MemoryTraceStepStatus.failed,
-        error: 'gate_request_failed:$e',
-      );
-      _skipRemainingSteps(handle, from: MemoryTraceStepKind.extract);
-      return _failWindow(
-        failureKey: failureKey,
-        conversationId: conversationId,
-        windowEnd: windowEnd,
-        assistantId: assistant.id,
-        windowSize: window.length,
-        gate: null,
-        error: 'gate_request_failed:$e',
-      );
-    }
-    gateStep?.appendResponse(gateRaw);
-    final gate = MemoryGatekeeper.parse(gateRaw);
-    gateStep?.parsedResult = gate.name;
-    if (gate == MemoryGateParseResult.malformed) {
-      gateStep?.finish(
-        MemoryTraceStepStatus.failed,
-        error: 'gate_parse_failed',
-      );
-      _skipRemainingSteps(handle, from: MemoryTraceStepKind.extract);
-      return _failWindow(
-        failureKey: failureKey,
-        conversationId: conversationId,
-        windowEnd: windowEnd,
-        assistantId: assistant.id,
-        windowSize: window.length,
-        gate: gate,
-        error: 'gate_parse_failed',
-      );
-    }
-    gateStep?.finish(MemoryTraceStepStatus.success);
-    if (gate == MemoryGateParseResult.skip) {
-      _skipRemainingSteps(handle, from: MemoryTraceStepKind.extract);
-      await _advance(conversationId, windowEnd);
-      _windowFailures.remove(failureKey);
-      return MemoryOrganizeResult(
-        advanced: true,
-        gate: gate,
-        extractedCount: 0,
-        windowSize: window.length,
-      );
-    }
-
-    // ── Extract ───────────────────────────────────────────────────────────
-    final extractStep = handle?.beginStep(MemoryTraceStepKind.extract);
     final visible = await chatRepository.queryVisibleMemories(
       assistantId: assistant.id,
     );
@@ -681,203 +772,213 @@ class MemoryPipelineService {
       lang: lang,
       maxItems: settings.memoryInjectionMaxItems,
     );
-    final extractPrompt = MemoryExtractor.buildPrompt(
+    final includeProfile = canUseUserProfile();
+    final includeActivity = shouldGenerateConversationSummary(
+      allowPastConversationRecall: assistant.allowPastConversationRecall,
+      generateConversationSummary: assistant.generateConversationSummary,
+    );
+    final now = _clock().toUtc();
+
+    // ── Single-pass Memory Writer ─────────────────────────────────────────
+    final writerStep = handle?.beginStep(MemoryTraceStepKind.writer);
+    final prompt = MemoryWriter.buildPrompt(
       lang: lang,
-      conversation: conversationText,
+      conversationText: formatted.transcript,
       existingMemory: existingMemory,
       writeScope: assistant.memoryWriteScope,
-      overrideZh: settings.memoryExtractPromptZh,
-      overrideEn: settings.memoryExtractPromptEn,
+      includeProfile: includeProfile,
+      includeActivity: includeActivity,
+      now: now,
+      overrideZh: settings.memoryWriterPromptZh,
+      overrideEn: settings.memoryWriterPromptEn,
     );
-    extractStep?.appendPrompt(extractPrompt);
-    final String extractRaw;
+    writerStep?.appendPrompt(prompt);
+
+    final String raw;
     try {
-      extractRaw = await llmCall(extractPrompt);
+      raw = await llmCall(prompt, requestId: const Uuid().v4());
     } catch (e) {
-      extractStep?.finish(
+      writerStep?.finish(
         MemoryTraceStepStatus.failed,
-        error: 'extract_request_failed:$e',
+        error: 'writer_request_failed:$e',
       );
-      _skipRemainingSteps(handle, from: MemoryTraceStepKind.smartAdd);
-      return _failWindow(
-        failureKey: failureKey,
-        conversationId: conversationId,
-        windowEnd: windowEnd,
-        assistantId: assistant.id,
-        windowSize: window.length,
-        gate: gate,
-        error: 'extract_request_failed:$e',
-      );
-    }
-    extractStep?.appendResponse(extractRaw);
-    final extracted = MemoryExtractor.parse(extractRaw);
-    if (!extracted.ok) {
-      extractStep?.finish(
-        MemoryTraceStepStatus.failed,
-        error: 'extract_parse_failed',
-      );
-      _skipRemainingSteps(handle, from: MemoryTraceStepKind.smartAdd);
-      return _failWindow(
-        failureKey: failureKey,
-        conversationId: conversationId,
-        windowEnd: windowEnd,
-        assistantId: assistant.id,
-        windowSize: window.length,
-        gate: gate,
-        error: 'extract_parse_failed',
-      );
-    }
-    extractStep?.setParsedJson({
-      'items': [
-        for (final item in extracted.items)
-          {
-            'type': MemoryEntry.typeToString(item.type),
-            if (item.scopeAttr != null) 'scope': item.scopeAttr,
-            'content': item.content,
-          },
-      ],
-    });
-    extractStep?.finish(MemoryTraceStepStatus.success);
-    if (extracted.items.isEmpty) {
-      _skipRemainingSteps(handle, from: MemoryTraceStepKind.smartAdd);
-      await _advance(conversationId, windowEnd);
-      _windowFailures.remove(failureKey);
       return MemoryOrganizeResult(
-        advanced: true,
-        gate: gate,
-        extractedCount: 0,
-        windowSize: window.length,
+        advanced: false,
+        windowSize: messages.length,
+        error: 'writer_request_failed:$e',
       );
     }
-
-    // ── Smart Add ─────────────────────────────────────────────────────────
-    final smartItems = <SmartAddItem>[
-      for (final item in extracted.items)
-        () {
-          final scope = MemorySmartAdd.resolveScopeForExtracted(
-            policy: assistant.memoryWriteScope,
-            scopeAttr: item.scopeAttr,
-          );
-          return SmartAddItem(
-            type: item.type,
-            content: item.content,
-            scope: scope,
-            assistantId: scope == MemoryScope.assistant ? assistant.id : null,
-          );
-        }(),
-    ];
-
-    final smartStep = handle?.beginStep(MemoryTraceStepKind.smartAdd);
-    final smart = await smartAdd.addMany(
-      items: smartItems,
-      visibilityAssistantId: assistant.id,
-      source: MemorySource.extracted,
-      lang: lang,
-      mode: assistant.memorySmartAddMode,
-      llmCall: llmCall,
-      perItemOverrideZh: settings.memorySmartAddPromptZh,
-      perItemOverrideEn: settings.memorySmartAddPromptEn,
-      batchOverrideZh: settings.memorySmartAddBatchPromptZh,
-      batchOverrideEn: settings.memorySmartAddBatchPromptEn,
-      traceStep: smartStep,
+    writerStep?.appendResponse(raw);
+    final parsed = MemoryWriter.parse(
+      raw,
+      includeProfile: includeProfile,
+      includeActivity: includeActivity,
     );
-    smartStep?.setParsedJson({
-      'identityChanged': smart.identityChanged,
-      'results': [for (final r in smart.results) r.toToolJson()],
-    });
-    smartStep?.finish(MemoryTraceStepStatus.success);
-
-    // ── Profile Distiller (identity changes only) ─────────────────────────
-    if (smart.identityChanged && canUseUserProfile()) {
-      final distillStep = handle?.beginStep(
-        MemoryTraceStepKind.profileDistiller,
+    if (!parsed.ok) {
+      final code = parsed.status == MemoryWriterParseStatus.truncated
+          ? 'writer_truncated'
+          : 'writer_parse_failed';
+      writerStep?.finish(
+        MemoryTraceStepStatus.failed,
+        error: '$code:${parsed.error ?? ''}',
       );
-      try {
-        final status = await distiller.run(
-          lang: lang,
-          assistantId: assistant.id,
-          canUseUserProfile: canUseUserProfile,
-          llmCall: profileLlmCall,
-          overrideZh: settings.memoryProfileDistillPromptZh,
-          overrideEn: settings.memoryProfileDistillPromptEn,
-          traceStep: distillStep,
-        );
-        distillStep?.finish(
-          status,
-          error: status == MemoryTraceStepStatus.failed
-              ? 'distill_failed'
-              : null,
-        );
-      } catch (e) {
-        debugPrint('MemoryPipeline distiller failed: $e');
-        distillStep?.finish(MemoryTraceStepStatus.failed, error: e.toString());
-      }
-    } else {
-      _skipStep(handle, MemoryTraceStepKind.profileDistiller);
+      return MemoryOrganizeResult(
+        advanced: false,
+        windowSize: messages.length,
+        error: code,
+        droppedItems: parsed.droppedItems,
+      );
+    }
+    writerStep?.setParsedJson({
+      'itemCount': parsed.items.length,
+      'droppedItems': parsed.droppedItems,
+      'profileKeys': parsed.profileUpdates.keys.toList(),
+      'hasActivity': parsed.activity != null,
+    });
+    writerStep?.finish(MemoryTraceStepStatus.success);
+
+    // ── Rule-first Smart Add ──────────────────────────────────────────────
+    final dirtyByScope = <({MemoryScope scope, String? assistantId}), int>{};
+    void bumpDirty(MemoryScope scope, String? assistantId) {
+      final key = (scope: scope, assistantId: assistantId);
+      dirtyByScope.update(key, (v) => v + 1, ifAbsent: () => 1);
     }
 
-    // Smart Add (including degraded) and Distiller failure both advance (§12.8).
-    await _advance(conversationId, windowEnd);
-    _windowFailures.remove(failureKey);
+    if (parsed.items.isNotEmpty) {
+      final smartStep = handle?.beginStep(MemoryTraceStepKind.smartAdd);
+      final smartItems = <SmartAddItem>[
+        for (final item in parsed.items)
+          () {
+            final scope = MemorySmartAdd.resolveScopeForExtracted(
+              policy: assistant.memoryWriteScope,
+              scopeAttr: item.scopeAttr,
+            );
+            final aid = scope == MemoryScope.assistant ? assistant.id : null;
+            return SmartAddItem(
+              type: item.type,
+              content: item.content,
+              scope: scope,
+              assistantId: aid,
+              evidenceKind: item.evidenceKind,
+              importance: item.importance,
+              validUntil: item.validUntil,
+              sources: MemoryWriter.resolveSources(
+                conversationId: conversationId,
+                aliases: item.sourceAliases,
+                userAliases: formatted.userAliases,
+                fallbackTime: now,
+              ),
+              replaces: item.replaces,
+            );
+          }(),
+      ];
+      final smart = await smartAdd.addMany(
+        items: smartItems,
+        visibilityAssistantId: assistant.id,
+        source: MemorySource.extracted,
+        lang: lang,
+        mode: assistant.memorySmartAddMode,
+        llmCall: (p) => llmCall(p),
+        perItemOverrideZh: settings.memorySmartAddPromptZh,
+        perItemOverrideEn: settings.memorySmartAddPromptEn,
+        batchOverrideZh: settings.memorySmartAddBatchPromptZh,
+        batchOverrideEn: settings.memorySmartAddBatchPromptEn,
+        traceStep: smartStep,
+      );
+      smartStep?.setParsedJson({
+        'results': [for (final r in smart.results) r.toToolJson()],
+      });
+      smartStep?.finish(MemoryTraceStepStatus.success);
+
+      for (var i = 0; i < smart.results.length; i++) {
+        final r = smart.results[i];
+        final mergedDuplicateSource =
+            r.action == SmartAddAction.skip &&
+            r.id != null &&
+            smartItems[i].sources.isNotEmpty;
+        if (r.action != SmartAddAction.skip || mergedDuplicateSource) {
+          bumpDirty(smartItems[i].scope, smartItems[i].assistantId);
+        }
+      }
+    }
+
+    // ── Profile Updates (respecting cleared keys) ─────────────────────────
+    if (includeProfile && parsed.profileUpdates.isNotEmpty) {
+      final cleared = await adaptiveStore.readClearedProfileKeys();
+      final existingProfile = await chatRepository.readProfileFields();
+      final existingByKey = {for (final f in existingProfile) f.key: f};
+      for (final entry in parsed.profileUpdates.entries) {
+        if (!canUseUserProfile()) break;
+        if (cleared.contains(entry.key)) continue;
+        final current = existingByKey[entry.key];
+        // Never overwrite manual user-authored profile fields.
+        if (current != null && current.source == MemorySource.manual) continue;
+        if (current?.value == entry.value) continue;
+        await repository.putProfileField(
+          entry.key,
+          entry.value,
+          MemorySource.extracted,
+          canWrite: canUseUserProfile,
+        );
+        writerStep?.addMutation(
+          MemoryTraceMutation(
+            kind: MemoryTraceMutationKind.profileFieldWritten,
+            targetId: entry.key,
+            before: current?.value,
+            after: entry.value,
+          ),
+        );
+      }
+    }
+
+    // ── Recent Activity Summary ───────────────────────────────────────────
+    if (includeActivity && parsed.activity != null) {
+      final act = parsed.activity!;
+      final activityStep = handle?.beginStep(
+        MemoryTraceStepKind.recentActivity,
+      );
+      final activity = RecentActivity(
+        conversationId: conversationId,
+        assistantId: assistant.id,
+        scope: MemoryScope.assistant,
+        topic: act.topic,
+        currentTask: act.currentTask,
+        decisions: act.decisions,
+        openQuestions: act.openQuestions,
+        updatedAt: now,
+      );
+      await adaptiveStore.upsertActivity(activity);
+      bumpDirty(MemoryScope.assistant, assistant.id);
+      activityStep?.addMutation(
+        MemoryTraceMutation(
+          kind: MemoryTraceMutationKind.recentActivityWritten,
+          targetId: conversationId,
+          after: act.topic,
+        ),
+      );
+      activityStep?.finish(MemoryTraceStepStatus.success);
+    }
+
+    await _advance(conversationId, endOrder);
+    for (final entry in dirtyByScope.entries) {
+      await adaptiveStore.markKnowledgeDirty(
+        scope: entry.key.scope,
+        assistantId: entry.key.assistantId,
+        delta: entry.value,
+      );
+      if (onConsolidate != null) {
+        scheduleConsolidation(
+          scope: entry.key.scope,
+          assistantId: entry.key.assistantId,
+        );
+      }
+    }
     return MemoryOrganizeResult(
       advanced: true,
-      gate: gate,
-      extractedCount: extracted.items.length,
-      windowSize: window.length,
-    );
-  }
-
-  /// Record a stage the run never reached, so the viewer shows the full chain.
-  void _skipStep(MemoryTraceHandle? handle, MemoryTraceStepKind kind) {
-    handle?.beginStep(kind)?.finish(MemoryTraceStepStatus.skipped);
-  }
-
-  static const List<MemoryTraceStepKind> _organizeStages = [
-    MemoryTraceStepKind.gatekeeper,
-    MemoryTraceStepKind.extract,
-    MemoryTraceStepKind.smartAdd,
-    MemoryTraceStepKind.profileDistiller,
-  ];
-
-  void _skipRemainingSteps(
-    MemoryTraceHandle? handle, {
-    required MemoryTraceStepKind from,
-  }) {
-    if (handle == null) return;
-    final start = _organizeStages.indexOf(from);
-    if (start < 0) return;
-    for (var i = start; i < _organizeStages.length; i++) {
-      _skipStep(handle, _organizeStages[i]);
-    }
-  }
-
-  Future<MemoryOrganizeResult> _failWindow({
-    required String failureKey,
-    required String conversationId,
-    required int windowEnd,
-    required String assistantId,
-    required int windowSize,
-    required MemoryGateParseResult? gate,
-    required String error,
-  }) async {
-    final count = (_windowFailures[failureKey] ?? 0) + 1;
-    _windowFailures[failureKey] = count;
-    if (count >= maxWindowFailures) {
-      await _advance(conversationId, windowEnd);
-      _windowFailures.remove(failureKey);
-      return MemoryOrganizeResult(
-        advanced: true,
-        gate: gate,
-        error: error,
-        forcedAdvance: true,
-        windowSize: windowSize,
-      );
-    }
-    return MemoryOrganizeResult(
-      advanced: false,
-      gate: gate,
-      error: error,
-      windowSize: windowSize,
+      extractedCount: parsed.items.length,
+      windowSize: messages.length,
+      hasMore: hasMore,
+      droppedItems: parsed.droppedItems,
     );
   }
 
@@ -886,7 +987,6 @@ class MemoryPipelineService {
       conversationId,
       order,
     );
-    // Keep in-memory Conversation in sync when present.
     final convo = chatService.getConversation(conversationId);
     if (convo != null) {
       convo.lastMemoryExtractedOrder = order;

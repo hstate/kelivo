@@ -206,6 +206,7 @@ void main() {
     providerKey: 'TestProvider',
     modelId: modelId,
     assistant: providers.assistants.currentAssistant,
+    assistants: providers.assistants,
     instructions: instructions,
     worldBooks: worldBooks,
     conversation: conversation,
@@ -254,10 +255,9 @@ void main() {
               injectionsText: '',
               historyText: '',
               tools: ToolSchemaOverrides.apply([
-                Delegation.definition(
-                  [],
-                  models: Delegation.modelChoices(settings).keys,
-                ),
+                Delegation.definition(const [
+                  Delegation.general,
+                ], models: Delegation.modelChoices(settings).keys),
               ], settings.toolSchemaOverrides),
               images: [],
             ),
@@ -268,12 +268,16 @@ void main() {
       final modelDescription = ToolSchemaOverride(
         paramDescriptions: {'tasks.items.model': tokenWords(200)},
       );
-      // Without favorites this field is editable but absent from the request.
+      // With no overrides, editing the description or favorites has no effect.
       final beforeEdit = usage.current;
       await settings.setToolSchemaOverride(Delegation.name, modelDescription);
       expect(usage.current, same(beforeEdit));
       await settings.resetToolSchemaOverride(Delegation.name);
       await settings.togglePinModel('TestProvider', 'plain-model');
+      expect(usage.current, same(beforeEdit));
+      await settings.setSubagentModels([
+        (providerKey: 'TestProvider', modelId: 'plain-model'),
+      ]);
       await usage.refresh(conversation.id);
       expect(usage.current!.buckets.tools, greaterThan(initial));
       final withModel = usage.current!.buckets.tools;
@@ -283,9 +287,84 @@ void main() {
       await settings.resetToolSchemaOverride(Delegation.name);
       await usage.refresh(conversation.id);
       expect(usage.current!.buckets.tools, withModel);
-      await settings.togglePinModel('TestProvider', 'plain-model');
+      await settings.setSubagentModels([]);
       await usage.refresh(conversation.id);
       expect(usage.current!.buckets.tools, initial);
+    },
+  );
+
+  test(
+    'only eligible subagent labels and descriptions refresh the parent estimate',
+    () async {
+      final chat = await createChat();
+      final providers = await createProviders();
+      final settings = providers.settings;
+      final assistants = providers.assistants;
+      final config = settings.getProviderConfig('TestProvider');
+      await settings.setProviderConfig(
+        'TestProvider',
+        config.copyWith(
+          modelOverrides: const {
+            'window-model': {
+              'abilities': ['tool'],
+            },
+          },
+        ),
+      );
+      final id = await assistants.addAssistant(name: 'Main');
+      final helperId = await assistants.addAssistant(name: 'Helper');
+      final main = assistants
+          .getById(id)!
+          .copyWith(delegationEnabled: true, delegateAssistantIds: [helperId]);
+      await assistants.updateAssistant(main);
+      final conversation = await chat.createDraftConversation(
+        title: 'Chat',
+        assistantId: id,
+      );
+      final usage = createUsage(
+        chat: chat,
+        settings: settings,
+        assistants: assistants,
+        assemble:
+            ({
+              required conversationId,
+              required providerKey,
+              required modelId,
+              required assistantId,
+            }) async {
+              final roster = Delegation.roster(main, assistants.assistants);
+              return ContextAssemblyPreview(
+                systemText: roster.values
+                    .map((a) => a.subagentDescription)
+                    .join(),
+                injectionsText: '',
+                historyText: '',
+                tools: [Delegation.definition(roster.keys)],
+                images: [],
+              );
+            },
+      );
+      usage.setActiveConversation(conversation.id);
+      await usage.refresh(conversation.id, force: true);
+      final initial = usage.current!;
+      final helper = assistants
+          .getById(helperId)!
+          .copyWith(subagentDescription: tokenWords(100));
+      await assistants.updateAssistant(helper);
+      expect(usage.current, same(initial));
+      final eligible = helper.copyWith(availableAsSubagent: true);
+      await assistants.updateAssistant(eligible);
+      await usage.refresh(conversation.id);
+      final previous = usage.current!.usedTokens;
+      expect(previous, greaterThan(initial.usedTokens));
+      await assistants.updateAssistant(
+        eligible.copyWith(subagentDescription: tokenWords(350)),
+      );
+      await usage.refresh(conversation.id);
+      expect(usage.current!.usedTokens, greaterThan(previous));
+      await assistants.updateAssistant(helper);
+      await usage.refresh(conversation.id);
+      expect(usage.current!.usedTokens, initial.usedTokens);
     },
   );
 

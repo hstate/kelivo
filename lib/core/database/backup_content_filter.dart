@@ -19,6 +19,7 @@ final class BackupContentFilter {
     if (key.startsWith('provider') ||
         key == 'selected_model_v1' ||
         key == 'pinned_models_v1' ||
+        key == BusinessKeyRegistry.subagentModelsKey ||
         key == BusinessKeyRegistry.modelSelectorCollapsedGroupsKey ||
         key == 'reasoning_choice_by_model_v1') {
       return BackupCategory.providers;
@@ -27,7 +28,9 @@ final class BackupContentFilter {
     if (key.startsWith('world_books_')) return BackupCategory.worldBooks;
     if (key == 'assistant_memories_v1' ||
         key.startsWith('memory_') ||
-        key == 'user_profile_fields_v1') {
+        key == 'user_profile_fields_v1' ||
+        key == 'user_knowledge_v1' ||
+        key == 'recent_activities_v1') {
       return BackupCategory.memories;
     }
     if (key.startsWith('skills_')) return BackupCategory.skills;

@@ -12,6 +12,12 @@ class MemoryCreateDraft {
     required this.type,
     required this.content,
     required this.source,
+    this.evidenceKind,
+    this.importance = MemoryImportance.normal,
+    this.userConfirmed,
+    this.userPinned = false,
+    this.validUntil,
+    this.sources = const <MemorySourceRef>[],
     this.relatedIds = const <String>[],
     this.migrationId,
   });
@@ -21,6 +27,12 @@ class MemoryCreateDraft {
   final MemoryType type;
   final String content;
   final MemorySource source;
+  final MemoryEvidenceKind? evidenceKind;
+  final MemoryImportance importance;
+  final bool? userConfirmed;
+  final bool userPinned;
+  final DateTime? validUntil;
+  final List<MemorySourceRef> sources;
   final List<String> relatedIds;
   final String? migrationId;
 }
@@ -70,6 +82,12 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
     required MemoryType type,
     required String content,
     required MemorySource source,
+    MemoryEvidenceKind? evidenceKind,
+    MemoryImportance importance = MemoryImportance.normal,
+    bool? userConfirmed,
+    bool userPinned = false,
+    DateTime? validUntil,
+    List<MemorySourceRef> sources = const [],
     List<String> relatedIds = const [],
   }) {
     return runExclusive(() async {
@@ -86,6 +104,12 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
         status: MemoryStatus.active,
         content: content,
         source: source,
+        evidenceKind: evidenceKind,
+        importance: importance,
+        userConfirmed: userConfirmed,
+        userPinned: userPinned,
+        validUntil: validUntil,
+        sources: sources,
         relatedIds: List<String>.of(relatedIds),
         createdAt: now,
         updatedAt: now,
@@ -98,9 +122,8 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
 
   /// Creates a deduplicated batch in one read-modify-write transaction.
   ///
-  /// Exact scope/content duplicates are skipped. When a skipped draft carries
-  /// a [MemoryCreateDraft.migrationId], the receipt is attached to the existing
-  /// entry so future migration attempts can skip model conversion as well.
+  /// Exact scope/content duplicates are skipped (merging any new [sources] or
+  /// [MemoryCreateDraft.migrationId] receipt into the existing entry).
   Future<MemoryCreateManyResult> createMany(List<MemoryCreateDraft> drafts) {
     if (drafts.isEmpty) {
       return Future.value(const MemoryCreateManyResult(created: 0, skipped: 0));
@@ -149,12 +172,31 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
         final existingIndex = contentIndexes[contentKey];
         if (existingIndex != null) {
           skipped++;
+          var existing = all[existingIndex];
+          var entryChanged = false;
           if (migrationId != null) {
-            final existing = all[existingIndex];
-            all[existingIndex] = existing.copyWith(
+            existing = existing.copyWith(
               migrationIds: [...existing.migrationIds, migrationId],
             );
             knownMigrationIds.add(migrationId);
+            entryChanged = true;
+          }
+          if (draft.sources.isNotEmpty) {
+            final merged = MemoryEntry.mergeSources(
+              existing.sources,
+              draft.sources,
+            );
+            if (merged.length != existing.sources.length) {
+              existing = existing.copyWith(
+                sources: merged,
+                revision: existing.revision + 1,
+                updatedAt: now,
+              );
+              entryChanged = true;
+            }
+          }
+          if (entryChanged) {
+            all[existingIndex] = existing;
             changed = true;
           }
           continue;
@@ -170,6 +212,12 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
           status: MemoryStatus.active,
           content: draft.content,
           source: draft.source,
+          evidenceKind: draft.evidenceKind,
+          importance: draft.importance,
+          userConfirmed: draft.userConfirmed,
+          userPinned: draft.userPinned,
+          validUntil: draft.validUntil,
+          sources: draft.sources,
           relatedIds: List<String>.of(draft.relatedIds),
           migrationIds: migrationId == null
               ? const <String>[]
@@ -196,6 +244,7 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       if (index == -1) return null;
       final updated = all[index].copyWith(
         content: content,
+        revision: all[index].revision + 1,
         updatedAt: DateTime.now().toUtc(),
       );
       all[index] = updated;
@@ -372,6 +421,145 @@ class MemoryRepository extends JsonBlobStore<MemoryEntry> {
       }
       await writeAll(all);
       return orphanIds.length;
+    });
+  }
+
+  /// Appends deduplicated [sources] to [id], bumping revision when new evidence arrives.
+  Future<MemoryEntry?> addSources(
+    String id,
+    List<MemorySourceRef> sources, {
+    DateTime? validUntil,
+    MemoryImportance? importance,
+  }) {
+    if (sources.isEmpty && validUntil == null && importance == null) {
+      return Future.value(null);
+    }
+    return runExclusive(() async {
+      final all = await readAll();
+      final index = all.indexWhere((entry) => entry.id == id);
+      if (index == -1) return null;
+      final existing = all[index];
+      final merged = sources.isEmpty
+          ? existing.sources
+          : MemoryEntry.mergeSources(existing.sources, sources);
+      final sourcesChanged = merged.length != existing.sources.length;
+      final nextImportance =
+          importance != null && importance.index > existing.importance.index
+          ? importance
+          : existing.importance;
+      final nextValidUntil = validUntil ?? existing.validUntil;
+      if (!sourcesChanged &&
+          nextImportance == existing.importance &&
+          nextValidUntil == existing.validUntil) {
+        return existing;
+      }
+      final updated = existing.copyWith(
+        sources: merged,
+        importance: nextImportance,
+        validUntil: nextValidUntil,
+        revision: existing.revision + 1,
+        updatedAt: DateTime.now().toUtc(),
+      );
+      all[index] = updated;
+      await writeAll(all);
+      return updated;
+    });
+  }
+
+  /// Marks [oldId] archived and superseded by [newId]. Never alters protected entries
+  /// unless [allowProtected] is true.
+  Future<bool> markSuperseded(
+    String oldId,
+    String newId, {
+    bool allowProtected = false,
+  }) {
+    return runExclusive(() async {
+      final all = await readAll();
+      final index = all.indexWhere((entry) => entry.id == oldId);
+      if (index == -1) return false;
+      final existing = all[index];
+      if (!allowProtected && existing.isProtected) return false;
+      all[index] = existing.copyWith(
+        status: MemoryStatus.archived,
+        supersededBy: newId,
+        revision: existing.revision + 1,
+        updatedAt: DateTime.now().toUtc(),
+      );
+      _stripReverseRelatedIds(all, oldId);
+      await writeAll(all);
+      return true;
+    });
+  }
+
+  /// Updates user pin/confirmation flags and optional importance.
+  Future<MemoryEntry?> updatePinAndConfirmation(
+    String id, {
+    bool? userPinned,
+    bool? userConfirmed,
+    MemoryImportance? importance,
+  }) {
+    return runExclusive(() async {
+      final all = await readAll();
+      final index = all.indexWhere((entry) => entry.id == id);
+      if (index == -1) return null;
+      final updated = all[index].copyWith(
+        userPinned: userPinned,
+        userConfirmed: userConfirmed,
+        importance: importance,
+        revision: all[index].revision + 1,
+        updatedAt: DateTime.now().toUtc(),
+      );
+      all[index] = updated;
+      await writeAll(all);
+      return updated;
+    });
+  }
+
+  /// Strips source references belonging to a deleted [conversationId].
+  /// Auto-extracted non-protected entries that lose all their source evidence
+  /// are archived immediately; manual/confirmed/pinned entries stay intact.
+  /// Returns the set of entry IDs archived by this cleanup.
+  Future<Set<String>> removeConversationSources(String conversationId) {
+    return runExclusive(() async {
+      final all = await readAll();
+      final archivedIds = <String>{};
+      var changed = false;
+      final now = DateTime.now().toUtc();
+      for (var i = 0; i < all.length; i++) {
+        final entry = all[i];
+        if (!entry.sources.any((s) => s.conversationId == conversationId)) {
+          continue;
+        }
+        changed = true;
+        final remaining = entry.sources
+            .where((s) => s.conversationId != conversationId)
+            .toList(growable: false);
+        if (remaining.isEmpty &&
+            !entry.isProtected &&
+            entry.status == MemoryStatus.active &&
+            (entry.source == MemorySource.extracted ||
+                entry.source == MemorySource.distilled)) {
+          all[i] = entry.copyWith(
+            sources: const <MemorySourceRef>[],
+            status: MemoryStatus.archived,
+            revision: entry.revision + 1,
+            updatedAt: now,
+          );
+          archivedIds.add(entry.id);
+        } else {
+          all[i] = entry.copyWith(
+            sources: remaining,
+            revision: entry.revision + 1,
+          );
+        }
+      }
+      if (changed) {
+        for (final id in archivedIds) {
+          _stripReverseRelatedIds(all, id);
+        }
+        await writeAll(all);
+      }
+      return archivedIds;
     });
   }
 

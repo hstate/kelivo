@@ -6,7 +6,9 @@ import 'package:Kelivo/core/services/api/request_tool_declarations.dart';
 import 'package:Kelivo/core/services/search/search_service.dart'
     show defaultSearchService;
 import 'package:Kelivo/core/database/chat_database_repository.dart';
+import 'package:Kelivo/core/models/conversation.dart';
 import 'package:Kelivo/core/models/message_part.dart';
+import 'package:Kelivo/core/models/scheduled_task.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
 import 'package:Kelivo/features/home/controllers/chat_actions.dart';
 import 'dart:io';
@@ -84,6 +86,7 @@ void main() {
   late AppControlService service;
   late String aid;
   late BusinessTestHarness harness;
+  late Map<Type, Object> providers;
   var serial = 0;
   ToolCallPermission grant({bool full = false, String? callId}) =>
       ToolCallPermission(
@@ -124,7 +127,7 @@ void main() {
       tags.loaded,
     ]);
     aid = await assistants.addAssistant(name: 'Test assistant');
-    final providers = <Type, Object>{
+    providers = <Type, Object>{
       SettingsProvider: settings,
       WorldBookProvider: books,
       AssistantProvider: assistants,
@@ -375,6 +378,254 @@ void main() {
     await undo(changed);
     expect(current().toJson(), original);
   });
+  test(
+    'model assignments reject media-only models without changing chat',
+    () async {
+      const id = 'SiliconFlow';
+      await settings.setProviderConfig(
+        id,
+        settings
+            .getProviderConfig(id)
+            .copyWith(
+              enabled: true,
+              models: ['chat', 'picture', 'movie'],
+              modelOverrides: const {
+                'picture': {'type': 'image'},
+                'movie': {'type': 'video'},
+              },
+            ),
+      );
+      await settings.setCurrentModel(id, 'chat');
+      for (final command in [
+        'settings set default-model --model $id::picture',
+        'settings set default-model --title-model $id::movie',
+        'assistant set $aid --model $id::picture',
+      ]) {
+        final result = await run(command);
+        expect(data(result)['status'], 'error', reason: result.content);
+        expect(result.content, contains('chat model'));
+      }
+      expect(settings.currentModelKey, '$id::chat');
+      expect(settings.titleModelKey, isNull);
+      expect(assistants.getById(aid)!.chatModelId, isNull);
+    },
+  );
+
+  test(
+    'disabling a delegation model requires approval before clearing it',
+    () async {
+      const id = 'SiliconFlow';
+      await settings.setProviderConfig(
+        id,
+        settings
+            .getProviderConfig(id)
+            .copyWith(enabled: true, models: ['writer']),
+      );
+      const choice = (providerKey: id, modelId: 'writer');
+      await settings.setSubagentModels([choice]);
+      for (final command in [
+        'provider disable $id',
+        'provider models disable $id --model writer',
+      ]) {
+        final pending = run(command);
+        await pumpEventQueue(times: 100);
+        final approval = approvals.pendingRequests.single;
+        expect(approval.arguments['effects'], contains('subagentModels'));
+        expect(settings.subagentModels, [choice]);
+        if (command.startsWith('provider models')) {
+          approvals.approve(approval.toolCallId, conversationId: 'chat');
+          expect(data(await pending)['status'], 'done');
+          expect(settings.subagentModels, isEmpty);
+        } else {
+          approvals.deny(approval.toolCallId, conversationId: 'chat');
+          expect(data(await pending)['status'], 'denied');
+          expect(settings.subagentModels, [choice]);
+        }
+      }
+    },
+  );
+
+  test('undo can restore a picker-selected embedding model', () async {
+    const id = 'SiliconFlow';
+    await settings.setProviderConfig(
+      id,
+      settings
+          .getProviderConfig(id)
+          .copyWith(
+            enabled: true,
+            models: ['gpt-4o', 'embed'],
+            modelOverrides: const {
+              'embed': {'type': 'embedding'},
+            },
+          ),
+    );
+    await settings.setCurrentModel(id, 'embed');
+    await assistants.updateAssistant(
+      assistants
+          .getById(aid)!
+          .copyWith(chatModelProvider: id, chatModelId: 'embed'),
+    );
+    for (final target in ['settings set default-model', 'assistant set $aid']) {
+      final change = await run('$target --model $id::gpt-4o');
+      expect(data(change)['status'], 'done', reason: change.content);
+      expect(data(await run('$target --model $id::embed'))['status'], 'error');
+      await undo(change);
+    }
+    expect(settings.currentModelKey, '$id::embed');
+    expect(assistants.getById(aid)!.chatModelId, 'embed');
+  });
+
+  test(
+    'undo restores disabled generation and the original OCR switch',
+    () async {
+      const id = 'SiliconFlow';
+      await settings.setProviderConfig(
+        id,
+        settings
+            .getProviderConfig(id)
+            .copyWith(enabled: true, models: ['gpt-4o']),
+      );
+      await settings.disableTitleGeneration();
+      await settings.disableSuggestionGeneration();
+      for (final key in ['title', 'suggestion']) {
+        final applied = await run(
+          'settings set default-model --$key-model $id::gpt-4o',
+        );
+        expect(data(applied)['status'], 'done', reason: applied.content);
+        expect(
+          key == 'title'
+              ? settings.isTitleGenerationEnabled
+              : settings.isSuggestionGenerationEnabled,
+          isTrue,
+        );
+        await undo(applied);
+        expect(settings.titleModelKey, isNull);
+        expect(settings.suggestionModelKey, isNull);
+        expect(settings.isTitleGenerationEnabled, isFalse);
+        expect(settings.isSuggestionGenerationEnabled, isFalse);
+      }
+      await settings.setOcrModel(id, 'gpt-4o');
+      await settings.setOcrEnabled(true);
+      final cleared = await run('settings set default-model --ocr-model ""');
+      expect(settings.ocrActive, isFalse);
+      await undo(cleared);
+      expect(settings.ocrActive, isTrue);
+      expect(settings.ocrModelKey, '$id::gpt-4o');
+    },
+  );
+
+  test(
+    'assistant show exposes the eligible roster without granting access',
+    () async {
+      final helper = await assistants.addAssistant(name: 'Reviewer');
+      await assistants.updateAssistant(
+        assistants
+            .getById(helper)!
+            .copyWith(
+              availableAsSubagent: true,
+              subagentDescription: 'Check facts',
+            ),
+      );
+      await assistants.updateAssistant(
+        assistants
+            .getById(aid)!
+            .copyWith(
+              delegationEnabled: true,
+              delegateAssistantIds: [helper],
+              systemPrompt: 'x' * 25000,
+            ),
+      );
+      final info = await run('assistant show $aid');
+      expect(info.content, contains('"delegationEnabled":true'));
+      expect(info.content, contains('"general":'));
+      expect(info.content, contains('"Reviewer":"Check facts"'));
+      await assistants.updateAssistant(
+        assistants.getById(aid)!.copyWith(generalSubagentEnabled: false),
+      );
+      final specialists = await run('assistant show $aid');
+      expect(specialists.content, isNot(contains('"general":')));
+      expect(specialists.content, contains('"Reviewer":"Check facts"'));
+      Set<String> resolve(String domain, String name, String? parent) => {name};
+      final reads = AppCommand.access(
+        'kelivo assistant show $aid',
+        resolve: resolve,
+      );
+      final writes = AppCommand.access(
+        'kelivo assistant set $helper --name Editor',
+        resolve: resolve,
+      );
+      expect(reads.any((read) => writes.any(read.conflicts)), isTrue);
+      expect(
+        (await run('help subagent')).content,
+        contains('settings show subagent'),
+      );
+      for (final flag in [
+        'delegation-enabled',
+        'general-subagent-enabled',
+        'available-as-subagent',
+        'delegate-assistant-ids',
+      ]) {
+        expect(
+          data(await run('assistant set $aid --$flag true'))['status'],
+          'error',
+        );
+      }
+      expect(assistants.getById(aid)!.availableAsSubagent, isFalse);
+      await assistants.updateAssistant(
+        assistants.getById(helper)!.copyWith(availableAsSubagent: false),
+      );
+      expect(
+        (await run('assistant show $aid')).content,
+        contains('"subagents":{}'),
+      );
+    },
+  );
+
+  test(
+    'shared delegation limits validate, request increases, recheck and undo',
+    () async {
+      expect(
+        (await run('settings show subagent')).content,
+        contains('"concurrency":3'),
+      );
+      for (final flags in [
+        '--concurrency 0',
+        '--concurrency 9',
+        '--max-requests 0',
+        '--concurrency 2 --max-requests 10',
+        '--user-avatar false',
+      ]) {
+        expect(
+          data(await run('settings set subagent $flags'))['status'],
+          'error',
+        );
+      }
+      final reduced = await run('settings set subagent --max-requests 12');
+      expect(settings.subagentMaxRequests, 12);
+      await undo(reduced);
+      expect(settings.subagentMaxRequests, 40);
+      final pending = run('settings set subagent --concurrency 6');
+      await pumpEventQueue();
+      final request = approvals.pendingRequests.single;
+      expect(request.arguments['effects'], contains('subagentLimit'));
+      expect(request.arguments['detail'], 'concurrency: 3 → 6');
+      expect(settings.subagentConcurrency, 3);
+      await settings.setSubagentConcurrency(4);
+      approvals.approve(request.toolCallId, conversationId: 'chat');
+      expect((await pending).content, contains('target_changed'));
+      expect(settings.subagentConcurrency, 4);
+      final increase = run('settings set subagent --max-requests 50');
+      await pumpEventQueue();
+      approvals.approve(
+        approvals.pendingRequests.single.toolCallId,
+        conversationId: 'chat',
+      );
+      final changed = await increase;
+      expect(settings.subagentMaxRequests, 50);
+      await undo(changed);
+      expect(settings.subagentMaxRequests, 40);
+    },
+  );
 
   test(
     'assistant, prompt, injection, tag, model and service settings round-trip',
@@ -662,36 +913,377 @@ void main() {
     expect(await File('${temp.path}/leak.json').exists(), false);
   });
 
-  test(
-    'scheduled changes use approval and are persisted by the scheduler',
-    () async {
+  group('scheduled tasks', () {
+    late ChatService chat;
+    late ScheduledTasksService scheduler;
+    ScheduledTask task() => scheduler.tasks.single;
+    // configureDevice disposes the previous instance on each setup.
+    tearDownAll(() => scheduler.dispose());
+    setUp(() async {
       final previous = debugDefaultTargetPlatformOverride;
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       ScheduledTasksService.configureDevice(harness.preferences);
-      addTearDown(() {
-        ScheduledTasksService.instance.dispose();
+      scheduler = ScheduledTasksService.instance;
+      final root = await Directory.systemTemp.createTemp('kelivo-task-control');
+      final paths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _Paths(root.path);
+      final repo = ChatDatabaseRepository(harness.database);
+      chat = ChatService(existingRepository: repo);
+      providers[ChatService] = chat;
+      addTearDown(() async {
         debugDefaultTargetPlatformOverride = previous;
+        await chat.close();
+        PathProviderPlatform.instance = paths;
+        await root.delete(recursive: true);
       });
+      await repo.putConversation(
+        Conversation(id: 'chat', title: 'Caller', assistantId: aid),
+      );
+      await chat.init();
+      await scheduler.refresh();
+    });
+
+    Future<ClientToolResult> write(String command) async {
+      final result = await run('task $command', full: true);
+      expect(data(result)['status'], 'done', reason: result.content);
+      return result;
+    }
+
+    Future<String> question(String id, {String role = 'user'}) async =>
+        (await chat.addMessage(
+          conversationId: id,
+          role: role,
+          content: 'Original',
+        )).id;
+
+    Future<ToolApprovalRequest> approvalFor(
+      Future<ClientToolResult> operation,
+    ) async {
+      final ready = Completer<void>();
+      void listener() {
+        if (approvals.hasPending && !ready.isCompleted) ready.complete();
+      }
+
+      approvals.addListener(listener);
+      try {
+        if (!approvals.hasPending) await Future.any([operation, ready.future]);
+        return approvals.pendingRequests.single;
+      } finally {
+        approvals.removeListener(listener);
+      }
+    }
+
+    test('defaults to a new chat and can undo an approved creation', () async {
       final pending = run(
         'task add --name Brief --time 09:15 --prompt Hello --enabled false',
       );
-      await pumpEventQueue(times: 100);
-      if (!approvals.hasPending) {
-        await Future.any([
-          pending,
-          Future.delayed(const Duration(milliseconds: 50)),
-        ]);
-      }
-      final request = approvals.pendingRequests.single;
+      final request = await approvalFor(pending);
       expect(request.arguments['effects'], contains('schedule'));
       approvals.approve(request.toolCallId, conversationId: 'chat');
       final added = await pending;
       expect(data(added)['status'], 'done', reason: added.content);
-      expect(ScheduledTasksService.instance.tasks.single.timeLabel, '09:15');
+      expect(task().timeLabel, '09:15');
+      expect(task().mode, ScheduledTaskMode.newChat);
+      expect(task().conversationId, isNull);
       await undo(added);
       expect(ScheduledTasksService.instance.tasks, isEmpty);
-    },
-  );
+    });
+
+    test(
+      'followup binds the calling chat and reports the same target through approval, show and list',
+      () async {
+        final other = await chat.createConversation(assistantId: aid);
+        final pending = run(
+          'task add --name Brief --time 09:15 --prompt - --run-mode followup',
+          input: 'x' * 25000,
+        );
+        final approval = await approvalFor(pending);
+        expect(
+          approval.arguments['schedule'],
+          contains('"conversationId":"chat"'),
+        );
+        expect(approval.arguments['schedule'], contains('"mode":"followup"'));
+        expect(scheduler.tasks, isEmpty);
+        approvals.approve(approval.toolCallId, conversationId: 'chat');
+        final added = await pending;
+        expect(data(added)['status'], 'done', reason: added.content);
+        expect(task().conversationId, 'chat');
+        expect(task().mode, ScheduledTaskMode.followUp);
+        expect(
+          (await run('task show Brief')).content,
+          contains('"conversationId":"chat"'),
+        );
+        expect(
+          (await run('task list')).content,
+          contains('mode=followup conversationId=chat'),
+        );
+        await write('set Brief --target-chat ${other.id}');
+        await write('set Brief --time 10:00');
+        expect(task().conversationId, other.id);
+        final change = await write('set Brief --run-mode new');
+        expect(task().conversationId, isNull);
+        await undo(change);
+        expect(task().mode, ScheduledTaskMode.followUp);
+        expect(task().conversationId, other.id);
+        await write('set Brief --target-chat ""');
+        expect(task().conversationId, 'chat');
+      },
+    );
+
+    test('rerun needs no prompt to add, edit, disable or enable', () async {
+      final message = await question('chat');
+      await write(
+        'add --name Again --time 08:10 --run-mode rerun --target-message $message',
+      );
+      expect(task().mode, ScheduledTaskMode.regenerate);
+      expect(task().prompt, isEmpty);
+      await write('set Again --time 09:30');
+      await write('disable Again');
+      expect(task().enabled, isFalse);
+      await write('enable Again');
+      expect(task().enabled, isTrue);
+      expect(task().timeLabel, '09:30');
+      expect(task().messageId, message);
+      expect(
+        (await run('task list')).content,
+        contains('mode=rerun conversationId=chat messageId=$message'),
+      );
+      expect(
+        (await run('task show Again')).content,
+        contains('"messageId":"$message"'),
+      );
+      final changed = await write(
+        'set Again --run-mode followup --prompt Next',
+      );
+      expect(task().messageId, isNull);
+      await undo(changed);
+      expect(task().messageId, message);
+      expect(task().prompt, isEmpty);
+      final toNew = await write('set Again --run-mode new --prompt Fresh');
+      expect(task().conversationId, isNull);
+      expect(task().messageId, isNull);
+      await undo(toNew);
+      expect(task().conversationId, 'chat');
+      expect(task().messageId, message);
+    });
+
+    test(
+      'model, preparation, notification and unavailable options persist and undo together',
+      () async {
+        const id = 'SiliconFlow';
+        await settings.setProviderConfig(
+          id,
+          settings
+              .getProviderConfig(id)
+              .copyWith(
+                enabled: true,
+                models: ['writer', 'picture', 'off'],
+                disabledModels: {'off'},
+                modelOverrides: const {
+                  'picture': {'type': 'image'},
+                },
+              ),
+        );
+        await write(
+          'add --name Work --time 07:00 --prompt Today --model $id::writer '
+          '--allow-preparation true --unavailable-policy remind --notify true --show-preview false',
+        );
+        final original = task().toJson();
+        expect(task().modelProvider, id);
+        expect(task().modelId, 'writer');
+        expect(task().canPrepare, isTrue);
+        expect(task().unavailablePolicy, ScheduledTaskUnavailablePolicy.remind);
+        expect(task().notify, isTrue);
+        expect(task().showPreview, isFalse);
+        final edited = await write(
+          'set Work --model "" --allow-preparation false --unavailable-policy skip --notify false --show-preview true',
+        );
+        expect(task().modelProvider, isNull);
+        expect(task().modelId, isNull);
+        expect(task().canPrepare, isFalse);
+        expect(task().unavailablePolicy, ScheduledTaskUnavailablePolicy.skip);
+        expect(task().notify, isFalse);
+        expect(task().showPreview, isTrue);
+        await undo(edited);
+        expect(task().toJson(), original);
+        final message = await question('chat');
+        final rerun = await write(
+          'set Work --run-mode rerun --target-message $message',
+        );
+        expect(task().allowPreparation, isFalse);
+        expect(task().prompt, isEmpty);
+        await undo(rerun);
+        expect(task().toJson(), original);
+        for (final model in ['picture', 'off', 'missing']) {
+          expect(
+            data(
+              await run('task set Work --model $id::$model', full: true),
+            )['status'],
+            'error',
+          );
+        }
+        expect(task().toJson(), original);
+      },
+    );
+
+    test('rejects bad modes, invalid chats and unrelated messages', () async {
+      final other = await chat.createConversation(assistantId: aid);
+      final foreign = await chat.createConversation(assistantId: 'other');
+      final temporary = await chat.createDraftConversation(
+        assistantId: aid,
+        temporary: true,
+      );
+      final unrelated = await question(other.id);
+      final reply = await question('chat', role: 'assistant');
+      for (final flags in [
+        '--run-mode invalid',
+        '--run-mode new',
+        '--run-mode followup',
+        '--prompt Hello --target-chat chat',
+        '--prompt Hello --target-message $reply',
+        '--prompt Hello --unavailable-policy invalid',
+        '--prompt Hello --notify maybe',
+        for (final id in ['missing', foreign.id, temporary.id])
+          '--prompt Hello --run-mode followup --target-chat $id',
+        '--run-mode rerun',
+        '--run-mode rerun --target-message missing',
+        '--run-mode rerun --target-message $unrelated',
+        '--run-mode rerun --target-message $reply',
+        '--run-mode rerun --target-message $reply --allow-preparation true',
+      ]) {
+        final result = await run(
+          'task add --name Bad --time 09:00 $flags',
+          full: true,
+        );
+        expect(result.content, startsWith('invalid_arguments:'), reason: flags);
+      }
+      expect(scheduler.tasks, isEmpty);
+    });
+
+    test(
+      'rerun accepts only the user revision selected in the target chat',
+      () async {
+        final original = await question('chat');
+        await chat.addMessage(
+          conversationId: 'chat',
+          role: 'user',
+          content: 'Edited',
+          groupId: original,
+          version: 1,
+          selectVersion: true,
+        );
+        final command =
+            'add --name Again --time 12:00 --run-mode rerun --target-message $original';
+        final rejected = await run('task $command', full: true);
+        expect(data(rejected)['status'], 'error', reason: rejected.content);
+        expect(scheduler.tasks, isEmpty);
+        await chat.setSelectedVersion('chat', original, 0);
+        await write(command);
+        expect(task().messageId, original);
+      },
+    );
+
+    test('rerun respects the inclusive fixed context start', () async {
+      final before = await question('chat');
+      final start = await question('chat');
+      await chat.setConversationContextStart('chat', start);
+      const command =
+          'add --name Again --time 12:00 --run-mode rerun --target-message';
+      final rejected = await run('task $command $before', full: true);
+      expect(data(rejected)['status'], 'error', reason: rejected.content);
+      expect(scheduler.tasks, isEmpty);
+      await write('$command $start');
+      expect(task().messageId, start);
+    });
+
+    test('rerun target deleted while waiting for approval is rejected', () async {
+      final message = await question('chat');
+      final pending = run(
+        'task add --name Again --time 12:00 --run-mode rerun --target-message $message',
+      );
+      final request = await approvalFor(pending);
+      expect(request.arguments['schedule'], contains(message));
+      await chat.deleteMessage(message);
+      approvals.approve(request.toolCallId, conversationId: 'chat');
+      final failure = await pending;
+      expect(failure.content, contains('--target-message'));
+      expect(scheduler.tasks, isEmpty);
+    });
+
+    test(
+      'edits recheck an active target but missing targets can still be disabled and removed',
+      () async {
+        final other = await chat.createConversation(assistantId: aid);
+        final message = await question(other.id);
+        await write(
+          'add --name Again --time 08:00 --run-mode rerun --target-chat ${other.id} --target-message $message',
+        );
+        final pending = run('task set Again --time 09:00');
+        final request = await approvalFor(pending);
+        await chat.deleteMessage(message);
+        approvals.approve(request.toolCallId, conversationId: 'chat');
+        expect((await pending).content, contains('--target-message'));
+        expect(task().timeLabel, '08:00');
+        await write('disable Again');
+        expect(task().enabled, isFalse);
+        await write('remove Again');
+        expect(scheduler.tasks, isEmpty);
+      },
+    );
+
+    test(
+      'task model changes are ordered against disabling the same model and rechecked after approval',
+      () async {
+        const id = 'SiliconFlow';
+        final config = settings
+            .getProviderConfig(id)
+            .copyWith(enabled: true, models: ['writer', 'other']);
+        await settings.setProviderConfig(id, config);
+        const command =
+            'task add --name Brief --time 08:00 --prompt Hello --model $id::writer';
+        bool conflicts(String taskCommand, String change) {
+          final reads = AppCommand.access(
+            'kelivo $taskCommand',
+            resolve: service.schedulingNames,
+          );
+          return AppCommand.access(
+            'kelivo provider $change',
+            resolve: service.schedulingNames,
+          ).any((write) => reads.any(write.conflicts));
+        }
+
+        const disableModel = 'models disable $id --model writer';
+        expect(conflicts(command, disableModel), isTrue);
+        expect(conflicts(command, 'models disable $id --model other'), isFalse);
+        expect(conflicts('task enable Brief', 'enable $id'), isTrue);
+        expect(conflicts('task set Brief --time 10:00', disableModel), isTrue);
+        expect(conflicts('task disable Brief', disableModel), isFalse);
+        expect(conflicts('task set Brief --model ""', disableModel), isFalse);
+        final pending = run(command);
+        final request = await approvalFor(pending);
+        await settings.setProviderConfig(
+          id,
+          config.copyWith(disabledModels: {'writer'}),
+        );
+        approvals.approve(request.toolCallId, conversationId: 'chat');
+        expect((await pending).content, contains('enabled provider and model'));
+        expect(scheduler.tasks, isEmpty);
+        await settings.setProviderConfig(id, config);
+        await write(
+          'add --name Brief --time 08:00 --prompt Hello --model $id::writer --enabled false',
+        );
+        final enable = run('task enable Brief');
+        final approval = await approvalFor(enable);
+        await settings.setProviderConfig(
+          id,
+          config.copyWith(disabledModels: {'writer'}),
+        );
+        approvals.approve(approval.toolCallId, conversationId: 'chat');
+        expect((await enable).content, contains('enabled provider and model'));
+        expect(task().enabled, isFalse);
+      },
+    );
+  });
 
   test(
     'current conversation context pages, failed requests and body redaction',

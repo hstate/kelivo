@@ -37,6 +37,7 @@ import '../../home/widgets/assistant_avatar.dart';
 import '../../model/widgets/model_select_sheet.dart';
 import '../../../core/models/assistant.dart';
 import '../widgets/assistant_reasoning_picker.dart';
+import '../widgets/image_tool_settings.dart';
 import '../../chat/widgets/reasoning_level_sheet.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/conversation.dart';
@@ -51,16 +52,18 @@ import '../../../core/providers/memory_provider_v2.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/media/media_models.dart';
 import '../../../core/services/chat/chat_service.dart';
-import '../../../core/services/memory/memory_gatekeeper.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
 import '../../settings/pages/memory_settings_page.dart';
+import '../../settings/pages/recent_activity_page.dart';
 import '../../settings/widgets/memory_ui.dart';
+import '../../settings/widgets/user_knowledge_section.dart';
 import '../../../shared/widgets/tip_icon.dart';
 import '../../../core/services/haptics.dart';
 import '../../../desktop/desktop_context_menu.dart';
 import '../../../desktop/setting/memory_dialogs.dart';
 import '../../../desktop/widgets/desktop_select_dropdown.dart';
 import '../../home/services/local_tool_toggle.dart';
+import '../../home/services/local_tool_labels.dart';
 import '../../home/services/local_tools_service.dart';
 import '../../../core/models/health_data_type.dart';
 import '../../../icons/lucide_adapter.dart';
@@ -1139,6 +1142,7 @@ class _InputRow extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: controller,
+                  textCapitalization: TextCapitalization.sentences,
                   onChanged: onChanged,
                   decoration: InputDecoration(
                     border: InputBorder.none,
@@ -1938,6 +1942,7 @@ class _DesktopAssistantBasicPaneState
                 },
                 child: TextField(
                   controller: _nameCtrl,
+                  textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     labelText: l10n.assistantEditAssistantNameLabel,

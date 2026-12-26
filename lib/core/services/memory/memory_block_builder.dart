@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import '../../models/adaptive_memory.dart';
 import '../../models/memory_entry.dart';
 import '../../models/user_profile_field.dart';
 import 'memory_prompts.dart';
+import 'recent_continuity_service.dart';
 
 /// Pure serialization for memory / profile injection blocks (§7.2–§7.5, §13.5).
 ///
@@ -112,6 +114,143 @@ abstract final class MemoryBlockBuilder {
     return out.toString();
   }
 
+  static String buildUserKnowledgeBlock({
+    UserKnowledgeSnapshot? global,
+    UserKnowledgeSnapshot? assistant,
+    required MemoryPromptLang lang,
+  }) {
+    final out = StringBuffer();
+    for (final key in KnowledgeSectionKey.values) {
+      final globalClaims =
+          global?.sections
+              .where((s) => s.key == key)
+              .expand((s) => s.claims)
+              .toList(growable: false) ??
+          const <KnowledgeClaim>[];
+      final assistantClaims =
+          assistant?.sections
+              .where((s) => s.key == key)
+              .expand((s) => s.claims)
+              .toList(growable: false) ??
+          const <KnowledgeClaim>[];
+      if (globalClaims.isEmpty && assistantClaims.isEmpty) continue;
+      out.writeln('<section key="${key.wireName}">');
+      void writeClaim(KnowledgeClaim c, {required bool isAssistant}) {
+        final marker = isAssistant ? '(assistant) ' : '';
+        final qualifier = <String>[
+          if (c.when != null && c.when!.trim().isNotEmpty)
+            'when: ${flatten(escape(c.when!))}',
+          if (c.exceptions.isNotEmpty)
+            'except: ${c.exceptions.map((e) => flatten(escape(e))).join('; ')}',
+        ];
+        final suffix = qualifier.isEmpty ? '' : ' (${qualifier.join(', ')})';
+        out.writeln('- $marker${flatten(escape(c.text))}$suffix');
+      }
+
+      for (final c in globalClaims) {
+        writeClaim(c, isAssistant: false);
+      }
+      for (final c in assistantClaims) {
+        writeClaim(c, isAssistant: true);
+      }
+      out.writeln('</section>');
+    }
+    if (out.isEmpty) return '';
+    return '<user_knowledge>\n$out</user_knowledge>\n';
+  }
+
+  static String buildActiveContextBlock({
+    required List<ActiveContextItem> items,
+    required MemoryPromptLang lang,
+  }) {
+    if (items.isEmpty) return '';
+    final out = StringBuffer('<active_context>\n');
+    for (final item in items) {
+      out.writeln(
+        '<topic status="${escapeAttr(item.status.name)}">${flatten(escape(item.topic))}: '
+        '${flatten(escape(item.description))}',
+      );
+      if (item.currentState != null && item.currentState!.trim().isNotEmpty) {
+        out.writeln('State: ${flatten(escape(item.currentState!))}');
+      }
+      if (item.decisions.isNotEmpty) {
+        out.writeln(
+          'Decisions: ${item.decisions.map((d) => flatten(escape(d))).join('; ')}',
+        );
+      }
+      if (item.openQuestions.isNotEmpty) {
+        out.writeln(
+          'Open: ${item.openQuestions.map((q) => flatten(escape(q))).join('; ')}',
+        );
+      }
+      out.writeln('</topic>');
+    }
+    out.writeln('</active_context>');
+    return out.toString();
+  }
+
+  static String buildUserInstructionsBlock({
+    required List<MemoryEntry> instructions,
+    required MemoryPromptLang lang,
+  }) {
+    if (instructions.isEmpty) return '';
+    final out = StringBuffer('<user_instructions>\n');
+    for (final e in instructions) {
+      final marker = e.scope == MemoryScope.assistant ? '(assistant) ' : '';
+      out.writeln(
+        '- [${fmtDate(e.updatedAt)}] $marker${flatten(escape(e.content))}',
+      );
+    }
+    out.writeln('</user_instructions>');
+    return out.toString();
+  }
+
+  static String buildRecentActivityBlock({
+    required List<ContinuityItem> items,
+    required MemoryPromptLang lang,
+  }) {
+    if (items.isEmpty) return '';
+    final out = StringBuffer('<recent_activity>\n');
+    for (final item in items) {
+      out.writeln(
+        '- [${fmtDate(item.updatedAt)}] ${flatten(escape(item.topic))}'
+        '${item.currentTask != null && item.currentTask!.isNotEmpty ? ' — ${flatten(escape(item.currentTask!))}' : ''}',
+      );
+      if (item.decisions.isNotEmpty) {
+        out.writeln(
+          '  Decisions: ${item.decisions.map((d) => flatten(escape(d))).join('; ')}',
+        );
+      }
+      if (item.openQuestions.isNotEmpty) {
+        out.writeln(
+          '  Open: ${item.openQuestions.map((q) => flatten(escape(q))).join('; ')}',
+        );
+      }
+      for (final snippet in item.recentSnippets) {
+        out.writeln('  > ${flatten(escape(snippet))}');
+      }
+    }
+    out.writeln('</recent_activity>');
+    return out.toString();
+  }
+
+  static String buildRelevantMemoriesBlock({
+    required List<MemoryEntry> entries,
+    required MemoryPromptLang lang,
+  }) {
+    if (entries.isEmpty) return '';
+    final out = StringBuffer('<relevant_memories>\n');
+    for (final e in entries) {
+      final marker = e.scope == MemoryScope.assistant ? '(assistant) ' : '';
+      out.writeln(
+        '- [${fmtDate(e.updatedAt)} | ${MemoryEntry.typeToString(e.type)}] '
+        '$marker${flatten(escape(e.content))}',
+      );
+    }
+    out.writeln('</relevant_memories>');
+    return out.toString();
+  }
+
   /// SHA-256 of `profileBlock + memoryBlock`, hex, first 16 chars (§7.4).
   static String hashBlocks(String profileBlock, String memoryBlock) {
     final digest = sha256.convert(utf8.encode(profileBlock + memoryBlock));
@@ -215,9 +354,22 @@ abstract final class MemoryBlockBuilder {
     if (!payload.startsWith('<user_profile', start)) return null;
     // Profile values are escaped. The next memory block is also a safe
     // boundary when a native input was truncated through the closing tag.
-    final end =
-        _consumeProfileBlock(payload, start) ??
-        payload.indexOf('<user_memory type="', start);
+    var end = _consumeProfileBlock(payload, start);
+    if (end == null) {
+      var earliest = -1;
+      for (final marker in const [
+        '<user_memory type="',
+        '<user_knowledge>',
+        '<active_context>',
+        '<user_instructions>',
+      ]) {
+        final idx = payload.indexOf(marker, start);
+        if (idx >= 0 && (earliest < 0 || idx < earliest)) {
+          earliest = idx;
+        }
+      }
+      end = earliest;
+    }
     return (start: start, end: end);
   }
 
@@ -234,6 +386,10 @@ abstract final class MemoryBlockBuilder {
   }
 
   static int? _endOfFullPrefix(String payload) {
+    return _endOfLegacyFullPrefix(payload) ?? _endOfAdaptiveFullPrefix(payload);
+  }
+
+  static int? _endOfLegacyFullPrefix(String payload) {
     final intro = _leadingIntro(payload, update: false);
     if (intro == null) return null;
     var cursor = intro.length;
@@ -248,6 +404,48 @@ abstract final class MemoryBlockBuilder {
     }
     if (payload.startsWith('\n', cursor)) cursor++;
     return cursor;
+  }
+
+  static int? _endOfAdaptiveFullPrefix(String payload) {
+    final intro = _leadingIntro(payload, update: false);
+    if (intro == null) return null;
+    var cursor = intro.length;
+    if (payload.startsWith('\n', cursor)) cursor++;
+
+    var consumedAny = false;
+    final profileEnd = _consumeProfileBlock(payload, cursor);
+    if (profileEnd != null) {
+      cursor = profileEnd;
+      consumedAny = true;
+    }
+    var consumedAdaptive = false;
+    for (final tag in const [
+      'user_knowledge',
+      'active_context',
+      'user_instructions',
+    ]) {
+      final next = _consumeTaggedBlock(payload, cursor, tag);
+      if (next != null) {
+        cursor = next;
+        consumedAny = true;
+        consumedAdaptive = true;
+      }
+    }
+    // Require at least one adaptive tag so plain legacy prefixes do not match.
+    if (!consumedAny || !consumedAdaptive) return null;
+    if (payload.startsWith('\n', cursor)) cursor++;
+    return cursor;
+  }
+
+  static int? _consumeTaggedBlock(String payload, int start, String tag) {
+    final open = '<$tag>';
+    final close = '</$tag>';
+    if (!payload.startsWith(open, start)) return null;
+    final closeAt = payload.indexOf(close, start + open.length);
+    if (closeAt < 0) return null;
+    var end = closeAt + close.length;
+    if (payload.startsWith('\n', end)) end++;
+    return end;
   }
 
   static String? _leadingIntro(String payload, {required bool update}) {

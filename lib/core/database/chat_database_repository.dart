@@ -57,9 +57,11 @@ import '../models/tool_event_snapshot.dart';
 import '../utils/multimodal_input_utils.dart';
 import '../../utils/sandbox_path_resolver.dart';
 import '../../utils/kelivo_file_uri.dart';
+import '../models/adaptive_memory.dart';
 import '../models/memory_entry.dart';
 import '../models/user_profile_field.dart';
 import 'app_database.dart';
+import 'attachment_lookup_index.dart';
 import 'media_repository.dart';
 import 'usage_ledger_repository.dart';
 import 'empty_database_recovery_guard.dart';
@@ -486,6 +488,9 @@ class ChatDatabaseRepository {
       database.execute('PRAGMA foreign_keys = OFF;');
       database.execute('BEGIN IMMEDIATE;');
       try {
+        for (final sql in AttachmentLookupIndex.discardStatements) {
+          database.execute(sql);
+        }
         for (final sql in MessageTimelineIndex.discardStatements) {
           database.execute(sql);
         }
@@ -1047,6 +1052,9 @@ class ChatDatabaseRepository {
       }
       database.execute('BEGIN IMMEDIATE;');
       try {
+        for (final sql in AttachmentLookupIndex.discardStatements) {
+          database.execute(sql);
+        }
         for (final sql in MessageTimelineIndex.discardStatements) {
           database.execute(sql);
         }
@@ -6818,17 +6826,36 @@ WHERE g.conversation_id=? AND g.anchor_order>?
               WHERE id=?""",
               [parent, origin, origin, targetId],
             );
-            if (remapWholeConversation) {
+            if (remapWholeConversation || parent != sourceParent) {
               final row = await _db
                   .customSelect(
-                    r"SELECT json_extract(extras_json,'$.subagent.lastMessage') AS id FROM conversation_rows WHERE id=?",
+                    r"""SELECT json_extract(extras_json,'$.subagent.lastMessage') AS lastMessage,
+                      json_extract(extras_json,'$.subagent.originalReport.lastMessage') AS original,
+                      json_extract(extras_json,'$.subagent.resumeReport.lastMessage') AS resumed,
+                      json_extract(extras_json,'$.subagent.resume.message') AS anchor
+                    FROM conversation_rows WHERE id=?""",
                     variables: [Variable<String>(targetId)],
                   )
                   .getSingle();
-              if (messageIdMap[row.data['id']] case final String last) {
+              for (final (key, path) in const [
+                ('lastMessage', r'$.subagent.lastMessage'),
+                ('original', r'$.subagent.originalReport.lastMessage'),
+                ('resumed', r'$.subagent.resumeReport.lastMessage'),
+              ]) {
+                final last = messageIdMap[row.data[key]];
+                if (last == null || last == row.data[key]) continue;
                 await _db.customStatement(
-                  r"UPDATE conversation_rows SET extras_json=json_set(extras_json,'$.subagent.lastMessage',?) WHERE id=?",
-                  [last, targetId],
+                  'UPDATE conversation_rows SET extras_json=json_set(extras_json,?,?) WHERE id=?',
+                  [path, last, targetId],
+                );
+              }
+              if (mappedIds[row.data['anchor']] case final String anchor) {
+                await _db.customStatement(
+                  r"""UPDATE conversation_rows SET extras_json=json_set(extras_json,
+                    '$.subagent.resume.message',?,
+                    '$.subagent.resume.group',(SELECT COALESCE(group_id,id) FROM message_rows WHERE id=?))
+                    WHERE id=?""",
+                  [anchor, anchor, targetId],
                 );
               }
             }
@@ -8365,6 +8392,10 @@ WHERE g.conversation_id=? AND g.anchor_order>?
               row.ownerId.equals(id),
         ))
         .go();
+    await (_db.delete(_db.extensionEntityRows)..where(
+          (row) => row.kind.equals('recent_activity') & row.id.equals(id),
+        ))
+        .go();
     final now = DateTime.now().toUtc();
     await _db
         .into(_db.tombstoneRows)
@@ -8698,7 +8729,7 @@ FROM json_each(?2) s WHERE NOT EXISTS (
   Future<void> _clearChatRows() async {
     genUiStates.invalidateAfterCommit(all: true);
     await _db.customUpdate(
-      "DELETE FROM extension_entity_rows WHERE kind IN ('$_mergeLinksReceipt','composerDraft','composerNewEntry','composerPrivateFile','composerPublishedFile','conversationContext','contextCompressionTask','conversationImageContext','conversationCompression','messageFavorite')",
+      "DELETE FROM extension_entity_rows WHERE kind IN ('$_mergeLinksReceipt','composerDraft','composerNewEntry','composerPrivateFile','composerPublishedFile','conversationContext','contextCompressionTask','conversationImageContext','conversationCompression','messageFavorite','recent_activity')",
       updates: {_db.extensionEntityRows},
       updateKind: UpdateKind.delete,
     );
@@ -8708,9 +8739,13 @@ FROM json_each(?2) s WHERE NOT EXISTS (
     // A bulk reset replaces the whole local state; stale tombstones would
     // otherwise mark freshly imported conversations as deleted elsewhere.
     await _db.delete(_db.tombstoneRows).go();
-    await (_db.delete(
-      _db.chatStorageMetaRows,
-    )..where((t) => t.key.equals(ChatStorageMetaKeys.activeStreamingIds))).go();
+    await (_db.delete(_db.chatStorageMetaRows)..where(
+          (t) => t.key.isIn([
+            ChatStorageMetaKeys.activeStreamingIds,
+            ChatStorageMetaKeys.memoryJobs,
+          ]),
+        ))
+        .go();
   }
 
   Future<List<Map<String, dynamic>>> getToolEvents(String messageId) async {
@@ -9999,6 +10034,104 @@ FROM json_each(?2) s WHERE NOT EXISTS (
     ),
   );
 
+  /// Read synthesized global and assistant knowledge snapshots directly from
+  /// `extension_entity_rows`. Malformed payloads are ignored fail-open.
+  Future<({UserKnowledgeSnapshot? global, UserKnowledgeSnapshot? assistant})>
+  readUserKnowledgeSnapshots({required String? assistantId}) async {
+    final hasAssistant = assistantId != null && assistantId.isNotEmpty;
+    final ids = <String>['global', if (hasAssistant) 'assistant:$assistantId'];
+    final placeholders = List.filled(ids.length, '?').join(',');
+    final rows = await _db
+        .customSelect(
+          'SELECT id, payload FROM extension_entity_rows '
+          'WHERE kind = ? AND id IN ($placeholders);',
+          variables: [
+            Variable<String>(BusinessEntityKind.userKnowledge.extensionKind!),
+            for (final id in ids) Variable<String>(id),
+          ],
+          readsFrom: {_db.extensionEntityRows},
+        )
+        .get();
+    UserKnowledgeSnapshot? global;
+    UserKnowledgeSnapshot? assistant;
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      try {
+        final decoded = jsonDecode(row.read<String>('payload'));
+        if (decoded is! Map) continue;
+        final snap = UserKnowledgeSnapshot.fromPayload(
+          decoded.cast<String, dynamic>(),
+        );
+        if (id == 'global') {
+          global = snap;
+        } else {
+          assistant = snap;
+        }
+      } catch (_) {}
+    }
+    return (global: global, assistant: assistant);
+  }
+
+  /// Read stored [RecentActivity] rows for [assistantId], newest first.
+  Future<List<RecentActivity>> readRecentActivities({
+    required String assistantId,
+    bool includeDismissed = false,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT payload FROM extension_entity_rows WHERE kind = ?;',
+          variables: [
+            Variable<String>(BusinessEntityKind.recentActivity.extensionKind!),
+          ],
+          readsFrom: {_db.extensionEntityRows},
+        )
+        .get();
+    final items = <RecentActivity>[];
+    for (final row in rows) {
+      try {
+        final decoded = jsonDecode(row.read<String>('payload'));
+        if (decoded is! Map) continue;
+        final act = RecentActivity.fromPayload(decoded.cast<String, dynamic>());
+        final matchesTombstone =
+            includeDismissed && act.dismissed && act.assistantId.isEmpty;
+        if (act.assistantId != assistantId && !matchesTombstone) continue;
+        if (!includeDismissed && act.dismissed) continue;
+        items.add(act);
+      } catch (_) {}
+    }
+    items.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return items;
+  }
+
+  /// Consistent transactional read of profile fields, visible memories, and
+  /// synthesized knowledge snapshots for adaptive prompt composition.
+  Future<
+    ({
+      List<UserProfileField> profile,
+      List<MemoryEntry> memories,
+      UserKnowledgeSnapshot? globalKnowledge,
+      UserKnowledgeSnapshot? assistantKnowledge,
+    })
+  >
+  readAdaptiveSnapshotData({
+    required String assistantId,
+    required bool includeUserProfile,
+  }) => _db.transaction(() async {
+    final profile = includeUserProfile
+        ? await readProfileFields()
+        : const <UserProfileField>[];
+    final memories = await queryVisibleMemories(assistantId: assistantId);
+    final knowledge = await readUserKnowledgeSnapshots(
+      assistantId: assistantId,
+    );
+    return (
+      profile: profile,
+      memories: memories,
+      globalKnowledge: knowledge.global,
+      assistantKnowledge: knowledge.assistant,
+    );
+  });
+
   /// Visible memories for [assistantId]: `status='active'` (unless
   /// [includeArchived]) and `(scope='global' OR (scope='assistant' AND
   /// assistant_id = :aid))`. When [assistantId] is null, only global rows
@@ -10062,6 +10195,324 @@ FROM json_each(?2) s WHERE NOT EXISTS (
     for (final row in rows) {
       final type = MemoryEntry.typeFromString(row.read<String>('type'));
       result[type] = row.read<int>('count');
+    }
+    return result;
+  }
+
+  Future<String?> readStorageMeta(String key) async {
+    final row = await (_db.select(
+      _db.chatStorageMetaRows,
+    )..where((t) => t.key.equals(key))).getSingleOrNull();
+    return row?.value;
+  }
+
+  Future<void> writeStorageMeta(String key, String value) async {
+    await _db
+        .into(_db.chatStorageMetaRows)
+        .insertOnConflictUpdate(
+          ChatStorageMetaRowsCompanion.insert(key: key, value: value),
+        );
+  }
+
+  /// Forward-reading memory window strictly after [watermark] (raw revision index).
+  ///
+  /// Returns `null` while any message in [conversationId] is actively streaming.
+  /// Stops cleanly at [maxMessages] or [maxChars] without jumping past unread
+  /// messages at the tail, returning `hasMore: true` when additional messages remain.
+  Future<
+    ({
+      List<
+        ({
+          String id,
+          String role,
+          String text,
+          DateTime timestamp,
+          int position,
+        })
+      >
+      messages,
+      int startOrder,
+      int endOrder,
+      bool hasMore,
+      int assistantTurns,
+    })?
+  >
+  readAdaptiveMemoryWindow(
+    String conversationId, {
+    required int watermark,
+    required int minAssistantTurns,
+    int maxMessages = 16,
+    int maxChars = 8000,
+    int maxMessageChars = 2400,
+  }) async {
+    await _timelineIndex.ensureConversation(conversationId);
+    return _db.transaction(() async {
+      final streaming = await _db
+          .customSelect(
+            'SELECT 1 FROM message_rows INDEXED BY idx_message_rows_streaming '
+            'WHERE is_streaming = 1 AND conversation_id = ? LIMIT 1',
+            variables: [Variable<String>(conversationId)],
+          )
+          .getSingleOrNull();
+      if (streaming != null) return null;
+
+      const empty = (
+        messages:
+            <
+              ({
+                String id,
+                String role,
+                String text,
+                DateTime timestamp,
+                int position,
+              })
+            >[],
+        startOrder: -1,
+        endOrder: -1,
+        hasMore: false,
+        assistantTurns: 0,
+      );
+      final total = await _indexedMessageCount(conversationId);
+      final pending = total - watermark - 1;
+      if (pending <= 0) return empty;
+
+      const groups = '''
+JOIN timeline_group_rows g ON g.conversation_id = ?1 AND g.group_id = COALESCE(m.group_id, m.id)
+LEFT JOIN timeline_selection_rows s ON s.conversation_id = g.conversation_id AND s.group_id = g.group_id''';
+      final selected =
+          '(g.version_count = 1 OR m.id = ${MessageTimelineIndex.selectedRevision('g')})';
+
+      final suffixRows = await _db
+          .customSelect(
+            '''
+WITH tail AS (
+  SELECT id, role, group_id, message_order, timestamp
+  FROM message_rows WHERE conversation_id = ?1
+  ORDER BY message_order DESC LIMIT ?2
+), numbered AS (
+  SELECT tail.*, ?3 - ROW_NUMBER() OVER (ORDER BY message_order DESC) AS position
+  FROM tail
+)
+SELECT m.id, m.role, m.timestamp, m.position
+FROM numbered m $groups
+WHERE $selected AND m.role IN ('user', 'assistant')
+ORDER BY m.position ASC
+''',
+            variables: [
+              Variable<String>(conversationId),
+              Variable<int>(pending),
+              Variable<int>(total),
+            ],
+          )
+          .get();
+
+      if (suffixRows.isEmpty) {
+        return (
+          messages: empty.messages,
+          startOrder: watermark + 1,
+          endOrder: total - 1,
+          hasMore: false,
+          assistantTurns: 0,
+        );
+      }
+
+      var assistantTurns = 0;
+      for (final row in suffixRows) {
+        if (row.read<String>('role') == 'assistant') assistantTurns++;
+      }
+      if (assistantTurns < minAssistantTurns) {
+        return (
+          messages: empty.messages,
+          startOrder: -1,
+          endOrder: -1,
+          hasMore: false,
+          assistantTurns: assistantTurns,
+        );
+      }
+
+      final candidateIds = [
+        for (final row in suffixRows.take(maxMessages)) row.read<String>('id'),
+      ];
+      final texts = await getMessageTexts(
+        candidateIds,
+        trimmedPrefixLength: maxMessageChars + 1,
+      );
+      final textById = <String, String>{
+        for (final item in texts) item.id: item.text.trim(),
+      };
+
+      final picked =
+          <
+            ({
+              String id,
+              String role,
+              String text,
+              DateTime timestamp,
+              int position,
+            })
+          >[];
+      var chars = 0;
+      var lastIndex = -1;
+      for (
+        var i = 0;
+        i < suffixRows.length && picked.length < maxMessages;
+        i++
+      ) {
+        final row = suffixRows[i];
+        final id = row.read<String>('id');
+        var text = textById[id] ?? '';
+        if (text.length > maxMessageChars) {
+          text =
+              '${text.substring(0, utf16SafeHeadEnd(text, maxMessageChars))}…';
+        }
+        final nextLen = text.length + 16;
+        if (picked.isNotEmpty && chars + nextLen > maxChars) break;
+        picked.add((
+          id: id,
+          role: row.read<String>('role'),
+          text: text,
+          timestamp: DateTime.fromMicrosecondsSinceEpoch(
+            row.read<int>('timestamp'),
+            isUtc: true,
+          ),
+          position: row.read<int>('position'),
+        ));
+        chars += nextLen;
+        lastIndex = i;
+      }
+
+      final hasMore = lastIndex < suffixRows.length - 1;
+      final endOrder = hasMore ? picked.last.position : total - 1;
+      return (
+        messages: picked,
+        startOrder: picked.first.position,
+        endOrder: endOrder,
+        hasMore: hasMore,
+        assistantTurns: assistantTurns,
+      );
+    });
+  }
+
+  /// Fast 0-LLM lookup of recent non-subagent conversations for cross-session
+  /// continuity. Returns newest first with up to [maxUserMessagesPerConversation]
+  /// sanitized text snippets from each conversation.
+  Future<
+    List<
+      ({
+        String id,
+        String title,
+        String? assistantId,
+        DateTime updatedAt,
+        List<({String id, String text, DateTime timestamp})> userMessages,
+      })
+    >
+  >
+  readRecentConversationsForContinuity({
+    required String? assistantId,
+    required String excludeConversationId,
+    required DateTime since,
+    int maxConversations = 5,
+    int maxUserMessagesPerConversation = 2,
+    int maxCharsPerMessage = 300,
+  }) async {
+    if (maxConversations <= 0 || maxUserMessagesPerConversation <= 0) {
+      return const [];
+    }
+    final sinceMicros = since.toUtc().microsecondsSinceEpoch;
+    final hasAssistant = assistantId != null && assistantId.isNotEmpty;
+    final assistantClause = hasAssistant ? 'AND assistant_id = ?3' : '';
+    final limitParam = hasAssistant ? '?4' : '?3';
+    final variables = <Variable<Object>>[
+      Variable<String>(excludeConversationId),
+      Variable<int>(sinceMicros),
+      if (hasAssistant) Variable<String>(assistantId),
+      Variable<int>(maxConversations),
+    ];
+    final convRows = await _db
+        .customSelect(
+          '''
+SELECT id, title, assistant_id, updated_at
+FROM conversation_rows
+WHERE id != ?1
+  AND updated_at >= ?2
+  $assistantClause
+  AND (CASE WHEN json_valid(extras_json) THEN json_extract(extras_json, '\$.subagent') END) IS NULL
+ORDER BY updated_at DESC, id ASC
+LIMIT $limitParam
+''',
+          variables: variables,
+          readsFrom: {_db.conversationRows},
+        )
+        .get();
+    if (convRows.isEmpty) return const [];
+
+    final result =
+        <
+          ({
+            String id,
+            String title,
+            String? assistantId,
+            DateTime updatedAt,
+            List<({String id, String text, DateTime timestamp})> userMessages,
+          })
+        >[];
+    for (final conv in convRows) {
+      final convId = conv.read<String>('id');
+      await _timelineIndex.ensureConversation(convId);
+      final msgRows = await _db
+          .customSelect(
+            '''
+SELECT m.id, m.timestamp
+FROM message_rows m
+JOIN timeline_group_rows g ON g.conversation_id = ?1 AND g.group_id = COALESCE(m.group_id, m.id)
+LEFT JOIN timeline_selection_rows s ON s.conversation_id = g.conversation_id AND s.group_id = g.group_id
+WHERE m.conversation_id = ?1
+  AND m.role = 'user'
+  AND (g.version_count = 1 OR m.id = ${MessageTimelineIndex.selectedRevision('g')})
+ORDER BY m.message_order DESC
+LIMIT ?2
+''',
+            variables: [
+              Variable<String>(convId),
+              Variable<int>(maxUserMessagesPerConversation),
+            ],
+            readsFrom: {_db.messageRows},
+          )
+          .get();
+      final ids = [for (final r in msgRows) r.read<String>('id')];
+      final texts = await getMessageTexts(
+        ids,
+        trimmedPrefixLength: maxCharsPerMessage + 1,
+      );
+      final textById = <String, String>{
+        for (final t in texts) t.id: t.text.trim(),
+      };
+      final userMessages = <({String id, String text, DateTime timestamp})>[];
+      for (final r in msgRows.reversed) {
+        final id = r.read<String>('id');
+        final text = textById[id] ?? '';
+        if (text.isEmpty) continue;
+        userMessages.add((
+          id: id,
+          text: text.length > maxCharsPerMessage
+              ? '${text.substring(0, utf16SafeHeadEnd(text, maxCharsPerMessage))}…'
+              : text,
+          timestamp: DateTime.fromMicrosecondsSinceEpoch(
+            r.read<int>('timestamp'),
+            isUtc: true,
+          ),
+        ));
+      }
+      result.add((
+        id: convId,
+        title: conv.read<String>('title'),
+        assistantId: conv.readNullable<String>('assistant_id'),
+        updatedAt: DateTime.fromMicrosecondsSinceEpoch(
+          conv.read<int>('updated_at'),
+          isUtc: true,
+        ),
+        userMessages: userMessages,
+      ));
     }
     return result;
   }
@@ -10750,6 +11201,7 @@ class ChatStorageMetaKeys {
   static const sandboxPathVersion = 'sandbox_path_migration_version';
   static const pendingImageCopies = 'pending_chat_image_copies_v1';
   static const pendingImageRemoval = 'pending_chat_image_removal_v1';
+  static const memoryJobs = 'memory_jobs_v1';
   static const assetReferenceBackfillVersion =
       'asset_reference_backfill_version';
 }

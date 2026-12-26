@@ -49,24 +49,6 @@ class CreationAdvancedOptions extends StatelessWidget {
     final canFetch = state.canFetchFalSettings(model);
     final invalidJson = state.extraParameters == null;
 
-    Widget choices(
-      String key,
-      String label,
-      List<String> values,
-      String Function(String) display,
-    ) {
-      return _Option(
-        label: label,
-        child: _Choices(
-          values: values,
-          value: values.contains(options[key]) ? options[key] as String : null,
-          display: display,
-          automatic: 'auto',
-          onChanged: (value) => state.setParameter(key, value),
-        ),
-      );
-    }
-
     return Column(
       key: ValueKey(model.key),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -90,96 +72,55 @@ class CreationAdvancedOptions extends StatelessWidget {
             l10n.creationNoCommonOptions,
             style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
           ),
-        if (sizes.isNotEmpty)
-          choices(
-            'size',
-            l10n.creationImageSize,
-            [
-              if (caps.imageSizePresets.isNotEmpty && !sizes.contains('auto'))
-                'auto',
-              ...sizes,
-            ],
-            (value) {
-              if (value == 'auto') return l10n.creationAuto;
-              if (value == 'custom') return l10n.creationCustomImageSize;
-              if (value == '512') return '512px';
-              final pixels = caps.imageSizePresets[value]?[ratio];
-              return pixels == null || pixels == value
-                  ? value
-                  : '$value · ${pixels.replaceFirst('x', '×')}';
-            },
-          ),
-        if (options['size'] == 'custom' && sizes.contains('custom'))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _OptionText(
-                  key: const ValueKey('customSize'),
-                  value: options['customSize']?.toString() ?? '',
-                  hint: l10n.creationCustomImageSizeHint,
-                  onChanged: (value) => state.setParameter('customSize', value),
-                ),
-                if (options['customSize'] != null &&
-                    state.customImageSizeFor(topicId) == null)
-                  Text(
-                    caps.flexibleImageSize
-                        ? l10n.creationInvalidImageDimensions
-                        : l10n.creationInvalidImageSize,
-                    style: TextStyle(fontSize: 12, color: colors.error),
+        CreationImageOptions(
+          caps: caps,
+          ratio: ratio,
+          options: options,
+          sizes: sizes,
+          layers: state.layersFor(topicId) != null,
+          formats: [
+            for (final value in formats)
+              if (!FalMediaAdapter.transparentEdit(model.spec.upstreamId, {
+                    'background': options['fal:background'],
+                  }) ||
+                  value == 'png' ||
+                  value == 'auto')
+                value,
+          ],
+          onChanged: state.setParameter,
+          customSize: options['size'] == 'custom' && sizes.contains('custom')
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _OptionText(
+                        key: const ValueKey('customSize'),
+                        value: options['customSize']?.toString() ?? '',
+                        hint: l10n.creationCustomImageSizeHint,
+                        onChanged: (value) =>
+                            state.setParameter('customSize', value),
+                      ),
+                      if (options['customSize'] != null &&
+                          state.customImageSizeFor(topicId) == null)
+                        Text(
+                          caps.flexibleImageSize
+                              ? l10n.creationInvalidImageDimensions
+                              : l10n.creationInvalidImageSize,
+                          style: TextStyle(fontSize: 12, color: colors.error),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ),
-        if (caps.qualities.isNotEmpty)
-          choices(
-            'quality',
-            l10n.creationQuality,
-            caps.qualities,
-            (value) => switch (value) {
-              'low' => l10n.creationLowQuality,
-              'medium' => l10n.creationMediumQuality,
-              'high' => l10n.creationHighQuality,
-              'xhigh' => l10n.creationExtraHighQuality,
-              'max' => l10n.creationMaxQuality,
-              _ => l10n.creationAuto,
-            },
-          ),
-        if (caps.supportsTransparent)
-          choices(
-            'background',
-            l10n.creationBackground,
-            const ['auto', 'opaque', 'transparent'],
-            (value) => switch (value) {
-              'opaque' => l10n.creationOpaqueBackground,
-              'transparent' => l10n.creationTransparentOption,
-              _ => l10n.creationAuto,
-            },
-          ),
-        if (caps.formats.isNotEmpty)
-          choices(
-            'format',
-            l10n.creationOutputFormat,
-            [
-              if (!caps.formats.contains('auto')) 'auto',
-              for (final value in formats)
-                if (!FalMediaAdapter.transparentEdit(model.spec.upstreamId, {
-                      'background': options['fal:background'],
-                    }) ||
-                    value == 'png' ||
-                    value == 'auto')
-                  value,
-            ],
-            (value) =>
-                value == 'auto' ? l10n.creationAuto : value.toUpperCase(),
-          ),
+                )
+              : null,
+        ),
         if (caps.supportsNegativePrompt)
           _Option(
             label: l10n.creationNegativePrompt,
             child: _OptionText(
               key: const ValueKey('negativePrompt'),
               value: options['negativePrompt']?.toString() ?? '',
+              textCapitalization: TextCapitalization.sentences,
               lines: 2,
               onChanged: (value) => state.setParameter('negativePrompt', value),
             ),
@@ -664,6 +605,115 @@ class _NumericOption extends StatelessWidget {
   }
 }
 
+/// Shared controls for Creation drafts and per-assistant generation defaults.
+class CreationImageOptions extends StatelessWidget {
+  const CreationImageOptions({
+    super.key,
+    required this.caps,
+    required this.ratio,
+    required this.options,
+    required this.sizes,
+    required this.formats,
+    required this.onChanged,
+    this.customSize,
+    this.layers = false,
+    this.includeAutoSize = false,
+  });
+
+  final MediaCapabilities caps;
+  final String ratio;
+  final Map<String, dynamic> options;
+  final List<String> sizes, formats;
+  final void Function(String key, String? value) onChanged;
+  final Widget? customSize;
+  final bool layers, includeAutoSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    Widget choices(
+      String key,
+      String label,
+      List<String> values,
+      String Function(String) display,
+    ) {
+      return _Option(
+        label: label,
+        child: _Choices(
+          values: values,
+          value: values.contains(options[key]) ? options[key] as String : null,
+          display: display,
+          automatic: 'auto',
+          onChanged: (value) => onChanged(key, value),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (sizes.isNotEmpty)
+          choices(
+            'size',
+            l10n.creationImageSize,
+            [
+              if ((includeAutoSize || caps.imageSizePresets.isNotEmpty) &&
+                  !sizes.contains('auto'))
+                'auto',
+              ...sizes,
+            ],
+            (value) {
+              if (value == 'auto') return l10n.creationAuto;
+              if (value == 'custom') return l10n.creationCustomImageSize;
+              if (value == '512') return '512px';
+              final pixels = caps.imageSizePresets[value]?[ratio];
+              return pixels == null || pixels == value
+                  ? value
+                  : '$value · ${pixels.replaceFirst('x', '×')}';
+            },
+          ),
+        if (customSize != null) customSize!,
+        if (caps.qualities.isNotEmpty)
+          choices(
+            'quality',
+            l10n.creationQuality,
+            [if (!caps.qualities.contains('auto')) 'auto', ...caps.qualities],
+            (value) => switch (value) {
+              'low' => l10n.creationLowQuality,
+              'medium' => l10n.creationMediumQuality,
+              'high' => l10n.creationHighQuality,
+              'xhigh' => l10n.creationExtraHighQuality,
+              'max' => l10n.creationMaxQuality,
+              'standard' => l10n.creationStandardQuality,
+              'hd' => l10n.creationHdQuality,
+              'auto' => l10n.creationAuto,
+              _ => value,
+            },
+          ),
+        if (!layers && caps.supportsTransparent)
+          choices(
+            'background',
+            l10n.creationBackground,
+            const ['auto', 'opaque', 'transparent'],
+            (value) => switch (value) {
+              'opaque' => l10n.creationOpaqueBackground,
+              'transparent' => l10n.creationTransparentOption,
+              _ => l10n.creationAuto,
+            },
+          ),
+        if (!layers && caps.formats.isNotEmpty)
+          choices(
+            'format',
+            l10n.creationOutputFormat,
+            [if (!caps.formats.contains('auto')) 'auto', ...formats],
+            (value) =>
+                value == 'auto' ? l10n.creationAuto : value.toUpperCase(),
+          ),
+      ],
+    );
+  }
+}
+
 class _Choices<T extends Object> extends StatelessWidget {
   const _Choices({
     required this.values,
@@ -732,6 +782,7 @@ class _OptionText extends StatefulWidget {
     this.lines = 1,
     this.mono = false,
     this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
     this.inputFormatters,
   });
   final String value;
@@ -740,6 +791,7 @@ class _OptionText extends StatefulWidget {
   final int lines;
   final bool mono;
   final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
   final List<TextInputFormatter>? inputFormatters;
 
   @override
@@ -770,6 +822,7 @@ class _OptionTextState extends State<_OptionText> {
     minLines: widget.lines,
     maxLines: widget.lines + (widget.lines > 1 ? 2 : 0),
     keyboardType: widget.keyboardType,
+    textCapitalization: widget.textCapitalization,
     inputFormatters: widget.inputFormatters,
     onChanged: widget.onChanged,
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

@@ -7,8 +7,10 @@ import '../../features/settings/pages/memory_about_page.dart';
 import '../../features/settings/pages/memory_entries_page.dart';
 import '../../features/settings/pages/memory_settings_page.dart';
 import '../../features/settings/pages/memory_trace_page.dart';
+import '../../features/settings/pages/recent_activity_page.dart';
 import '../../features/settings/pages/user_profile_page.dart';
 import '../../features/settings/widgets/memory_ui.dart';
+import '../../features/settings/widgets/user_knowledge_section.dart';
 import '../../icons/lucide_adapter.dart';
 import '../../l10n/app_localizations.dart';
 import '../../shared/widgets/ios_form_text_field.dart';
@@ -208,6 +210,45 @@ Future<void> showDesktopUserProfileMemoryDialog(BuildContext context) {
     context,
     title: l10n.userProfilePageTitle,
     body: const UserProfileContent(padding: EdgeInsets.fromLTRB(20, 8, 20, 24)),
+  );
+}
+
+Future<void> showDesktopUserKnowledgeDialog(
+  BuildContext context, {
+  MemoryScope scope = MemoryScope.global,
+  String? assistantId,
+}) {
+  final l10n = AppLocalizations.of(context)!;
+  return showDesktopMemoryDialog<void>(
+    context,
+    title: scope == MemoryScope.global
+        ? l10n.memoryKnowledgeTitle
+        : l10n.memoryKnowledgeAssistantTitle,
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      children: [
+        UserKnowledgeSection(
+          scope: scope,
+          assistantId: assistantId,
+          embedded: false,
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> showDesktopRecentActivityDialog(
+  BuildContext context, {
+  String? assistantId,
+}) {
+  final l10n = AppLocalizations.of(context)!;
+  return showDesktopMemoryDialog<void>(
+    context,
+    title: l10n.memoryRecentActivityTitle,
+    body: RecentActivityContent(
+      assistantId: assistantId,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+    ),
   );
 }
 
@@ -542,6 +583,7 @@ Future<bool> showDesktopMemoryConfirmDialog(
   required String message,
   required String confirmLabel,
   Color? confirmColor,
+  IconData confirmIcon = Lucide.Trash2,
 }) async {
   final l10n = AppLocalizations.of(context)!;
   final cs = Theme.of(context).colorScheme;
@@ -611,7 +653,7 @@ Future<bool> showDesktopMemoryConfirmDialog(
                     Expanded(
                       child: IosTileButton(
                         label: confirmLabel,
-                        icon: Lucide.Trash2,
+                        icon: confirmIcon,
                         backgroundColor: confirmColor ?? cs.error,
                         onTap: () => Navigator.of(ctx).pop(true),
                       ),

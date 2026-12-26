@@ -74,6 +74,8 @@ final class BackupSettingsValidator {
     'assistants_v1',
     'assistant_memories_v1',
     'memory_entries_v1',
+    'user_knowledge_v1',
+    'recent_activities_v1',
     'user_profile_fields_v1',
     'mcp_servers_v1',
     'provider_groups_v1',

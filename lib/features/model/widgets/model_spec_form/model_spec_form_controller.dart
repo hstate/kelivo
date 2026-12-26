@@ -9,6 +9,7 @@ import '../../../../core/services/media/fal_model_catalog.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../../core/models/context_price_tier.dart';
+import '../../../../core/models/time_pricing.dart';
 import '../../../../core/models/media_creation.dart';
 import '../../../../core/models/model_spec.dart';
 import '../../../../core/services/media/adapters/native_image_size.dart';
@@ -28,6 +29,7 @@ import '../../../../core/providers/settings_provider.dart';
 import '../../../../core/services/api/builtin_tools.dart';
 import '../../../../core/services/logging/flutter_logger.dart';
 import '../../../../core/services/model_spec/model_spec_resolver.dart';
+import '../../../../core/services/model_spec/vendor_defaults.dart';
 import '../../../../l10n/app_localizations.dart';
 
 const List<ReasoningLevel> kModelSpecEditableLevels = [
@@ -312,8 +314,14 @@ class ModelSpecFormController extends ChangeNotifier {
   late final TextEditingController displayNameController;
   late final TextEditingController contextWindowController;
   late final TextEditingController maxOutputController;
+  bool _manualPrice = false;
+  TimePricing? _schedule;
+  TimePricing? get schedule => _schedule;
   final basePrice = TokenPriceFields();
   final priceTiers = <TokenPriceFields>[];
+  final perRequestController = TextEditingController();
+  bool _pricePerRequest = false;
+  bool get pricePerRequest => _pricePerRequest;
   final currencyController = TextEditingController();
   final Map<ReasoningLevel, TextEditingController> budgetControllers = {};
   final Map<ReasoningLevel, TextEditingController> customPatchControllers = {};
@@ -323,7 +331,14 @@ class ModelSpecFormController extends ChangeNotifier {
   String get modelKey => _modelKey;
   ProviderConfig get config => _config;
 
-  ModelSpec get spec => _spec ??= draft.applyTo(base, applyDisplayName: true);
+  ModelSpec get spec => _spec ??= VendorDefaults.effectiveOverride(
+    _config,
+    base.id,
+    draft,
+  ).applyTo(base, applyDisplayName: true);
+
+  bool get fixedGrokReasoning =>
+      VendorDefaults.hasFixedGrokReasoning(_config, spec.upstreamId);
 
   bool get isApiModelIdOverridden => draft.apiModelId != null;
   bool get isDisplayNameOverridden => draft.displayName != null;
@@ -348,7 +363,7 @@ class ModelSpecFormController extends ChangeNotifier {
       ModelSpecField.sampling => draft.sampling != null,
       ModelSpecField.contextWindow => draft.contextWindow != null,
       ModelSpecField.maxOutput => draft.maxOutput != null,
-      ModelSpecField.pricing => draft.pricing != null,
+      ModelSpecField.pricing => pricePerRequest || draft.pricing != null,
       ModelSpecField.dynamicWebSearch => draft.dynamicWebSearch != null,
       ModelSpecField.remoteImageUrls => draft.remoteImageUrls != null,
       ModelSpecField.promptCacheControl => draft.promptCacheControl != null,
@@ -456,6 +471,21 @@ class ModelSpecFormController extends ChangeNotifier {
 
   void setInput(List<Modality> input) {
     draft = draft.copyWith(input: List<Modality>.from(input));
+    _changed();
+  }
+
+  void confirmRelayAudio() {
+    final current = spec;
+    draft = draft.copyWith(
+      input: [...current.input, Modality.audio],
+      extra: {
+        ...draft.extra,
+        ResponsesMediaSupport.consentKey: ResponsesMediaSupport.consentScope(
+          config,
+          current.upstreamId,
+        ),
+      },
+    );
     _changed();
   }
 
@@ -658,26 +688,63 @@ class ModelSpecFormController extends ChangeNotifier {
     pricingChanged();
   }
 
+  void setPricePerRequest(bool value) {
+    _pricePerRequest = value;
+    pricingChanged();
+  }
+
+  void setSchedule(TimePricing value) {
+    _schedule = value.enabled || value.periods.isNotEmpty ? value : null;
+    // Opening a schedule and then removing it must not pin catalog rates.
+    if (!_manualPrice && value.periods.isEmpty) {
+      draft = draft.copyWith(clearPricing: true);
+      _changed();
+      return;
+    }
+    _writePrice();
+  }
+
   void pricingChanged() {
-    final currency = currencyController.text.trim().toUpperCase();
-    final tiers = [
-      for (final fields in priceTiers)
-        if (fields.tier case final tier?) tier,
-    ]..sort((a, b) => a.threshold.compareTo(b.threshold));
-    draft = draft.copyWith(
-      pricing: ModelPricing(
-        input: basePrice.inputRate,
-        output: basePrice.outputRate,
-        cacheRead: basePrice.cacheReadRate,
-        cacheWrite: basePrice.cacheWriteRate,
-        currency: currency.isEmpty ? 'USD' : currency,
-        tiers: tiers,
-      ),
-    );
+    _manualPrice = true;
+    _writePrice();
+  }
+
+  void _writePrice() {
+    final fixed = pricePerRequest ? _rate(perRequestController) : null;
+    if (pricePerRequest && fixed == null) {
+      // An incomplete edit is not an explicit zero price.
+      _changed();
+      return;
+    }
+    final unit = currencyController.text.trim().toUpperCase();
+    final currency = unit.isEmpty ? 'USD' : unit;
+    // Keep edits in both sets of fields, but only save the active unit.
+    final pricing = fixed != null
+        ? ModelPricing.perRequest(
+            fixed,
+            currency: currency,
+            schedule: _schedule,
+          )
+        : ModelPricing(
+            schedule: _schedule,
+            input: basePrice.inputRate,
+            output: basePrice.outputRate,
+            cacheRead: basePrice.cacheReadRate,
+            cacheWrite: basePrice.cacheWriteRate,
+            currency: currency,
+            tiers: [
+              for (final fields in priceTiers)
+                if (fields.tier case final tier?) tier,
+            ]..sort((a, b) => a.threshold.compareTo(b.threshold)),
+          );
+    draft = draft.copyWith(pricing: pricing);
     _changed();
   }
 
   bool get _validPrices {
+    if (spec.type.isMedia) return true;
+    if (_schedule?.enabled == true && _schedule!.periods.isEmpty) return false;
+    if (pricePerRequest) return _rate(perRequestController) != null;
     if (!basePrice.valid) return false;
     if (priceTiers.isEmpty) return true;
     if (basePrice.inputRate == null || basePrice.outputRate == null) {
@@ -769,8 +836,13 @@ class ModelSpecFormController extends ChangeNotifier {
           ? l10n.falInvalidEndpointId
           : l10n.modelDetailSheetInvalidIdError;
     }
+    if (!spec.type.isMedia &&
+        _schedule?.enabled == true &&
+        _schedule!.periods.isEmpty) {
+      return l10n.timePricingEmpty;
+    }
     if (!_validPrices) {
-      return priceTiers.isEmpty
+      return pricePerRequest || priceTiers.isEmpty
           ? l10n.modelSpecFormInvalidNumber
           : l10n.modelSpecFormInvalidPriceTier;
     }
@@ -947,6 +1019,7 @@ class ModelSpecFormController extends ChangeNotifier {
     displayNameController.dispose();
     contextWindowController.dispose();
     maxOutputController.dispose();
+    perRequestController.dispose();
     basePrice.dispose();
     for (final fields in priceTiers) {
       fields.dispose();
@@ -962,6 +1035,7 @@ class ModelSpecFormController extends ChangeNotifier {
   }
 
   void _changed() {
+    draft = ResponsesMediaSupport.applyConsent(config, base.id, draft);
     _spec = null;
     _resetUnsupportedMediaPrice();
     notifyListeners();
@@ -1015,6 +1089,13 @@ class ModelSpecFormController extends ChangeNotifier {
   }
 
   void _syncPricingControllers(ModelPricing? pricing) {
+    _manualPrice = draft.pricing != null;
+    _schedule = pricing?.schedule;
+    _pricePerRequest = pricing?.perRequest != null;
+    _setControllerText(
+      perRequestController,
+      _formatDouble(pricing?.perRequest),
+    );
     _setControllerText(basePrice.input, _formatDouble(pricing?.input));
     _setControllerText(basePrice.output, _formatDouble(pricing?.output));
     _setControllerText(basePrice.cacheRead, _formatDouble(pricing?.cacheRead));
@@ -1111,6 +1192,13 @@ class ModelSpecFormController extends ChangeNotifier {
       json.remove('output');
       json.remove('abilities');
     }
+    // Media models have their own editor. Do not save hidden chat price edits.
+    if (spec.type.isMedia) {
+      json.remove('pricing');
+      if (previous is Map && previous.containsKey('pricing')) {
+        json['pricing'] = previous['pricing'];
+      }
+    }
     if (previous is Map) {
       final prev = Map<String, dynamic>.from(previous);
       for (final entry in prev.entries) {
@@ -1131,6 +1219,7 @@ class ModelSpecFormController extends ChangeNotifier {
     'displayName',
     'type',
     'input',
+    ResponsesMediaSupport.consentKey,
     'output',
     'abilities',
     'reasoning',
@@ -1215,6 +1304,11 @@ class ModelSpecFormController extends ChangeNotifier {
       raw.trim().isNotEmpty && int.tryParse(raw.trim()) == null;
 }
 
+double? _rate(TextEditingController field) {
+  final value = double.tryParse(field.text.trim());
+  return value != null && value.isFinite && value >= 0 ? value : null;
+}
+
 /// Keeps incomplete edits in the form until every required rate is valid.
 final class TokenPriceFields {
   final threshold = TextEditingController();
@@ -1222,11 +1316,6 @@ final class TokenPriceFields {
   final output = TextEditingController();
   final cacheRead = TextEditingController();
   final cacheWrite = TextEditingController();
-
-  double? _rate(TextEditingController field) {
-    final value = double.tryParse(field.text.trim());
-    return value != null && value.isFinite && value >= 0 ? value : null;
-  }
 
   double? get inputRate => _rate(input);
   double? get outputRate => _rate(output);

@@ -390,11 +390,7 @@ class ToolHandlerService {
       LocalToolsService.buildToolDefinitions(
         assistant: assistant,
         supportsTools: supportsTools,
-        imageReferenceLimit: imageModel?.capabilities
-            .referenceLimits(const {})
-            .max,
-        minimumImageReferences:
-            imageModel?.capabilities.referenceLimits(const {}).min ?? 0,
+        imageCapabilities: imageModel?.capabilities,
       ).where(
         (definition) =>
             (definition['function'] as Map)['name'] !=
@@ -452,12 +448,14 @@ class ToolHandlerService {
         assistant!,
         contextProvider.read<AssistantProvider>().assistants,
       );
-      toolDefs.add(
-        Delegation.definition(
-          roster.keys,
-          models: delegationModels ?? Delegation.modelChoices(settings).keys,
-        ),
-      );
+      if (roster.isNotEmpty) {
+        toolDefs.add(
+          Delegation.definition(
+            roster.keys,
+            models: delegationModels ?? Delegation.modelChoices(settings).keys,
+          ),
+        );
+      }
     }
 
     final overrides = settings.toolSchemaOverrides;
@@ -604,20 +602,43 @@ class ToolHandlerService {
       return '${name}_${DateTime.now().microsecondsSinceEpoch}';
     }
 
-    ToolCallPermission permissionFor(String name, String? toolCallId) =>
-        ToolCallPermission(
-          toolName: name,
-          toolCallId: approvalIdFor(name, toolCallId),
-          conversationId: conversationId,
-          assistantId: assistant?.id,
-          approvals: approvalService,
-          stateChanges: permissionChat,
-          readState: () => permissionChat != null && conversationId != null
-              ? ConversationToolPermissions.forChat(
-                  permissionChat,
-                ).read(conversationId)
-              : ToolPermissionState(assistantId: assistant?.id),
-        );
+    ToolCallPermission permissionFor(String name, String? toolCallId) {
+      final calendarChange = CalendarEventChange.handles(name);
+      final chat = permissionChat;
+      final owner = calendarChange && chat != null && conversationId != null
+          ? chat.getConversation(conversationId)?.assistantId
+          : assistant?.id;
+      return ToolCallPermission(
+        toolName: name,
+        toolCallId: approvalIdFor(name, toolCallId),
+        conversationId: conversationId,
+        assistantId: owner,
+        approvals: approvalService,
+        stateChanges: calendarChange
+            ? Listenable.merge([chat, assistantProvider])
+            : chat,
+        isEnabled: calendarChange
+            ? () =>
+                  DeviceLocalTools.calendarSupported &&
+                  assistant != null &&
+                  assistant.localToolIds.contains(name) &&
+                  assistantProvider.resolveConversationAssistant(owner)?.id ==
+                      assistant.id &&
+                  assistantProvider
+                          .getById(assistant.id)
+                          ?.localToolIds
+                          .contains(name) ==
+                      true &&
+                  (RequestToolDeclarations.current == null ||
+                      RequestToolDeclarations.current!.advertisedName(name) !=
+                          null)
+            : null,
+        readState: () => chat != null && conversationId != null
+            ? ConversationToolPermissions.forChat(chat).read(conversationId)
+            : ToolPermissionState(assistantId: assistant?.id),
+      );
+    }
+
     Future<Object?> approveAndExecuteMcp(
       String name,
       Map<String, dynamic> args,
@@ -818,6 +839,7 @@ class ToolHandlerService {
             }
             Future<ClientToolResult> run() => imageGeneration.run(
               args,
+              defaults: assistant?.imageToolDefaults ?? const {},
               conversationId: conversationId,
               context: imageContext,
               enabled: enabled,
@@ -965,6 +987,9 @@ class ToolHandlerService {
             return memoryResult;
           }
 
+          if (CalendarEventChange.handles(name)) {
+            return await CalendarEventChange.run(permission, args);
+          }
           // Full access skips only the ordinary execution prompt.
           if (LocalToolNames.requiresUserApproval.contains(name)) {
             final current = assistant == null
@@ -1175,6 +1200,7 @@ class ToolHandlerService {
       conversationId: conversationId,
       // Reload without changing which assistants the open memory UI is showing.
       onMutated: memoryV2.reloadCurrentScope,
+      adaptiveStore: pipeline?.adaptiveStore,
       smartAdd: pipeline?.smartAdd,
       promptLang: settings.resolvedMemoryPromptLang,
       memoryLlmCall: memoryLlmCall,

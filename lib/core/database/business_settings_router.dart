@@ -28,6 +28,7 @@ final class BusinessKeyRegistry {
   static const modelListMetadataCacheKey = 'model_list_metadata_v1';
   static const modelSelectorCollapsedGroupsKey =
       'model_selector_collapsed_groups_v1';
+  static const subagentModelsKey = 'subagent_models_v1';
   static const mobileSidebarStyleKey = 'mobile_sidebar_style_v1';
   static const mobileSidebarBlockOrderKey = 'mobile_sidebar_block_order_v1';
   static const mobileSidebarCenterSearchKey = 'mobile_sidebar_center_search_v1';
@@ -46,6 +47,7 @@ final class BusinessKeyRegistry {
   static const conversationSearchRecentKey = 'conversation_search_recent_v1';
   static const desktopShowWindowPinButtonKey =
       'desktop_show_window_pin_button_v1';
+  static const codeFontSizeKey = 'display_code_font_size_v1';
   // The macOS AppDelegate reads this device preference at launch.
   static const macosDockIconFollowsAppearanceKey =
       'macos_dock_icon_follows_appearance_v1';
@@ -65,6 +67,7 @@ final class BusinessKeyRegistry {
     'desktop_hotkeys_commands_v1',
     'desktop_hotkeys_enabled_v1',
     'display_chat_font_scale_v1',
+    codeFontSizeKey,
     'ios_native_selection_menu_enabled_v1',
     'flutter_log_enabled_v1',
     'model_catalog_auto_update_v1',
@@ -76,6 +79,12 @@ final class BusinessKeyRegistry {
 
   static const discardedKeys = <String>{
     'memory_full_injection_types_v1',
+    'memory_gate_prompt_zh_v1',
+    'memory_gate_prompt_en_v1',
+    'memory_extract_prompt_zh_v1',
+    'memory_extract_prompt_en_v1',
+    'memory_profile_distill_prompt_zh_v1',
+    'memory_profile_distill_prompt_en_v1',
     'pinned_chat_ids',
     'chat_titles_map',
     'instruction_injections_active_id_v1',
@@ -105,6 +114,7 @@ final class BusinessKeyRegistry {
     'selected_model_v1',
     'per_chat_model_enabled_v1',
     'pinned_models_v1',
+    subagentModelsKey,
     modelSelectorCollapsedGroupsKey,
     'provider_group_map_v1',
     'provider_group_collapsed_v1',
@@ -133,6 +143,7 @@ final class BusinessKeyRegistry {
     'tts_engine_v1',
     'tts_language_v1',
     'tts_cache_network_audio_for_replay_v1',
+    'tts_show_regenerate_speech_v1',
     'asr_services_v1',
     'asr_selected_service_id_v1',
     'webdav_config_v1',
@@ -222,6 +233,7 @@ final class BusinessKeyRegistry {
     'display_code_font_is_google_v1',
     'display_app_font_local_path_v1',
     'display_code_font_local_path_v1',
+    'display_terminal_font_local_path_v1',
     'display_app_font_local_alias_v1',
     'display_code_font_local_alias_v1',
     'global_proxy_enabled_v1',
@@ -252,16 +264,15 @@ final class BusinessKeyRegistry {
     'memory_legacy_prompt_en_v1',
     'memory_rules_prompt_zh_v1',
     'memory_rules_prompt_en_v1',
-    'memory_gate_prompt_zh_v1',
-    'memory_gate_prompt_en_v1',
-    'memory_extract_prompt_zh_v1',
-    'memory_extract_prompt_en_v1',
+    'memory_writer_prompt_zh_v1',
+    'memory_writer_prompt_en_v1',
+    'memory_consolidate_prompt_zh_v1',
+    'memory_consolidate_prompt_en_v1',
+    'memory_cleared_profile_keys_v1',
     'memory_smart_add_prompt_zh_v1',
     'memory_smart_add_prompt_en_v1',
     'memory_smart_add_batch_prompt_zh_v1',
     'memory_smart_add_batch_prompt_en_v1',
-    'memory_profile_distill_prompt_zh_v1',
-    'memory_profile_distill_prompt_en_v1',
     'memory_migrate_prompt_zh_v1',
     'memory_migrate_prompt_en_v1',
     'memory_migration_batch_size_v1',
@@ -284,6 +295,7 @@ final class BusinessKeyRegistry {
     }
     if (localOnlyKeys.contains(key) ||
         key.startsWith(appControlExplainedPrefix) ||
+        key.startsWith('kelivo_update_') ||
         key.startsWith('restore_')) {
       return BusinessKeyDisposition.localOnly;
     }
@@ -639,7 +651,7 @@ final class BusinessSettingsRouter {
             'recentChatsSummaryMessageCount',
             'memoryOrganizeEveryNTurns',
           },
-          maps: const {'reasoning'},
+          maps: const {'reasoning', 'imageToolDefaults'},
           lists: const {
             'customHeaders',
             'customBody',
@@ -782,9 +794,18 @@ final class BusinessSettingsRouter {
           kind,
           payload,
           requiredStrings: const {'id', 'scope', 'type', 'content'},
-          strings: const {'status', 'source', 'assistantId'},
-          numbers: const {'createdAt', 'updatedAt'},
+          strings: const {
+            'status',
+            'source',
+            'assistantId',
+            'evidenceKind',
+            'importance',
+            'supersededBy',
+          },
+          booleans: const {'userConfirmed', 'userPinned'},
+          numbers: const {'createdAt', 'updatedAt', 'validUntil', 'revision'},
           stringLists: const {'relatedIds', 'migrationIds'},
+          objectLists: const {'sources'},
         );
         final scope = payload['scope'] as String;
         if (scope != 'global' && scope != 'assistant') {
@@ -807,6 +828,22 @@ final class BusinessSettingsRouter {
             source != 'tool' &&
             source != 'extracted' &&
             source != 'distilled') {
+          throw FormatException(kind.sourceKey);
+        }
+        final evidenceKind = payload['evidenceKind'];
+        if (evidenceKind != null &&
+            evidenceKind != 'manual' &&
+            evidenceKind != 'explicit' &&
+            evidenceKind != 'requested' &&
+            evidenceKind != 'observed' &&
+            evidenceKind != 'imported') {
+          throw FormatException(kind.sourceKey);
+        }
+        final importance = payload['importance'];
+        if (importance != null &&
+            importance != 'normal' &&
+            importance != 'important' &&
+            importance != 'critical') {
           throw FormatException(kind.sourceKey);
         }
         final assistantId = payload['assistantId'];
@@ -839,6 +876,32 @@ final class BusinessSettingsRouter {
           requiredStrings: const {'id', 'source', 'installedAt', 'updatedAt'},
           booleans: const {'enabled'},
           numbers: const {'useCount'},
+        );
+        return;
+      case BusinessEntityKind.userKnowledge:
+        _validateKnownFields(
+          kind,
+          payload,
+          requiredStrings: const {'id', 'scope'},
+          strings: const {'assistantId', 'lastError'},
+          booleans: const {'isStale'},
+          numbers: const {'revision', 'generatedAt', 'dirtyCount', 'lastRunAt'},
+          objectLists: const {'sections', 'activeContexts', 'rejectedClaims'},
+        );
+        final scope = payload['scope'] as String;
+        if (scope != 'global' && scope != 'assistant') {
+          throw FormatException(kind.sourceKey);
+        }
+        return;
+      case BusinessEntityKind.recentActivity:
+        _validateKnownFields(
+          kind,
+          payload,
+          requiredStrings: const {'id', 'conversationId', 'topic'},
+          strings: const {'assistantId', 'scope', 'currentTask'},
+          booleans: const {'dismissed'},
+          numbers: const {'updatedAt'},
+          stringLists: const {'decisions', 'openQuestions'},
         );
         return;
       case BusinessEntityKind.userProfileField:
