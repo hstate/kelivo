@@ -49,6 +49,21 @@ String memorySourceLabel(AppLocalizations l10n, MemorySource source) {
   }
 }
 
+String memoryEvidenceLabel(AppLocalizations l10n, MemoryEvidenceKind kind) {
+  switch (kind) {
+    case MemoryEvidenceKind.manual:
+      return l10n.memoryEntryEvidenceManual;
+    case MemoryEvidenceKind.explicit:
+      return l10n.memoryEntryEvidenceExplicit;
+    case MemoryEvidenceKind.requested:
+      return l10n.memoryEntryEvidenceRequested;
+    case MemoryEvidenceKind.observed:
+      return l10n.memoryEntryEvidenceObserved;
+    case MemoryEvidenceKind.imported:
+      return l10n.memoryEntryEvidenceImported;
+  }
+}
+
 Color memoryTypeColor(ColorScheme cs, MemoryType type) {
   switch (type) {
     case MemoryType.identity:
@@ -127,7 +142,7 @@ class _MemoryTipIconState extends State<MemoryTipIcon> {
 /// Human-readable label for a pipeline / tool outcome code.
 ///
 /// Known codes map to l10n strings. Prefixed codes such as
-/// `gate_request_failed:…` match by prefix. Unknown codes are returned as-is.
+/// `writer_request_failed:…` match by prefix. Unknown codes are returned as-is.
 String memoryOutcomeLabel(AppLocalizations l10n, String code) {
   final key = _memoryOutcomeKey(code);
   return switch (key) {
@@ -146,6 +161,12 @@ String memoryOutcomeLabel(AppLocalizations l10n, String code) {
     'gate_parse_failed' => l10n.memoryOutcomeGateParseFailed,
     'extract_request_failed' => l10n.memoryOutcomeExtractRequestFailed,
     'extract_parse_failed' => l10n.memoryOutcomeExtractParseFailed,
+    'writer_request_failed' => l10n.memoryOutcomeWriterRequestFailed,
+    'writer_parse_failed' => l10n.memoryOutcomeWriterParseFailed,
+    'writer_truncated' => l10n.memoryOutcomeWriterTruncated,
+    'consolidator_request_failed' =>
+      l10n.memoryOutcomeConsolidatorRequestFailed,
+    'consolidator_parse_failed' => l10n.memoryOutcomeConsolidatorParseFailed,
     'distill_failed' => l10n.memoryOutcomeDistillFailed,
     'memory_execution_error' => l10n.memoryOutcomeMemoryExecutionError,
     'unsupported_tool' => l10n.memoryOutcomeUnsupportedTool,
@@ -1605,6 +1626,13 @@ class MemoryEntryCard extends StatelessWidget {
     await context.read<MemoryProviderV2>().hardDelete(entry.id);
   }
 
+  Future<void> _togglePin(BuildContext context) async {
+    await context.read<MemoryProviderV2>().updatePinAndConfirmation(
+      entry.id,
+      userPinned: !entry.userPinned,
+    );
+  }
+
   Future<void> _toggleScope(BuildContext context) async {
     final assistantId = scopeToggleAssistantId;
     if (assistantId == null) return;
@@ -1626,6 +1654,13 @@ class MemoryEntryCard extends StatelessWidget {
   Future<void> _showContextMenu(BuildContext context, Offset global) async {
     final l10n = AppLocalizations.of(context)!;
     final items = <DesktopContextMenuItem>[
+      DesktopContextMenuItem(
+        icon: entry.userPinned ? Lucide.PinOff : Lucide.Pin,
+        label: entry.userPinned
+            ? l10n.memoryEntryActionUnpin
+            : l10n.memoryEntryActionPin,
+        onTap: () => _togglePin(context),
+      ),
       if (entry.status == MemoryStatus.active)
         DesktopContextMenuItem(
           icon: Lucide.Bookmark,
@@ -1663,6 +1698,17 @@ class MemoryEntryCard extends StatelessWidget {
     final date = memoryEntryDateFormat.format(entry.updatedAt.toLocal());
     final meta =
         '${l10n.memoryEntryUpdatedAt(date)} · ${memorySourceLabel(l10n, entry.source)}';
+    final validUntil = entry.validUntil;
+    final expired = validUntil != null && entry.isExpiredAt(DateTime.now());
+    final validLabel = validUntil == null
+        ? null
+        : (expired
+              ? l10n.memoryEntryExpiredAt(
+                  memoryEntryDateFormat.format(validUntil.toLocal()),
+                )
+              : l10n.memoryEntryValidUntil(
+                  memoryEntryDateFormat.format(validUntil.toLocal()),
+                ));
 
     final card = Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
@@ -1715,6 +1761,17 @@ class MemoryEntryCard extends StatelessWidget {
                         : () => _toggleScope(context),
                   ),
                   const Spacer(),
+                  _IconAction(
+                    icon: entry.userPinned ? Lucide.Pin : Lucide.PinOff,
+                    color: entry.userPinned
+                        ? cs.primary
+                        : cs.onSurface.withValues(alpha: 0.42),
+                    tooltip: entry.userPinned
+                        ? l10n.memoryEntryActionUnpin
+                        : l10n.memoryEntryActionPin,
+                    onTap: () => _togglePin(context),
+                  ),
+                  const SizedBox(width: 2),
                   if (onEdit != null)
                     _IconAction(
                       icon: Lucide.Pencil,
@@ -1737,6 +1794,26 @@ class MemoryEntryCard extends StatelessWidget {
                 maxLines: 5,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 14, height: 1.35),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  MemoryBadge(
+                    label: memoryEvidenceLabel(l10n, entry.evidenceKind),
+                    color:
+                        entry.evidenceKind == MemoryEvidenceKind.manual ||
+                            entry.evidenceKind == MemoryEvidenceKind.explicit
+                        ? cs.primary
+                        : cs.onSurface.withValues(alpha: 0.62),
+                  ),
+                  if (validLabel != null)
+                    MemoryBadge(
+                      label: validLabel,
+                      color: expired ? cs.error : cs.tertiary,
+                    ),
+                ],
               ),
               const SizedBox(height: 6),
               Text(

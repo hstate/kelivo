@@ -76,13 +76,64 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Trace detail'), findsOneWidget);
-    expect(find.text('Extract'), findsOneWidget);
+    expect(find.text('Memory Writer'), findsOneWidget);
     expect(find.text('WRITER PROMPT BODY'), findsOneWidget);
     expect(
       find.text('{"items":[],"profileUpdates":{},"activity":null}'),
       findsOneWidget,
     );
     expect(find.text('The user prefers concise answers.'), findsOneWidget);
+  });
+
+  testWidgets('renders adaptive consolidator and recent activity labels', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final handle = MemoryTraceRecorder.instance.begin(
+      trigger: MemoryTraceTrigger.manual,
+      scope: MemoryTraceScope.global,
+      conversationId: 'c2',
+      conversationTitle: 'Adaptive trace',
+    )!;
+    final consolidatorStep = handle.beginStep(MemoryTraceStepKind.consolidator)!
+      ..addMutation(
+        const MemoryTraceMutation(
+          kind: MemoryTraceMutationKind.knowledgeUpdated,
+          targetId: 'global',
+        ),
+      )
+      ..addMutation(
+        const MemoryTraceMutation(
+          kind: MemoryTraceMutationKind.knowledgeRejected,
+          targetId: 'claim_1',
+        ),
+      );
+    consolidatorStep.finish(MemoryTraceStepStatus.success);
+    final activityStep = handle.beginStep(MemoryTraceStepKind.recentActivity)!
+      ..addMutation(
+        const MemoryTraceMutation(
+          kind: MemoryTraceMutationKind.recentActivityWritten,
+          targetId: 'c2',
+        ),
+      );
+    activityStep.finish(MemoryTraceStepStatus.success);
+    handle.commit(advanced: true);
+
+    await tester.pumpWidget(await buildPage());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Adaptive trace'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Knowledge Consolidator'), findsOneWidget);
+    expect(find.text('Recent Activity'), findsOneWidget);
+    expect(find.text('Knowledge updated'), findsOneWidget);
+    expect(find.text('Claim rejected'), findsOneWidget);
+    expect(find.text('Recent activity saved'), findsOneWidget);
   });
 
   testWidgets('shows the disabled state when the toggle is off', (

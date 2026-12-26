@@ -21431,4 +21431,276 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subagentSend => 'Send instructions';
+
+  @override
+  String get memoryPromptEditWriterTitle => 'Memory Writer';
+
+  @override
+  String get memoryPromptEditWriterSubtitle =>
+      'Single-pass extraction of memories, observations, profile updates, and recent activity';
+
+  @override
+  String get memoryPromptEditConsolidateTitle => 'Knowledge Consolidator';
+
+  @override
+  String get memoryPromptEditConsolidateSubtitle =>
+      'Synthesizes saved memories into a living user profile and active context';
+
+  @override
+  String get memoryTraceStepWriter => 'Memory Writer';
+
+  @override
+  String get memoryTraceStepConsolidator => 'Knowledge Consolidator';
+
+  @override
+  String get memoryTraceStepRecentActivity => 'Recent Activity';
+
+  @override
+  String get memoryTraceMutationKnowledgeUpdated => 'Knowledge updated';
+
+  @override
+  String get memoryTraceMutationKnowledgeRejected => 'Claim rejected';
+
+  @override
+  String get memoryTraceMutationRecentActivityWritten =>
+      'Recent activity saved';
+
+  @override
+  String get memoryOutcomeWriterRequestFailed =>
+      'Could not reach the memory model while writing memories';
+
+  @override
+  String get memoryOutcomeWriterParseFailed =>
+      'The memory writer reply could not be parsed';
+
+  @override
+  String get memoryOutcomeWriterTruncated =>
+      'The memory writer reply was truncated';
+
+  @override
+  String get memoryOutcomeConsolidatorRequestFailed =>
+      'Could not reach the memory model while consolidating knowledge';
+
+  @override
+  String get memoryOutcomeConsolidatorParseFailed =>
+      'The knowledge consolidation reply could not be parsed';
+
+  @override
+  String get memoryEntryEvidenceManual => 'Manual';
+
+  @override
+  String get memoryEntryEvidenceExplicit => 'Explicit';
+
+  @override
+  String get memoryEntryEvidenceRequested => 'Requested';
+
+  @override
+  String get memoryEntryEvidenceObserved => 'Observed';
+
+  @override
+  String get memoryEntryEvidenceImported => 'Imported';
+
+  @override
+  String get memoryEntryActionPin => 'Pin';
+
+  @override
+  String get memoryEntryActionUnpin => 'Unpin';
+
+  @override
+  String memoryEntryValidUntil(String date) {
+    return 'Valid until $date';
+  }
+
+  @override
+  String memoryEntryExpiredAt(String date) {
+    return 'Expired $date';
+  }
+
+  @override
+  String get memoryKnowledgeTitle => 'What I know about you';
+
+  @override
+  String get memoryKnowledgeSubtitle =>
+      'Living synthesis of your background, preferences, and ongoing work';
+
+  @override
+  String get memoryKnowledgeAssistantTitle => 'What this assistant knows';
+
+  @override
+  String get memoryKnowledgeAssistantSubtitle =>
+      'Assistant-specific knowledge and ongoing context';
+
+  @override
+  String get memoryKnowledgeDisclaimer =>
+      'Synthesized by AI from accessible chats and memories; may be inaccurate.';
+
+  @override
+  String get memoryKnowledgeEmptyTitle => 'Nothing synthesized yet';
+
+  @override
+  String get memoryKnowledgeEmptySubtitle =>
+      'As you continue chatting, a clearer picture of your background and preferences will gradually take shape here.';
+
+  @override
+  String get memoryKnowledgeSectionBackground => 'Background';
+
+  @override
+  String get memoryKnowledgeSectionExpertise => 'Expertise';
+
+  @override
+  String get memoryKnowledgeSectionWorkingStyle => 'Working style';
+
+  @override
+  String get memoryKnowledgeSectionCommunication => 'Communication';
+
+  @override
+  String get memoryKnowledgeSectionPreferences => 'Preferences & constraints';
+
+  @override
+  String get memoryKnowledgeSectionInterestsGoals => 'Interests & goals';
+
+  @override
+  String get memoryKnowledgeActiveContextTitle => 'Currently working on';
+
+  @override
+  String get memoryKnowledgeEvidenceExplicit => 'Explicit';
+
+  @override
+  String get memoryKnowledgeEvidenceObserved => 'Observed';
+
+  @override
+  String memoryKnowledgeSourceCount(int count) {
+    return 'Based on $count memories';
+  }
+
+  @override
+  String get memoryKnowledgeEvidenceSheetTitle => 'Supporting memories';
+
+  @override
+  String get memoryKnowledgeEvidenceEmpty =>
+      'Original supporting memories are no longer available.';
+
+  @override
+  String memoryKnowledgeEvidenceMissingCount(int count) {
+    return '$count source memories were deleted or archived.';
+  }
+
+  @override
+  String get memoryKnowledgeActionCorrect => 'Correct';
+
+  @override
+  String get memoryKnowledgeActionReject => 'Reject';
+
+  @override
+  String get memoryKnowledgeActionDelete => 'Delete';
+
+  @override
+  String get memoryKnowledgeCorrectTitle => 'Correct this understanding';
+
+  @override
+  String get memoryKnowledgeCorrectLabel => 'Accurate description';
+
+  @override
+  String get memoryKnowledgeCorrectHint =>
+      'Describe what is actually true; this overrides the AI summary';
+
+  @override
+  String get memoryKnowledgeCorrectedToast => 'Correction saved';
+
+  @override
+  String get memoryKnowledgeRejectedToast => 'Marked as rejected';
+
+  @override
+  String get memoryKnowledgeDeletedToast => 'Removed from snapshot';
+
+  @override
+  String get memoryKnowledgeActionIncremental => 'Incremental update';
+
+  @override
+  String get memoryKnowledgeActionRebuild => 'Full rebuild';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmTitle =>
+      'Rebuild knowledge from scratch?';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmMessage =>
+      'This re-reads all active memories in this scope and uses more model tokens than an incremental update. Your saved memories and rejected rules are preserved.';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmButton => 'Rebuild';
+
+  @override
+  String get memoryKnowledgeStatusRunning => 'Updating…';
+
+  @override
+  String memoryKnowledgeStatusPending(int count) {
+    return '$count pending tasks';
+  }
+
+  @override
+  String memoryKnowledgeStatusUpdated(String time) {
+    return 'Updated $time';
+  }
+
+  @override
+  String get memoryKnowledgeStatusModelUnset =>
+      'Memory model not set; auto-update unavailable';
+
+  @override
+  String memoryKnowledgeStatusError(String reason) {
+    return 'Update failed: $reason';
+  }
+
+  @override
+  String get memoryKnowledgeActionRetry => 'Retry';
+
+  @override
+  String get memoryKnowledgeUpdatedToast => 'Knowledge updated';
+
+  @override
+  String get memoryKnowledgeNoMaterialToast =>
+      'Not enough active memories to synthesize yet';
+
+  @override
+  String get memoryRecentActivityTitle => 'Recent activity';
+
+  @override
+  String get memoryRecentActivitySubtitle =>
+      'Recent conversation topics used for cross-session continuity';
+
+  @override
+  String get memoryRecentActivityAssistantSubtitle =>
+      'Recent topics for this assistant';
+
+  @override
+  String get memoryRecentActivityNotice =>
+      'Removing an item here only hides it from cross-session memory context and does not delete the original chat.';
+
+  @override
+  String get memoryRecentActivityEmptyTitle => 'No recent activity yet';
+
+  @override
+  String get memoryRecentActivityEmptySubtitle =>
+      'Active topics from recent chats will appear here automatically.';
+
+  @override
+  String get memoryRecentActivityDismiss => 'Remove from recent activity';
+
+  @override
+  String get memoryRecentActivityDismissedToast =>
+      'Removed from recent activity';
+
+  @override
+  String get memoryRecentActivityClearAll => 'Clear all';
+
+  @override
+  String get memoryRecentActivityClearAllTitle => 'Clear all recent activity?';
+
+  @override
+  String get memoryRecentActivityClearAllMessage =>
+      'This hides all listed items from cross-session memory context. Your original chats will not be deleted.';
+
+  @override
+  String get memoryRecentActivityOpenQuestions => 'Open questions';
 }

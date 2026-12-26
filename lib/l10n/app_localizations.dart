@@ -36910,6 +36910,474 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send instructions'**
   String get subagentSend;
+
+  /// Title of the prompt template editor row and page for the single-pass Memory Writer background extraction step.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory Writer'**
+  String get memoryPromptEditWriterTitle;
+
+  /// Subtitle describing the Memory Writer prompt template in global memory settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Single-pass extraction of memories, observations, profile updates, and recent activity'**
+  String get memoryPromptEditWriterSubtitle;
+
+  /// Title of the prompt template editor row and page for synthesizing atomic memories into user knowledge and active context.
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge Consolidator'**
+  String get memoryPromptEditConsolidateTitle;
+
+  /// Subtitle describing the Knowledge Consolidator prompt template in global memory settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthesizes saved memories into a living user profile and active context'**
+  String get memoryPromptEditConsolidateSubtitle;
+
+  /// Step title badge in the memory trace viewer for the Memory Writer LLM step.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory Writer'**
+  String get memoryTraceStepWriter;
+
+  /// Step title badge in the memory trace viewer for the Knowledge Consolidator LLM step.
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge Consolidator'**
+  String get memoryTraceStepConsolidator;
+
+  /// Step title badge in the memory trace viewer for recording rolling recent activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent Activity'**
+  String get memoryTraceStepRecentActivity;
+
+  /// Mutation pill in the memory trace detail indicating the user knowledge snapshot was updated.
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge updated'**
+  String get memoryTraceMutationKnowledgeUpdated;
+
+  /// Mutation pill in the memory trace detail indicating a synthesized knowledge claim was rejected by the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim rejected'**
+  String get memoryTraceMutationKnowledgeRejected;
+
+  /// Mutation pill in the memory trace detail indicating a recent activity entry was saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity saved'**
+  String get memoryTraceMutationRecentActivityWritten;
+
+  /// Human-readable error shown when the background Memory Writer model request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the memory model while writing memories'**
+  String get memoryOutcomeWriterRequestFailed;
+
+  /// Human-readable error shown when the Memory Writer output JSON cannot be parsed.
+  ///
+  /// In en, this message translates to:
+  /// **'The memory writer reply could not be parsed'**
+  String get memoryOutcomeWriterParseFailed;
+
+  /// Human-readable error shown when the Memory Writer model reply is truncated before completing JSON.
+  ///
+  /// In en, this message translates to:
+  /// **'The memory writer reply was truncated'**
+  String get memoryOutcomeWriterTruncated;
+
+  /// Human-readable error shown when the Knowledge Consolidator model request fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the memory model while consolidating knowledge'**
+  String get memoryOutcomeConsolidatorRequestFailed;
+
+  /// Human-readable error shown when the Knowledge Consolidator output JSON cannot be parsed.
+  ///
+  /// In en, this message translates to:
+  /// **'The knowledge consolidation reply could not be parsed'**
+  String get memoryOutcomeConsolidatorParseFailed;
+
+  /// Compact badge on a memory entry indicating it was manually created by the user.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual'**
+  String get memoryEntryEvidenceManual;
+
+  /// Compact badge on a memory entry indicating the user explicitly stated this fact.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit'**
+  String get memoryEntryEvidenceExplicit;
+
+  /// Compact badge on a memory entry indicating the user explicitly asked the assistant to remember this.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested'**
+  String get memoryEntryEvidenceRequested;
+
+  /// Compact badge on a memory entry indicating it was inferred as an observation from behavior.
+  ///
+  /// In en, this message translates to:
+  /// **'Observed'**
+  String get memoryEntryEvidenceObserved;
+
+  /// Compact badge on a memory entry indicating it came from legacy or imported memory records.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported'**
+  String get memoryEntryEvidenceImported;
+
+  /// Tooltip and context menu action to pin a memory entry so automated updates cannot overwrite it.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get memoryEntryActionPin;
+
+  /// Tooltip and context menu action to remove pin protection from a memory entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get memoryEntryActionUnpin;
+
+  /// Compact expiry badge on a memory entry showing the date when it expires.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid until {date}'**
+  String memoryEntryValidUntil(String date);
+
+  /// Compact warning badge on a memory entry showing that it expired on the given date.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired {date}'**
+  String memoryEntryExpiredAt(String date);
+
+  /// Heading and navigation row title for the global synthesized user knowledge section and page.
+  ///
+  /// In en, this message translates to:
+  /// **'What I know about you'**
+  String get memoryKnowledgeTitle;
+
+  /// Navigation row subtitle for the global synthesized user knowledge page.
+  ///
+  /// In en, this message translates to:
+  /// **'Living synthesis of your background, preferences, and ongoing work'**
+  String get memoryKnowledgeSubtitle;
+
+  /// Heading and navigation row title for assistant-scoped synthesized user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'What this assistant knows'**
+  String get memoryKnowledgeAssistantTitle;
+
+  /// Navigation row subtitle for assistant-scoped synthesized user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant-specific knowledge and ongoing context'**
+  String get memoryKnowledgeAssistantSubtitle;
+
+  /// Disclaimer notice beneath the user knowledge header clarifying AI-generated claims may be inaccurate.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthesized by AI from accessible chats and memories; may be inaccurate.'**
+  String get memoryKnowledgeDisclaimer;
+
+  /// Empty-state title inside the user knowledge section before any claims have been consolidated.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing synthesized yet'**
+  String get memoryKnowledgeEmptyTitle;
+
+  /// Empty-state description explaining how user knowledge builds over time from conversations.
+  ///
+  /// In en, this message translates to:
+  /// **'As you continue chatting, a clearer picture of your background and preferences will gradually take shape here.'**
+  String get memoryKnowledgeEmptySubtitle;
+
+  /// Section title for synthesized background claims in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get memoryKnowledgeSectionBackground;
+
+  /// Section title for synthesized expertise claims in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Expertise'**
+  String get memoryKnowledgeSectionExpertise;
+
+  /// Section title for synthesized working style claims in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Working style'**
+  String get memoryKnowledgeSectionWorkingStyle;
+
+  /// Section title for synthesized communication preference claims in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Communication'**
+  String get memoryKnowledgeSectionCommunication;
+
+  /// Section title for synthesized preferences and constraints in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences & constraints'**
+  String get memoryKnowledgeSectionPreferences;
+
+  /// Section title for synthesized long-term interests and goals in user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Interests & goals'**
+  String get memoryKnowledgeSectionInterestsGoals;
+
+  /// Section title for ongoing multi-session active context items inside user knowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'Currently working on'**
+  String get memoryKnowledgeActiveContextTitle;
+
+  /// Compact badge on a knowledge claim indicating it is grounded in explicit user statements.
+  ///
+  /// In en, this message translates to:
+  /// **'Explicit'**
+  String get memoryKnowledgeEvidenceExplicit;
+
+  /// Compact badge on a knowledge claim indicating it was inferred from behavioral observations.
+  ///
+  /// In en, this message translates to:
+  /// **'Observed'**
+  String get memoryKnowledgeEvidenceObserved;
+
+  /// Tappable pill on a knowledge claim showing how many supporting memories back it.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on {count} memories'**
+  String memoryKnowledgeSourceCount(int count);
+
+  /// Title of the evidence inspector dialog or bottom sheet listing source memories for a claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Supporting memories'**
+  String get memoryKnowledgeEvidenceSheetTitle;
+
+  /// Empty-state message inside the evidence inspector when all supporting memories were removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Original supporting memories are no longer available.'**
+  String get memoryKnowledgeEvidenceEmpty;
+
+  /// Footnote inside the evidence inspector indicating some referenced memory IDs are no longer active.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} source memories were deleted or archived.'**
+  String memoryKnowledgeEvidenceMissingCount(int count);
+
+  /// Action tooltip on a knowledge claim to supply a user correction that replaces the AI summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct'**
+  String get memoryKnowledgeActionCorrect;
+
+  /// Action tooltip on a knowledge claim to reject it and prevent re-synthesis.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get memoryKnowledgeActionReject;
+
+  /// Action tooltip on a knowledge claim to remove it from the current snapshot without adding a rejection rule.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get memoryKnowledgeActionDelete;
+
+  /// Dialog title when correcting an AI-synthesized knowledge claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct this understanding'**
+  String get memoryKnowledgeCorrectTitle;
+
+  /// Text field label inside the knowledge correction dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Accurate description'**
+  String get memoryKnowledgeCorrectLabel;
+
+  /// Hint text inside the knowledge correction input field.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what is actually true; this overrides the AI summary'**
+  String get memoryKnowledgeCorrectHint;
+
+  /// Snackbar toast shown after saving a user correction for a knowledge claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Correction saved'**
+  String get memoryKnowledgeCorrectedToast;
+
+  /// Snackbar toast shown after rejecting a synthesized knowledge claim.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked as rejected'**
+  String get memoryKnowledgeRejectedToast;
+
+  /// Snackbar toast shown after deleting a claim from the current snapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from snapshot'**
+  String get memoryKnowledgeDeletedToast;
+
+  /// Button label triggering an incremental knowledge consolidation pass.
+  ///
+  /// In en, this message translates to:
+  /// **'Incremental update'**
+  String get memoryKnowledgeActionIncremental;
+
+  /// Button label triggering a full knowledge rebuild after confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Full rebuild'**
+  String get memoryKnowledgeActionRebuild;
+
+  /// Confirmation dialog title before running a full knowledge rebuild.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild knowledge from scratch?'**
+  String get memoryKnowledgeRebuildConfirmTitle;
+
+  /// Confirmation dialog body explaining token cost and safety before a full knowledge rebuild.
+  ///
+  /// In en, this message translates to:
+  /// **'This re-reads all active memories in this scope and uses more model tokens than an incremental update. Your saved memories and rejected rules are preserved.'**
+  String get memoryKnowledgeRebuildConfirmMessage;
+
+  /// Confirm button label inside the full rebuild confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild'**
+  String get memoryKnowledgeRebuildConfirmButton;
+
+  /// Status pill inside the user knowledge section while memory pipeline or consolidation is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating…'**
+  String get memoryKnowledgeStatusRunning;
+
+  /// Status pill inside the user knowledge section showing queued memory jobs.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} pending tasks'**
+  String memoryKnowledgeStatusPending(int count);
+
+  /// Status pill showing when the user knowledge snapshot was last updated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String memoryKnowledgeStatusUpdated(String time);
+
+  /// Status notice inside the user knowledge section when no memory model is configured.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory model not set; auto-update unavailable'**
+  String get memoryKnowledgeStatusModelUnset;
+
+  /// Status notice inside the user knowledge section when the latest update or job failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed: {reason}'**
+  String memoryKnowledgeStatusError(String reason);
+
+  /// Button label next to a knowledge update error to retry pending memory jobs.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get memoryKnowledgeActionRetry;
+
+  /// Snackbar toast shown when manual incremental update or full rebuild succeeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Knowledge updated'**
+  String get memoryKnowledgeUpdatedToast;
+
+  /// Snackbar toast shown when consolidation finds no active memories to synthesize.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough active memories to synthesize yet'**
+  String get memoryKnowledgeNoMaterialToast;
+
+  /// Page title and navigation row title for rolling recent conversation activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity'**
+  String get memoryRecentActivityTitle;
+
+  /// Navigation row subtitle for the global recent activity page.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent conversation topics used for cross-session continuity'**
+  String get memoryRecentActivitySubtitle;
+
+  /// Navigation row subtitle for assistant-scoped recent activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent topics for this assistant'**
+  String get memoryRecentActivityAssistantSubtitle;
+
+  /// Info banner at the top of the recent activity page clarifying dismissal semantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing an item here only hides it from cross-session memory context and does not delete the original chat.'**
+  String get memoryRecentActivityNotice;
+
+  /// Empty-state title on the recent activity page when no items are available.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent activity yet'**
+  String get memoryRecentActivityEmptyTitle;
+
+  /// Empty-state description on the recent activity page.
+  ///
+  /// In en, this message translates to:
+  /// **'Active topics from recent chats will appear here automatically.'**
+  String get memoryRecentActivityEmptySubtitle;
+
+  /// Tooltip on the dismiss button for a single recent activity card.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from recent activity'**
+  String get memoryRecentActivityDismiss;
+
+  /// Snackbar toast shown after dismissing a single recent activity entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from recent activity'**
+  String get memoryRecentActivityDismissedToast;
+
+  /// Button label to dismiss all visible recent activity items.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get memoryRecentActivityClearAll;
+
+  /// Confirmation dialog title before dismissing all recent activity entries.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all recent activity?'**
+  String get memoryRecentActivityClearAllTitle;
+
+  /// Confirmation dialog message before clearing all recent activity entries.
+  ///
+  /// In en, this message translates to:
+  /// **'This hides all listed items from cross-session memory context. Your original chats will not be deleted.'**
+  String get memoryRecentActivityClearAllMessage;
+
+  /// Small section label inside a recent activity card or active context card listing unresolved questions.
+  ///
+  /// In en, this message translates to:
+  /// **'Open questions'**
+  String get memoryRecentActivityOpenQuestions;
 }
 
 class _AppLocalizationsDelegate

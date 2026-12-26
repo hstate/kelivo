@@ -20749,4 +20749,263 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get subagentSend => '지시 보내기';
+
+  @override
+  String get memoryPromptEditWriterTitle => '메모리 작성기';
+
+  @override
+  String get memoryPromptEditWriterSubtitle =>
+      '장기 메모리, 행동 관찰, 프로필 업데이트 및 최근 활동을 한 번에 추출합니다';
+
+  @override
+  String get memoryPromptEditConsolidateTitle => '지식 통합기';
+
+  @override
+  String get memoryPromptEditConsolidateSubtitle =>
+      '저장된 메모리를 지속적으로 갱신되는 사용자 이해와 진행 중인 맥락으로 통합합니다';
+
+  @override
+  String get memoryTraceStepWriter => '메모리 작성기';
+
+  @override
+  String get memoryTraceStepConsolidator => '지식 통합기';
+
+  @override
+  String get memoryTraceStepRecentActivity => '최근 활동';
+
+  @override
+  String get memoryTraceMutationKnowledgeUpdated => '사용자 이해 업데이트됨';
+
+  @override
+  String get memoryTraceMutationKnowledgeRejected => '추론 항목 거부됨';
+
+  @override
+  String get memoryTraceMutationRecentActivityWritten => '최근 활동 저장됨';
+
+  @override
+  String get memoryOutcomeWriterRequestFailed => '메모리 작성 중 메모리 모델에 연결하지 못했습니다';
+
+  @override
+  String get memoryOutcomeWriterParseFailed => '메모리 작성기 응답을 해석할 수 없습니다';
+
+  @override
+  String get memoryOutcomeWriterTruncated => '메모리 작성기 응답이 잘렸습니다';
+
+  @override
+  String get memoryOutcomeConsolidatorRequestFailed =>
+      '지식 통합 중 메모리 모델에 연결하지 못했습니다';
+
+  @override
+  String get memoryOutcomeConsolidatorParseFailed => '지식 통합 응답을 해석할 수 없습니다';
+
+  @override
+  String get memoryEntryEvidenceManual => '수동';
+
+  @override
+  String get memoryEntryEvidenceExplicit => '명시적';
+
+  @override
+  String get memoryEntryEvidenceRequested => '직접 요청';
+
+  @override
+  String get memoryEntryEvidenceObserved => '관찰됨';
+
+  @override
+  String get memoryEntryEvidenceImported => '가져옴';
+
+  @override
+  String get memoryEntryActionPin => '고정';
+
+  @override
+  String get memoryEntryActionUnpin => '고정 해제';
+
+  @override
+  String memoryEntryValidUntil(String date) {
+    return '$date까지 유효';
+  }
+
+  @override
+  String memoryEntryExpiredAt(String date) {
+    return '$date에 만료됨';
+  }
+
+  @override
+  String get memoryKnowledgeTitle => '나에 대해 알고 있는 내용';
+
+  @override
+  String get memoryKnowledgeSubtitle => '저장된 메모리를 바탕으로 정리한 배경, 선호도 및 진행 중인 작업';
+
+  @override
+  String get memoryKnowledgeAssistantTitle => '이 어시스턴트가 알고 있는 내용';
+
+  @override
+  String get memoryKnowledgeAssistantSubtitle => '이 어시스턴트 전용 추가 이해와 진행 중인 맥락';
+
+  @override
+  String get memoryKnowledgeDisclaimer =>
+      '접근 가능한 대화와 메모리를 바탕으로 AI가 정리한 내용이며 부정확할 수 있습니다.';
+
+  @override
+  String get memoryKnowledgeEmptyTitle => '아직 정리된 내용이 없습니다';
+
+  @override
+  String get memoryKnowledgeEmptySubtitle =>
+      '어시스턴트와 대화를 이어가면 배경과 선호도에 대한 이해가 이곳에 점차 쌓입니다.';
+
+  @override
+  String get memoryKnowledgeSectionBackground => '배경 및 경험';
+
+  @override
+  String get memoryKnowledgeSectionExpertise => '전문 분야';
+
+  @override
+  String get memoryKnowledgeSectionWorkingStyle => '작업 방식';
+
+  @override
+  String get memoryKnowledgeSectionCommunication => '소통 선호도';
+
+  @override
+  String get memoryKnowledgeSectionPreferences => '선호도 및 제약 사항';
+
+  @override
+  String get memoryKnowledgeSectionInterestsGoals => '관심사 및 목표';
+
+  @override
+  String get memoryKnowledgeActiveContextTitle => '최근 진행 중인 작업';
+
+  @override
+  String get memoryKnowledgeEvidenceExplicit => '명시적';
+
+  @override
+  String get memoryKnowledgeEvidenceObserved => '행동 추론';
+
+  @override
+  String memoryKnowledgeSourceCount(int count) {
+    return '메모리 $count개 근거';
+  }
+
+  @override
+  String get memoryKnowledgeEvidenceSheetTitle => '근거 메모리';
+
+  @override
+  String get memoryKnowledgeEvidenceEmpty => '원본 근거 메모리가 더 이상 없습니다.';
+
+  @override
+  String memoryKnowledgeEvidenceMissingCount(int count) {
+    return '근거 메모리 $count개가 삭제되었거나 보관되었습니다.';
+  }
+
+  @override
+  String get memoryKnowledgeActionCorrect => '수정';
+
+  @override
+  String get memoryKnowledgeActionReject => '거부';
+
+  @override
+  String get memoryKnowledgeActionDelete => '삭제';
+
+  @override
+  String get memoryKnowledgeCorrectTitle => '이 내용 수정하기';
+
+  @override
+  String get memoryKnowledgeCorrectLabel => '정확한 설명';
+
+  @override
+  String get memoryKnowledgeCorrectHint =>
+      '실제 사실이나 선호를 입력하세요. AI 요약보다 우선 적용됩니다';
+
+  @override
+  String get memoryKnowledgeCorrectedToast => '수정 사항이 저장되었습니다';
+
+  @override
+  String get memoryKnowledgeRejectedToast => '거부된 항목으로 표시했습니다';
+
+  @override
+  String get memoryKnowledgeDeletedToast => '현재 스냅샷에서 제거했습니다';
+
+  @override
+  String get memoryKnowledgeActionIncremental => '증분 업데이트';
+
+  @override
+  String get memoryKnowledgeActionRebuild => '전체 다시 생성';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmTitle => '처음부터 다시 생성할까요?';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmMessage =>
+      '현재 범위의 모든 활성 메모리를 다시 읽으며 증분 업데이트보다 더 많은 토큰을 사용합니다. 저장된 메모리와 거부 규칙은 유지됩니다.';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmButton => '다시 생성';
+
+  @override
+  String get memoryKnowledgeStatusRunning => '업데이트 중…';
+
+  @override
+  String memoryKnowledgeStatusPending(int count) {
+    return '대기 작업 $count개';
+  }
+
+  @override
+  String memoryKnowledgeStatusUpdated(String time) {
+    return '업데이트: $time';
+  }
+
+  @override
+  String get memoryKnowledgeStatusModelUnset =>
+      '메모리 모델이 설정되지 않아 자동 업데이트를 사용할 수 없습니다';
+
+  @override
+  String memoryKnowledgeStatusError(String reason) {
+    return '업데이트 실패: $reason';
+  }
+
+  @override
+  String get memoryKnowledgeActionRetry => '다시 시도';
+
+  @override
+  String get memoryKnowledgeUpdatedToast => '사용자 이해가 업데이트되었습니다';
+
+  @override
+  String get memoryKnowledgeNoMaterialToast => '통합할 활성 메모리가 아직 충분하지 않습니다';
+
+  @override
+  String get memoryRecentActivityTitle => '최근 활동';
+
+  @override
+  String get memoryRecentActivitySubtitle => '대화 간 연속성에 사용되는 최근 대화 주제';
+
+  @override
+  String get memoryRecentActivityAssistantSubtitle => '이 어시스턴트의 최근 대화 주제';
+
+  @override
+  String get memoryRecentActivityNotice =>
+      '여기에서 항목을 제거해도 메모리 컨텍스트에서만 숨겨지며 원본 대화는 삭제되지 않습니다.';
+
+  @override
+  String get memoryRecentActivityEmptyTitle => '최근 활동이 없습니다';
+
+  @override
+  String get memoryRecentActivityEmptySubtitle =>
+      '최근 대화의 주요 주제가 자동으로 이곳에 표시됩니다.';
+
+  @override
+  String get memoryRecentActivityDismiss => '최근 활동에서 제거';
+
+  @override
+  String get memoryRecentActivityDismissedToast => '최근 활동에서 제거되었습니다';
+
+  @override
+  String get memoryRecentActivityClearAll => '모두 지우기';
+
+  @override
+  String get memoryRecentActivityClearAllTitle => '최근 활동을 모두 지울까요?';
+
+  @override
+  String get memoryRecentActivityClearAllMessage =>
+      '목록의 모든 항목이 메모리 컨텍스트에서 숨겨집니다. 원본 대화는 삭제되지 않습니다.';
+
+  @override
+  String get memoryRecentActivityOpenQuestions => '미해결 질문';
 }

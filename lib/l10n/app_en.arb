@@ -27492,7 +27492,11 @@
   "subagentGroupWorking": "{count, plural, =1{1 subtask} other{{count} subtasks}}",
   "@subagentGroupWorking": {
     "description": "Title of the delegation step while some subtasks are still running, queued or awaiting approval.",
-    "placeholders": {"count": {"type": "int"}}
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "@subagentDescription": {
     "description": "Field label for the short description that helps a parent choose a subagent."
@@ -27524,7 +27528,11 @@
   "subagentModelChoicesCount": "{count, plural, =0{None} other{{count} selected}}",
   "@subagentModelChoicesCount": {
     "description": "Value on the model picker row in delegation settings. {count} is the number of selected, available chat models for explicit overrides. Zero means overrides are disabled.",
-    "placeholders": {"count": {"type": "int"}}
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "modelSelectSheetClearSelection": "Clear",
   "@modelSelectSheetClearSelection": {
@@ -27567,7 +27575,11 @@
   "subagentFailedCount": "{count, plural, =1{1 failed} other{{count} failed}}",
   "@subagentFailedCount": {
     "description": "Status at the right of the delegation timeline header when some subtasks failed. Count is the number of failed subtasks.",
-    "placeholders": {"count": {"type": "int"}}
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "@subagentFailed": {
     "description": "Subtask row status after an unsuccessful model request."
@@ -27657,5 +27669,352 @@
   "subagentSend": "Send instructions",
   "@subagentSend": {
     "description": "Send button in the subtask transcript for steering or following up."
+  },
+  "memoryPromptEditWriterTitle": "Memory Writer",
+  "@memoryPromptEditWriterTitle": {
+    "description": "Title of the prompt template editor row and page for the single-pass Memory Writer background extraction step."
+  },
+  "memoryPromptEditWriterSubtitle": "Single-pass extraction of memories, observations, profile updates, and recent activity",
+  "@memoryPromptEditWriterSubtitle": {
+    "description": "Subtitle describing the Memory Writer prompt template in global memory settings."
+  },
+  "memoryPromptEditConsolidateTitle": "Knowledge Consolidator",
+  "@memoryPromptEditConsolidateTitle": {
+    "description": "Title of the prompt template editor row and page for synthesizing atomic memories into user knowledge and active context."
+  },
+  "memoryPromptEditConsolidateSubtitle": "Synthesizes saved memories into a living user profile and active context",
+  "@memoryPromptEditConsolidateSubtitle": {
+    "description": "Subtitle describing the Knowledge Consolidator prompt template in global memory settings."
+  },
+  "memoryTraceStepWriter": "Memory Writer",
+  "@memoryTraceStepWriter": {
+    "description": "Step title badge in the memory trace viewer for the Memory Writer LLM step."
+  },
+  "memoryTraceStepConsolidator": "Knowledge Consolidator",
+  "@memoryTraceStepConsolidator": {
+    "description": "Step title badge in the memory trace viewer for the Knowledge Consolidator LLM step."
+  },
+  "memoryTraceStepRecentActivity": "Recent Activity",
+  "@memoryTraceStepRecentActivity": {
+    "description": "Step title badge in the memory trace viewer for recording rolling recent activity."
+  },
+  "memoryTraceMutationKnowledgeUpdated": "Knowledge updated",
+  "@memoryTraceMutationKnowledgeUpdated": {
+    "description": "Mutation pill in the memory trace detail indicating the user knowledge snapshot was updated."
+  },
+  "memoryTraceMutationKnowledgeRejected": "Claim rejected",
+  "@memoryTraceMutationKnowledgeRejected": {
+    "description": "Mutation pill in the memory trace detail indicating a synthesized knowledge claim was rejected by the user."
+  },
+  "memoryTraceMutationRecentActivityWritten": "Recent activity saved",
+  "@memoryTraceMutationRecentActivityWritten": {
+    "description": "Mutation pill in the memory trace detail indicating a recent activity entry was saved."
+  },
+  "memoryOutcomeWriterRequestFailed": "Could not reach the memory model while writing memories",
+  "@memoryOutcomeWriterRequestFailed": {
+    "description": "Human-readable error shown when the background Memory Writer model request fails."
+  },
+  "memoryOutcomeWriterParseFailed": "The memory writer reply could not be parsed",
+  "@memoryOutcomeWriterParseFailed": {
+    "description": "Human-readable error shown when the Memory Writer output JSON cannot be parsed."
+  },
+  "memoryOutcomeWriterTruncated": "The memory writer reply was truncated",
+  "@memoryOutcomeWriterTruncated": {
+    "description": "Human-readable error shown when the Memory Writer model reply is truncated before completing JSON."
+  },
+  "memoryOutcomeConsolidatorRequestFailed": "Could not reach the memory model while consolidating knowledge",
+  "@memoryOutcomeConsolidatorRequestFailed": {
+    "description": "Human-readable error shown when the Knowledge Consolidator model request fails."
+  },
+  "memoryOutcomeConsolidatorParseFailed": "The knowledge consolidation reply could not be parsed",
+  "@memoryOutcomeConsolidatorParseFailed": {
+    "description": "Human-readable error shown when the Knowledge Consolidator output JSON cannot be parsed."
+  },
+  "memoryEntryEvidenceManual": "Manual",
+  "@memoryEntryEvidenceManual": {
+    "description": "Compact badge on a memory entry indicating it was manually created by the user."
+  },
+  "memoryEntryEvidenceExplicit": "Explicit",
+  "@memoryEntryEvidenceExplicit": {
+    "description": "Compact badge on a memory entry indicating the user explicitly stated this fact."
+  },
+  "memoryEntryEvidenceRequested": "Requested",
+  "@memoryEntryEvidenceRequested": {
+    "description": "Compact badge on a memory entry indicating the user explicitly asked the assistant to remember this."
+  },
+  "memoryEntryEvidenceObserved": "Observed",
+  "@memoryEntryEvidenceObserved": {
+    "description": "Compact badge on a memory entry indicating it was inferred as an observation from behavior."
+  },
+  "memoryEntryEvidenceImported": "Imported",
+  "@memoryEntryEvidenceImported": {
+    "description": "Compact badge on a memory entry indicating it came from legacy or imported memory records."
+  },
+  "memoryEntryActionPin": "Pin",
+  "@memoryEntryActionPin": {
+    "description": "Tooltip and context menu action to pin a memory entry so automated updates cannot overwrite it."
+  },
+  "memoryEntryActionUnpin": "Unpin",
+  "@memoryEntryActionUnpin": {
+    "description": "Tooltip and context menu action to remove pin protection from a memory entry."
+  },
+  "memoryEntryValidUntil": "Valid until {date}",
+  "@memoryEntryValidUntil": {
+    "description": "Compact expiry badge on a memory entry showing the date when it expires.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "memoryEntryExpiredAt": "Expired {date}",
+  "@memoryEntryExpiredAt": {
+    "description": "Compact warning badge on a memory entry showing that it expired on the given date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "memoryKnowledgeTitle": "What I know about you",
+  "@memoryKnowledgeTitle": {
+    "description": "Heading and navigation row title for the global synthesized user knowledge section and page."
+  },
+  "memoryKnowledgeSubtitle": "Living synthesis of your background, preferences, and ongoing work",
+  "@memoryKnowledgeSubtitle": {
+    "description": "Navigation row subtitle for the global synthesized user knowledge page."
+  },
+  "memoryKnowledgeAssistantTitle": "What this assistant knows",
+  "@memoryKnowledgeAssistantTitle": {
+    "description": "Heading and navigation row title for assistant-scoped synthesized user knowledge."
+  },
+  "memoryKnowledgeAssistantSubtitle": "Assistant-specific knowledge and ongoing context",
+  "@memoryKnowledgeAssistantSubtitle": {
+    "description": "Navigation row subtitle for assistant-scoped synthesized user knowledge."
+  },
+  "memoryKnowledgeDisclaimer": "Synthesized by AI from accessible chats and memories; may be inaccurate.",
+  "@memoryKnowledgeDisclaimer": {
+    "description": "Disclaimer notice beneath the user knowledge header clarifying AI-generated claims may be inaccurate."
+  },
+  "memoryKnowledgeEmptyTitle": "Nothing synthesized yet",
+  "@memoryKnowledgeEmptyTitle": {
+    "description": "Empty-state title inside the user knowledge section before any claims have been consolidated."
+  },
+  "memoryKnowledgeEmptySubtitle": "As you continue chatting, a clearer picture of your background and preferences will gradually take shape here.",
+  "@memoryKnowledgeEmptySubtitle": {
+    "description": "Empty-state description explaining how user knowledge builds over time from conversations."
+  },
+  "memoryKnowledgeSectionBackground": "Background",
+  "@memoryKnowledgeSectionBackground": {
+    "description": "Section title for synthesized background claims in user knowledge."
+  },
+  "memoryKnowledgeSectionExpertise": "Expertise",
+  "@memoryKnowledgeSectionExpertise": {
+    "description": "Section title for synthesized expertise claims in user knowledge."
+  },
+  "memoryKnowledgeSectionWorkingStyle": "Working style",
+  "@memoryKnowledgeSectionWorkingStyle": {
+    "description": "Section title for synthesized working style claims in user knowledge."
+  },
+  "memoryKnowledgeSectionCommunication": "Communication",
+  "@memoryKnowledgeSectionCommunication": {
+    "description": "Section title for synthesized communication preference claims in user knowledge."
+  },
+  "memoryKnowledgeSectionPreferences": "Preferences & constraints",
+  "@memoryKnowledgeSectionPreferences": {
+    "description": "Section title for synthesized preferences and constraints in user knowledge."
+  },
+  "memoryKnowledgeSectionInterestsGoals": "Interests & goals",
+  "@memoryKnowledgeSectionInterestsGoals": {
+    "description": "Section title for synthesized long-term interests and goals in user knowledge."
+  },
+  "memoryKnowledgeActiveContextTitle": "Currently working on",
+  "@memoryKnowledgeActiveContextTitle": {
+    "description": "Section title for ongoing multi-session active context items inside user knowledge."
+  },
+  "memoryKnowledgeEvidenceExplicit": "Explicit",
+  "@memoryKnowledgeEvidenceExplicit": {
+    "description": "Compact badge on a knowledge claim indicating it is grounded in explicit user statements."
+  },
+  "memoryKnowledgeEvidenceObserved": "Observed",
+  "@memoryKnowledgeEvidenceObserved": {
+    "description": "Compact badge on a knowledge claim indicating it was inferred from behavioral observations."
+  },
+  "memoryKnowledgeSourceCount": "Based on {count} memories",
+  "@memoryKnowledgeSourceCount": {
+    "description": "Tappable pill on a knowledge claim showing how many supporting memories back it.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "memoryKnowledgeEvidenceSheetTitle": "Supporting memories",
+  "@memoryKnowledgeEvidenceSheetTitle": {
+    "description": "Title of the evidence inspector dialog or bottom sheet listing source memories for a claim."
+  },
+  "memoryKnowledgeEvidenceEmpty": "Original supporting memories are no longer available.",
+  "@memoryKnowledgeEvidenceEmpty": {
+    "description": "Empty-state message inside the evidence inspector when all supporting memories were removed."
+  },
+  "memoryKnowledgeEvidenceMissingCount": "{count} source memories were deleted or archived.",
+  "@memoryKnowledgeEvidenceMissingCount": {
+    "description": "Footnote inside the evidence inspector indicating some referenced memory IDs are no longer active.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "memoryKnowledgeActionCorrect": "Correct",
+  "@memoryKnowledgeActionCorrect": {
+    "description": "Action tooltip on a knowledge claim to supply a user correction that replaces the AI summary."
+  },
+  "memoryKnowledgeActionReject": "Reject",
+  "@memoryKnowledgeActionReject": {
+    "description": "Action tooltip on a knowledge claim to reject it and prevent re-synthesis."
+  },
+  "memoryKnowledgeActionDelete": "Delete",
+  "@memoryKnowledgeActionDelete": {
+    "description": "Action tooltip on a knowledge claim to remove it from the current snapshot without adding a rejection rule."
+  },
+  "memoryKnowledgeCorrectTitle": "Correct this understanding",
+  "@memoryKnowledgeCorrectTitle": {
+    "description": "Dialog title when correcting an AI-synthesized knowledge claim."
+  },
+  "memoryKnowledgeCorrectLabel": "Accurate description",
+  "@memoryKnowledgeCorrectLabel": {
+    "description": "Text field label inside the knowledge correction dialog."
+  },
+  "memoryKnowledgeCorrectHint": "Describe what is actually true; this overrides the AI summary",
+  "@memoryKnowledgeCorrectHint": {
+    "description": "Hint text inside the knowledge correction input field."
+  },
+  "memoryKnowledgeCorrectedToast": "Correction saved",
+  "@memoryKnowledgeCorrectedToast": {
+    "description": "Snackbar toast shown after saving a user correction for a knowledge claim."
+  },
+  "memoryKnowledgeRejectedToast": "Marked as rejected",
+  "@memoryKnowledgeRejectedToast": {
+    "description": "Snackbar toast shown after rejecting a synthesized knowledge claim."
+  },
+  "memoryKnowledgeDeletedToast": "Removed from snapshot",
+  "@memoryKnowledgeDeletedToast": {
+    "description": "Snackbar toast shown after deleting a claim from the current snapshot."
+  },
+  "memoryKnowledgeActionIncremental": "Incremental update",
+  "@memoryKnowledgeActionIncremental": {
+    "description": "Button label triggering an incremental knowledge consolidation pass."
+  },
+  "memoryKnowledgeActionRebuild": "Full rebuild",
+  "@memoryKnowledgeActionRebuild": {
+    "description": "Button label triggering a full knowledge rebuild after confirmation."
+  },
+  "memoryKnowledgeRebuildConfirmTitle": "Rebuild knowledge from scratch?",
+  "@memoryKnowledgeRebuildConfirmTitle": {
+    "description": "Confirmation dialog title before running a full knowledge rebuild."
+  },
+  "memoryKnowledgeRebuildConfirmMessage": "This re-reads all active memories in this scope and uses more model tokens than an incremental update. Your saved memories and rejected rules are preserved.",
+  "@memoryKnowledgeRebuildConfirmMessage": {
+    "description": "Confirmation dialog body explaining token cost and safety before a full knowledge rebuild."
+  },
+  "memoryKnowledgeRebuildConfirmButton": "Rebuild",
+  "@memoryKnowledgeRebuildConfirmButton": {
+    "description": "Confirm button label inside the full rebuild confirmation dialog."
+  },
+  "memoryKnowledgeStatusRunning": "Updating…",
+  "@memoryKnowledgeStatusRunning": {
+    "description": "Status pill inside the user knowledge section while memory pipeline or consolidation is running."
+  },
+  "memoryKnowledgeStatusPending": "{count} pending tasks",
+  "@memoryKnowledgeStatusPending": {
+    "description": "Status pill inside the user knowledge section showing queued memory jobs.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "memoryKnowledgeStatusUpdated": "Updated {time}",
+  "@memoryKnowledgeStatusUpdated": {
+    "description": "Status pill showing when the user knowledge snapshot was last updated.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "memoryKnowledgeStatusModelUnset": "Memory model not set; auto-update unavailable",
+  "@memoryKnowledgeStatusModelUnset": {
+    "description": "Status notice inside the user knowledge section when no memory model is configured."
+  },
+  "memoryKnowledgeStatusError": "Update failed: {reason}",
+  "@memoryKnowledgeStatusError": {
+    "description": "Status notice inside the user knowledge section when the latest update or job failed.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "memoryKnowledgeActionRetry": "Retry",
+  "@memoryKnowledgeActionRetry": {
+    "description": "Button label next to a knowledge update error to retry pending memory jobs."
+  },
+  "memoryKnowledgeUpdatedToast": "Knowledge updated",
+  "@memoryKnowledgeUpdatedToast": {
+    "description": "Snackbar toast shown when manual incremental update or full rebuild succeeds."
+  },
+  "memoryKnowledgeNoMaterialToast": "Not enough active memories to synthesize yet",
+  "@memoryKnowledgeNoMaterialToast": {
+    "description": "Snackbar toast shown when consolidation finds no active memories to synthesize."
+  },
+  "memoryRecentActivityTitle": "Recent activity",
+  "@memoryRecentActivityTitle": {
+    "description": "Page title and navigation row title for rolling recent conversation activity."
+  },
+  "memoryRecentActivitySubtitle": "Recent conversation topics used for cross-session continuity",
+  "@memoryRecentActivitySubtitle": {
+    "description": "Navigation row subtitle for the global recent activity page."
+  },
+  "memoryRecentActivityAssistantSubtitle": "Recent topics for this assistant",
+  "@memoryRecentActivityAssistantSubtitle": {
+    "description": "Navigation row subtitle for assistant-scoped recent activity."
+  },
+  "memoryRecentActivityNotice": "Removing an item here only hides it from cross-session memory context and does not delete the original chat.",
+  "@memoryRecentActivityNotice": {
+    "description": "Info banner at the top of the recent activity page clarifying dismissal semantics."
+  },
+  "memoryRecentActivityEmptyTitle": "No recent activity yet",
+  "@memoryRecentActivityEmptyTitle": {
+    "description": "Empty-state title on the recent activity page when no items are available."
+  },
+  "memoryRecentActivityEmptySubtitle": "Active topics from recent chats will appear here automatically.",
+  "@memoryRecentActivityEmptySubtitle": {
+    "description": "Empty-state description on the recent activity page."
+  },
+  "memoryRecentActivityDismiss": "Remove from recent activity",
+  "@memoryRecentActivityDismiss": {
+    "description": "Tooltip on the dismiss button for a single recent activity card."
+  },
+  "memoryRecentActivityDismissedToast": "Removed from recent activity",
+  "@memoryRecentActivityDismissedToast": {
+    "description": "Snackbar toast shown after dismissing a single recent activity entry."
+  },
+  "memoryRecentActivityClearAll": "Clear all",
+  "@memoryRecentActivityClearAll": {
+    "description": "Button label to dismiss all visible recent activity items."
+  },
+  "memoryRecentActivityClearAllTitle": "Clear all recent activity?",
+  "@memoryRecentActivityClearAllTitle": {
+    "description": "Confirmation dialog title before dismissing all recent activity entries."
+  },
+  "memoryRecentActivityClearAllMessage": "This hides all listed items from cross-session memory context. Your original chats will not be deleted.",
+  "@memoryRecentActivityClearAllMessage": {
+    "description": "Confirmation dialog message before clearing all recent activity entries."
+  },
+  "memoryRecentActivityOpenQuestions": "Open questions",
+  "@memoryRecentActivityOpenQuestions": {
+    "description": "Small section label inside a recent activity card or active context card listing unresolved questions."
   }
 }

@@ -1239,10 +1239,10 @@ bool _isSkipOutcome(String code) {
 
 String _stepLabel(AppLocalizations l10n, MemoryTraceStep step) {
   final base = switch (step.kind) {
-    MemoryTraceStepKind.writer => l10n.memoryTraceStepExtract,
+    MemoryTraceStepKind.writer => l10n.memoryTraceStepWriter,
     MemoryTraceStepKind.smartAdd => l10n.memoryTraceStepSmartAdd,
-    MemoryTraceStepKind.consolidator => l10n.memoryTraceStepDistiller,
-    MemoryTraceStepKind.recentActivity => l10n.memoryTraceStepSummary,
+    MemoryTraceStepKind.consolidator => l10n.memoryTraceStepConsolidator,
+    MemoryTraceStepKind.recentActivity => l10n.memoryTraceStepRecentActivity,
     MemoryTraceStepKind.conversationSummary => l10n.memoryTraceStepSummary,
     MemoryTraceStepKind.chatSearch => l10n.memoryTraceStepChatSearch,
     MemoryTraceStepKind.memoryTool => l10n.memoryTraceStepTool,
@@ -1277,11 +1277,11 @@ String _mutationLabel(AppLocalizations l10n, MemoryTraceMutationKind kind) {
     MemoryTraceMutationKind.conversationSummaryWritten =>
       l10n.memoryTraceMutationSummary,
     MemoryTraceMutationKind.knowledgeUpdated =>
-      l10n.memoryTraceMutationProfileWritten,
+      l10n.memoryTraceMutationKnowledgeUpdated,
     MemoryTraceMutationKind.knowledgeRejected =>
-      l10n.memoryTraceMutationProfileCleared,
+      l10n.memoryTraceMutationKnowledgeRejected,
     MemoryTraceMutationKind.recentActivityWritten =>
-      l10n.memoryTraceMutationSummary,
+      l10n.memoryTraceMutationRecentActivityWritten,
   };
 }
 

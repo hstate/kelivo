@@ -20096,6 +20096,257 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subagentSend => '发送要求';
+
+  @override
+  String get memoryPromptEditWriterTitle => '记忆写入';
+
+  @override
+  String get memoryPromptEditWriterSubtitle => '单次提取长期记忆、行为观察、资料更新与近期活动';
+
+  @override
+  String get memoryPromptEditConsolidateTitle => '认知整合';
+
+  @override
+  String get memoryPromptEditConsolidateSubtitle => '将已保存记忆整合为持续更新的用户认知与活跃主题';
+
+  @override
+  String get memoryTraceStepWriter => '记忆写入';
+
+  @override
+  String get memoryTraceStepConsolidator => '认知整合';
+
+  @override
+  String get memoryTraceStepRecentActivity => '近期活动';
+
+  @override
+  String get memoryTraceMutationKnowledgeUpdated => '用户认知已更新';
+
+  @override
+  String get memoryTraceMutationKnowledgeRejected => '认知结论已拒绝';
+
+  @override
+  String get memoryTraceMutationRecentActivityWritten => '近期活动已更新';
+
+  @override
+  String get memoryOutcomeWriterRequestFailed => '请求记忆模型写入记忆失败';
+
+  @override
+  String get memoryOutcomeWriterParseFailed => '记忆写入结果解析失败';
+
+  @override
+  String get memoryOutcomeWriterTruncated => '记忆写入输出被截断';
+
+  @override
+  String get memoryOutcomeConsolidatorRequestFailed => '请求记忆模型整合认知失败';
+
+  @override
+  String get memoryOutcomeConsolidatorParseFailed => '认知整合结果解析失败';
+
+  @override
+  String get memoryEntryEvidenceManual => '手动';
+
+  @override
+  String get memoryEntryEvidenceExplicit => '明确表达';
+
+  @override
+  String get memoryEntryEvidenceRequested => '主动要求';
+
+  @override
+  String get memoryEntryEvidenceObserved => '行为观察';
+
+  @override
+  String get memoryEntryEvidenceImported => '导入';
+
+  @override
+  String get memoryEntryActionPin => '置顶保护';
+
+  @override
+  String get memoryEntryActionUnpin => '取消置顶';
+
+  @override
+  String memoryEntryValidUntil(String date) {
+    return '有效期至 $date';
+  }
+
+  @override
+  String memoryEntryExpiredAt(String date) {
+    return '已于 $date 过期';
+  }
+
+  @override
+  String get memoryKnowledgeTitle => '关于我的了解';
+
+  @override
+  String get memoryKnowledgeSubtitle => '由已保存记忆综合整理的个人认知与近期关注';
+
+  @override
+  String get memoryKnowledgeAssistantTitle => '本助手对你的了解';
+
+  @override
+  String get memoryKnowledgeAssistantSubtitle => '仅属于当前助手的补充认知与活跃主题';
+
+  @override
+  String get memoryKnowledgeDisclaimer => '这些内容由 AI 根据可访问的聊天和记忆整理，可能存在不准确之处。';
+
+  @override
+  String get memoryKnowledgeEmptyTitle => '暂未形成认知画像';
+
+  @override
+  String get memoryKnowledgeEmptySubtitle => '随着你和助手继续交流，这里会逐渐形成对你的了解。';
+
+  @override
+  String get memoryKnowledgeSectionBackground => '背景与经验';
+
+  @override
+  String get memoryKnowledgeSectionExpertise => '专业能力';
+
+  @override
+  String get memoryKnowledgeSectionWorkingStyle => '工作方式';
+
+  @override
+  String get memoryKnowledgeSectionCommunication => '沟通偏好';
+
+  @override
+  String get memoryKnowledgeSectionPreferences => '稳定偏好与限制';
+
+  @override
+  String get memoryKnowledgeSectionInterestsGoals => '长期兴趣与目标';
+
+  @override
+  String get memoryKnowledgeActiveContextTitle => '最近在做的事情';
+
+  @override
+  String get memoryKnowledgeEvidenceExplicit => '明确表达';
+
+  @override
+  String get memoryKnowledgeEvidenceObserved => '行为归纳';
+
+  @override
+  String memoryKnowledgeSourceCount(int count) {
+    return '依据 $count 条记忆';
+  }
+
+  @override
+  String get memoryKnowledgeEvidenceSheetTitle => '依据来源';
+
+  @override
+  String get memoryKnowledgeEvidenceEmpty => '原始依据记忆已移除或不可用。';
+
+  @override
+  String memoryKnowledgeEvidenceMissingCount(int count) {
+    return '另有 $count 条来源记忆已删除或归档。';
+  }
+
+  @override
+  String get memoryKnowledgeActionCorrect => '纠正';
+
+  @override
+  String get memoryKnowledgeActionReject => '拒绝';
+
+  @override
+  String get memoryKnowledgeActionDelete => '删除';
+
+  @override
+  String get memoryKnowledgeCorrectTitle => '纠正这条认知';
+
+  @override
+  String get memoryKnowledgeCorrectLabel => '更准确的说法';
+
+  @override
+  String get memoryKnowledgeCorrectHint => '填写更准确的事实或偏好，将作为手动确认记忆优先保留';
+
+  @override
+  String get memoryKnowledgeCorrectedToast => '已保存纠正并移除原结论';
+
+  @override
+  String get memoryKnowledgeRejectedToast => '已拒绝该结论，后续不会再次自动归纳';
+
+  @override
+  String get memoryKnowledgeDeletedToast => '已从当前认知快照中删除';
+
+  @override
+  String get memoryKnowledgeActionIncremental => '增量整理';
+
+  @override
+  String get memoryKnowledgeActionRebuild => '完整重建';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmTitle => '完整重建关于我的了解？';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmMessage =>
+      '这将重新读取当前作用域下的全部有效记忆，比增量整理消耗更多模型 Token。你已保存的记忆与已拒绝规则会被保留。';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmButton => '开始重建';
+
+  @override
+  String get memoryKnowledgeStatusRunning => '正在整理…';
+
+  @override
+  String memoryKnowledgeStatusPending(int count) {
+    return '$count 个待处理任务';
+  }
+
+  @override
+  String memoryKnowledgeStatusUpdated(String time) {
+    return '最近更新：$time';
+  }
+
+  @override
+  String get memoryKnowledgeStatusModelUnset => '尚未设置记忆模型，自动整理暂不可用';
+
+  @override
+  String memoryKnowledgeStatusError(String reason) {
+    return '整理失败：$reason';
+  }
+
+  @override
+  String get memoryKnowledgeActionRetry => '重试';
+
+  @override
+  String get memoryKnowledgeUpdatedToast => '用户认知已更新';
+
+  @override
+  String get memoryKnowledgeNoMaterialToast => '暂无足够的有效记忆可供整理';
+
+  @override
+  String get memoryRecentActivityTitle => '近期活动';
+
+  @override
+  String get memoryRecentActivitySubtitle => '用于跨会话连续性的近期对话主题与进展';
+
+  @override
+  String get memoryRecentActivityAssistantSubtitle => '当前助手用于跨会话衔接的近期话题';
+
+  @override
+  String get memoryRecentActivityNotice =>
+      '从近期活动移除只会将其从跨会话记忆上下文中隐藏，不会删除原始聊天记录。';
+
+  @override
+  String get memoryRecentActivityEmptyTitle => '暂无近期活动';
+
+  @override
+  String get memoryRecentActivityEmptySubtitle => '近期对话中的活跃主题会自动汇总显示在这里。';
+
+  @override
+  String get memoryRecentActivityDismiss => '从近期活动移除';
+
+  @override
+  String get memoryRecentActivityDismissedToast => '已从近期活动移除';
+
+  @override
+  String get memoryRecentActivityClearAll => '清空全部';
+
+  @override
+  String get memoryRecentActivityClearAllTitle => '清空全部近期活动？';
+
+  @override
+  String get memoryRecentActivityClearAllMessage =>
+      '这将隐藏列表中所有近期活动，使其不再参与跨会话记忆上下文。原始聊天记录不会被删除。';
+
+  @override
+  String get memoryRecentActivityOpenQuestions => '待解决';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -40190,6 +40441,257 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get subagentSend => '发送要求';
+
+  @override
+  String get memoryPromptEditWriterTitle => '记忆写入';
+
+  @override
+  String get memoryPromptEditWriterSubtitle => '单次提取长期记忆、行为观察、资料更新与近期活动';
+
+  @override
+  String get memoryPromptEditConsolidateTitle => '认知整合';
+
+  @override
+  String get memoryPromptEditConsolidateSubtitle => '将已保存记忆整合为持续更新的用户认知与活跃主题';
+
+  @override
+  String get memoryTraceStepWriter => '记忆写入';
+
+  @override
+  String get memoryTraceStepConsolidator => '认知整合';
+
+  @override
+  String get memoryTraceStepRecentActivity => '近期活动';
+
+  @override
+  String get memoryTraceMutationKnowledgeUpdated => '用户认知已更新';
+
+  @override
+  String get memoryTraceMutationKnowledgeRejected => '认知结论已拒绝';
+
+  @override
+  String get memoryTraceMutationRecentActivityWritten => '近期活动已更新';
+
+  @override
+  String get memoryOutcomeWriterRequestFailed => '请求记忆模型写入记忆失败';
+
+  @override
+  String get memoryOutcomeWriterParseFailed => '记忆写入结果解析失败';
+
+  @override
+  String get memoryOutcomeWriterTruncated => '记忆写入输出被截断';
+
+  @override
+  String get memoryOutcomeConsolidatorRequestFailed => '请求记忆模型整合认知失败';
+
+  @override
+  String get memoryOutcomeConsolidatorParseFailed => '认知整合结果解析失败';
+
+  @override
+  String get memoryEntryEvidenceManual => '手动';
+
+  @override
+  String get memoryEntryEvidenceExplicit => '明确表达';
+
+  @override
+  String get memoryEntryEvidenceRequested => '主动要求';
+
+  @override
+  String get memoryEntryEvidenceObserved => '行为观察';
+
+  @override
+  String get memoryEntryEvidenceImported => '导入';
+
+  @override
+  String get memoryEntryActionPin => '置顶保护';
+
+  @override
+  String get memoryEntryActionUnpin => '取消置顶';
+
+  @override
+  String memoryEntryValidUntil(String date) {
+    return '有效期至 $date';
+  }
+
+  @override
+  String memoryEntryExpiredAt(String date) {
+    return '已于 $date 过期';
+  }
+
+  @override
+  String get memoryKnowledgeTitle => '关于我的了解';
+
+  @override
+  String get memoryKnowledgeSubtitle => '由已保存记忆综合整理的个人认知与近期关注';
+
+  @override
+  String get memoryKnowledgeAssistantTitle => '本助手对你的了解';
+
+  @override
+  String get memoryKnowledgeAssistantSubtitle => '仅属于当前助手的补充认知与活跃主题';
+
+  @override
+  String get memoryKnowledgeDisclaimer => '这些内容由 AI 根据可访问的聊天和记忆整理，可能存在不准确之处。';
+
+  @override
+  String get memoryKnowledgeEmptyTitle => '暂未形成认知画像';
+
+  @override
+  String get memoryKnowledgeEmptySubtitle => '随着你和助手继续交流，这里会逐渐形成对你的了解。';
+
+  @override
+  String get memoryKnowledgeSectionBackground => '背景与经验';
+
+  @override
+  String get memoryKnowledgeSectionExpertise => '专业能力';
+
+  @override
+  String get memoryKnowledgeSectionWorkingStyle => '工作方式';
+
+  @override
+  String get memoryKnowledgeSectionCommunication => '沟通偏好';
+
+  @override
+  String get memoryKnowledgeSectionPreferences => '稳定偏好与限制';
+
+  @override
+  String get memoryKnowledgeSectionInterestsGoals => '长期兴趣与目标';
+
+  @override
+  String get memoryKnowledgeActiveContextTitle => '最近在做的事情';
+
+  @override
+  String get memoryKnowledgeEvidenceExplicit => '明确表达';
+
+  @override
+  String get memoryKnowledgeEvidenceObserved => '行为归纳';
+
+  @override
+  String memoryKnowledgeSourceCount(int count) {
+    return '依据 $count 条记忆';
+  }
+
+  @override
+  String get memoryKnowledgeEvidenceSheetTitle => '依据来源';
+
+  @override
+  String get memoryKnowledgeEvidenceEmpty => '原始依据记忆已移除或不可用。';
+
+  @override
+  String memoryKnowledgeEvidenceMissingCount(int count) {
+    return '另有 $count 条来源记忆已删除或归档。';
+  }
+
+  @override
+  String get memoryKnowledgeActionCorrect => '纠正';
+
+  @override
+  String get memoryKnowledgeActionReject => '拒绝';
+
+  @override
+  String get memoryKnowledgeActionDelete => '删除';
+
+  @override
+  String get memoryKnowledgeCorrectTitle => '纠正这条认知';
+
+  @override
+  String get memoryKnowledgeCorrectLabel => '更准确的说法';
+
+  @override
+  String get memoryKnowledgeCorrectHint => '填写更准确的事实或偏好，将作为手动确认记忆优先保留';
+
+  @override
+  String get memoryKnowledgeCorrectedToast => '已保存纠正并移除原结论';
+
+  @override
+  String get memoryKnowledgeRejectedToast => '已拒绝该结论，后续不会再次自动归纳';
+
+  @override
+  String get memoryKnowledgeDeletedToast => '已从当前认知快照中删除';
+
+  @override
+  String get memoryKnowledgeActionIncremental => '增量整理';
+
+  @override
+  String get memoryKnowledgeActionRebuild => '完整重建';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmTitle => '完整重建关于我的了解？';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmMessage =>
+      '这将重新读取当前作用域下的全部有效记忆，比增量整理消耗更多模型 Token。你已保存的记忆与已拒绝规则会被保留。';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmButton => '开始重建';
+
+  @override
+  String get memoryKnowledgeStatusRunning => '正在整理…';
+
+  @override
+  String memoryKnowledgeStatusPending(int count) {
+    return '$count 个待处理任务';
+  }
+
+  @override
+  String memoryKnowledgeStatusUpdated(String time) {
+    return '最近更新：$time';
+  }
+
+  @override
+  String get memoryKnowledgeStatusModelUnset => '尚未设置记忆模型，自动整理暂不可用';
+
+  @override
+  String memoryKnowledgeStatusError(String reason) {
+    return '整理失败：$reason';
+  }
+
+  @override
+  String get memoryKnowledgeActionRetry => '重试';
+
+  @override
+  String get memoryKnowledgeUpdatedToast => '用户认知已更新';
+
+  @override
+  String get memoryKnowledgeNoMaterialToast => '暂无足够的有效记忆可供整理';
+
+  @override
+  String get memoryRecentActivityTitle => '近期活动';
+
+  @override
+  String get memoryRecentActivitySubtitle => '用于跨会话连续性的近期对话主题与进展';
+
+  @override
+  String get memoryRecentActivityAssistantSubtitle => '当前助手用于跨会话衔接的近期话题';
+
+  @override
+  String get memoryRecentActivityNotice =>
+      '从近期活动移除只会将其从跨会话记忆上下文中隐藏，不会删除原始聊天记录。';
+
+  @override
+  String get memoryRecentActivityEmptyTitle => '暂无近期活动';
+
+  @override
+  String get memoryRecentActivityEmptySubtitle => '近期对话中的活跃主题会自动汇总显示在这里。';
+
+  @override
+  String get memoryRecentActivityDismiss => '从近期活动移除';
+
+  @override
+  String get memoryRecentActivityDismissedToast => '已从近期活动移除';
+
+  @override
+  String get memoryRecentActivityClearAll => '清空全部';
+
+  @override
+  String get memoryRecentActivityClearAllTitle => '清空全部近期活动？';
+
+  @override
+  String get memoryRecentActivityClearAllMessage =>
+      '这将隐藏列表中所有近期活动，使其不再参与跨会话记忆上下文。原始聊天记录不会被删除。';
+
+  @override
+  String get memoryRecentActivityOpenQuestions => '待解决';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -60430,4 +60932,255 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get subagentSend => '傳送指示';
+
+  @override
+  String get memoryPromptEditWriterTitle => '記憶寫入';
+
+  @override
+  String get memoryPromptEditWriterSubtitle => '單次擷取長期記憶、行為觀察、資料更新與近期活動';
+
+  @override
+  String get memoryPromptEditConsolidateTitle => '認知整合';
+
+  @override
+  String get memoryPromptEditConsolidateSubtitle => '將已儲存記憶整合為持續更新的使用者認知與活躍主題';
+
+  @override
+  String get memoryTraceStepWriter => '記憶寫入';
+
+  @override
+  String get memoryTraceStepConsolidator => '認知整合';
+
+  @override
+  String get memoryTraceStepRecentActivity => '近期活動';
+
+  @override
+  String get memoryTraceMutationKnowledgeUpdated => '使用者認知已更新';
+
+  @override
+  String get memoryTraceMutationKnowledgeRejected => '認知結論已拒絕';
+
+  @override
+  String get memoryTraceMutationRecentActivityWritten => '近期活動已更新';
+
+  @override
+  String get memoryOutcomeWriterRequestFailed => '請求記憶模型寫入記憶失敗';
+
+  @override
+  String get memoryOutcomeWriterParseFailed => '記憶寫入結果解析失敗';
+
+  @override
+  String get memoryOutcomeWriterTruncated => '記憶寫入輸出被截斷';
+
+  @override
+  String get memoryOutcomeConsolidatorRequestFailed => '請求記憶模型整合認知失敗';
+
+  @override
+  String get memoryOutcomeConsolidatorParseFailed => '認知整合結果解析失敗';
+
+  @override
+  String get memoryEntryEvidenceManual => '手動';
+
+  @override
+  String get memoryEntryEvidenceExplicit => '明確表達';
+
+  @override
+  String get memoryEntryEvidenceRequested => '主動要求';
+
+  @override
+  String get memoryEntryEvidenceObserved => '行為觀察';
+
+  @override
+  String get memoryEntryEvidenceImported => '匯入';
+
+  @override
+  String get memoryEntryActionPin => '置頂保護';
+
+  @override
+  String get memoryEntryActionUnpin => '取消置頂';
+
+  @override
+  String memoryEntryValidUntil(String date) {
+    return '有效期至 $date';
+  }
+
+  @override
+  String memoryEntryExpiredAt(String date) {
+    return '已於 $date 過期';
+  }
+
+  @override
+  String get memoryKnowledgeTitle => '關於我的了解';
+
+  @override
+  String get memoryKnowledgeSubtitle => '由已儲存記憶綜合整理的個人認知與近期關注';
+
+  @override
+  String get memoryKnowledgeAssistantTitle => '本助理對你的了解';
+
+  @override
+  String get memoryKnowledgeAssistantSubtitle => '僅屬於目前助理的補充認知與活躍主題';
+
+  @override
+  String get memoryKnowledgeDisclaimer => '這些內容由 AI 根據可存取的聊天和記憶整理，可能存在不準確之處。';
+
+  @override
+  String get memoryKnowledgeEmptyTitle => '暫未形成認知畫像';
+
+  @override
+  String get memoryKnowledgeEmptySubtitle => '隨著你和助理繼續交流，這裡會逐漸形成對你的了解。';
+
+  @override
+  String get memoryKnowledgeSectionBackground => '背景與經驗';
+
+  @override
+  String get memoryKnowledgeSectionExpertise => '專業能力';
+
+  @override
+  String get memoryKnowledgeSectionWorkingStyle => '工作方式';
+
+  @override
+  String get memoryKnowledgeSectionCommunication => '溝通偏好';
+
+  @override
+  String get memoryKnowledgeSectionPreferences => '穩定偏好與限制';
+
+  @override
+  String get memoryKnowledgeSectionInterestsGoals => '長期興趣與目標';
+
+  @override
+  String get memoryKnowledgeActiveContextTitle => '最近在做的事情';
+
+  @override
+  String get memoryKnowledgeEvidenceExplicit => '明確表達';
+
+  @override
+  String get memoryKnowledgeEvidenceObserved => '行為歸納';
+
+  @override
+  String memoryKnowledgeSourceCount(int count) {
+    return '依據 $count 條記憶';
+  }
+
+  @override
+  String get memoryKnowledgeEvidenceSheetTitle => '依據來源';
+
+  @override
+  String get memoryKnowledgeEvidenceEmpty => '原始依據記憶已移除或無法使用。';
+
+  @override
+  String memoryKnowledgeEvidenceMissingCount(int count) {
+    return '另有 $count 條來源記憶已刪除或封存。';
+  }
+
+  @override
+  String get memoryKnowledgeActionCorrect => '糾正';
+
+  @override
+  String get memoryKnowledgeActionReject => '拒絕';
+
+  @override
+  String get memoryKnowledgeActionDelete => '刪除';
+
+  @override
+  String get memoryKnowledgeCorrectTitle => '糾正這條認知';
+
+  @override
+  String get memoryKnowledgeCorrectLabel => '更準確的說法';
+
+  @override
+  String get memoryKnowledgeCorrectHint => '填寫更準確的事實或偏好，將作為手動確認記憶優先保留';
+
+  @override
+  String get memoryKnowledgeCorrectedToast => '已儲存糾正並移除原結論';
+
+  @override
+  String get memoryKnowledgeRejectedToast => '已拒絕該結論，後續不會再次自動歸納';
+
+  @override
+  String get memoryKnowledgeDeletedToast => '已從目前認知快照中刪除';
+
+  @override
+  String get memoryKnowledgeActionIncremental => '增量整理';
+
+  @override
+  String get memoryKnowledgeActionRebuild => '完整重建';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmTitle => '完整重建關於我的了解？';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmMessage =>
+      '這將重新讀取目前作用域下的全部有效記憶，比增量整理消耗更多模型 Token。你已儲存的記憶與已拒絕規則會被保留。';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmButton => '開始重建';
+
+  @override
+  String get memoryKnowledgeStatusRunning => '正在整理…';
+
+  @override
+  String memoryKnowledgeStatusPending(int count) {
+    return '$count 個待處理任務';
+  }
+
+  @override
+  String memoryKnowledgeStatusUpdated(String time) {
+    return '最近更新：$time';
+  }
+
+  @override
+  String get memoryKnowledgeStatusModelUnset => '尚未設定記憶模型，自動整理暫無法使用';
+
+  @override
+  String memoryKnowledgeStatusError(String reason) {
+    return '整理失敗：$reason';
+  }
+
+  @override
+  String get memoryKnowledgeActionRetry => '重試';
+
+  @override
+  String get memoryKnowledgeUpdatedToast => '使用者認知已更新';
+
+  @override
+  String get memoryKnowledgeNoMaterialToast => '暫無足夠的有效記憶可供整理';
+
+  @override
+  String get memoryRecentActivityTitle => '近期活動';
+
+  @override
+  String get memoryRecentActivitySubtitle => '用於跨工作階段連續性的近期對話主題與進展';
+
+  @override
+  String get memoryRecentActivityAssistantSubtitle => '目前助理用於跨工作階段銜接的近期話題';
+
+  @override
+  String get memoryRecentActivityNotice =>
+      '從近期活動移除只會將其從跨工作階段記憶內容中隱藏，不會刪除原始聊天記錄。';
+
+  @override
+  String get memoryRecentActivityEmptyTitle => '暫無近期活動';
+
+  @override
+  String get memoryRecentActivityEmptySubtitle => '近期對話中的活躍主題會自動彙總顯示在這裡。';
+
+  @override
+  String get memoryRecentActivityDismiss => '從近期活動移除';
+
+  @override
+  String get memoryRecentActivityDismissedToast => '已從近期活動移除';
+
+  @override
+  String get memoryRecentActivityClearAll => '清空全部';
+
+  @override
+  String get memoryRecentActivityClearAllTitle => '清空全部近期活動？';
+
+  @override
+  String get memoryRecentActivityClearAllMessage =>
+      '這將隱藏清單中所有近期活動，使其不再參與跨工作階段記憶內容。原始聊天記錄不會被刪除。';
+
+  @override
+  String get memoryRecentActivityOpenQuestions => '待解決';
 }

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
+import '../../../core/models/memory_entry.dart';
+import '../../../core/providers/memory_provider_v2.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../desktop/setting/memory_dialogs.dart';
@@ -16,10 +18,12 @@ import '../../../utils/platform_utils.dart';
 import '../../model/widgets/model_select_sheet.dart';
 import '../../../shared/widgets/tip_icon.dart';
 import '../widgets/memory_ui.dart';
+import '../widgets/user_knowledge_section.dart';
 import 'legacy_memory_page.dart';
 import 'memory_about_page.dart';
 import 'memory_entries_page.dart';
 import 'memory_trace_page.dart';
+import 'recent_activity_page.dart';
 import 'user_profile_page.dart';
 
 /// Global memory settings: mode, model, prompt templates, data.
@@ -129,10 +133,23 @@ class MemorySettingsContent extends StatelessWidget {
       ),
     ];
 
+    final hasMemoryProvider = () {
+      try {
+        Provider.of<MemoryProviderV2>(context, listen: false);
+        return true;
+      } on ProviderNotFoundException {
+        return false;
+      }
+    }();
+
     final newChildren = <Widget>[
       if (!modelSet) ...[
         MemoryInfoBanner(body: l10n.memorySettingsModelTip),
         const SizedBox(height: 12),
+      ],
+      if (hasMemoryProvider) ...[
+        const UserKnowledgeSection(scope: MemoryScope.global, embedded: true),
+        const SizedBox(height: 18),
       ],
       _SettingsSection(
         title: l10n.memorySettingsModelSection,
@@ -199,6 +216,16 @@ class MemorySettingsContent extends StatelessWidget {
       _SettingsSection(
         title: l10n.memorySettingsEntriesSection,
         children: [
+          _NavRow(
+            title: l10n.memoryKnowledgeTitle,
+            subtitle: l10n.memoryKnowledgeSubtitle,
+            onTap: () => _openUserKnowledge(context),
+          ),
+          _NavRow(
+            title: l10n.memoryRecentActivityTitle,
+            subtitle: l10n.memoryRecentActivitySubtitle,
+            onTap: () => _openRecentActivity(context),
+          ),
           _NavRow(
             title: l10n.memorySettingsEntriesTitle,
             subtitle: l10n.memorySettingsEntriesSubtitle,
@@ -367,6 +394,26 @@ Future<String?> _showInjectionCountInput(
   );
 }
 
+Future<void> _openUserKnowledge(BuildContext context) async {
+  if (PlatformUtils.isDesktopTarget) {
+    await showDesktopUserKnowledgeDialog(context);
+    return;
+  }
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const UserKnowledgePage()));
+}
+
+Future<void> _openRecentActivity(BuildContext context) async {
+  if (PlatformUtils.isDesktopTarget) {
+    await showDesktopRecentActivityDialog(context);
+    return;
+  }
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const RecentActivityPage()));
+}
+
 Future<void> _openMemoryEntries(BuildContext context) async {
   if (PlatformUtils.isDesktopTarget) {
     await showDesktopMemoryEntriesDialog(context);
@@ -444,8 +491,8 @@ List<_PromptEntry> _promptEntries(AppLocalizations l10n) => [
     kind: _PromptKind.rules,
   ),
   _PromptEntry(
-    title: l10n.memoryPromptEditExtractTitle,
-    subtitle: l10n.memoryPromptEditExtractSubtitle,
+    title: l10n.memoryPromptEditWriterTitle,
+    subtitle: l10n.memoryPromptEditWriterSubtitle,
     kind: _PromptKind.writer,
   ),
   _PromptEntry(
@@ -454,8 +501,8 @@ List<_PromptEntry> _promptEntries(AppLocalizations l10n) => [
     kind: _PromptKind.smartAdd,
   ),
   _PromptEntry(
-    title: l10n.memoryPromptEditDistillTitle,
-    subtitle: l10n.memoryPromptEditDistillSubtitle,
+    title: l10n.memoryPromptEditConsolidateTitle,
+    subtitle: l10n.memoryPromptEditConsolidateSubtitle,
     kind: _PromptKind.consolidate,
   ),
   _PromptEntry(

@@ -150,6 +150,40 @@ class _MemoryTabState extends State<_MemoryTab> {
     ).push(MaterialPageRoute(builder: (_) => const MemorySettingsPage()));
   }
 
+  Future<void> _openAssistantKnowledge() async {
+    if (PlatformUtils.isDesktopTarget) {
+      await showDesktopUserKnowledgeDialog(
+        context,
+        scope: MemoryScope.assistant,
+        assistantId: widget.assistantId,
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => UserKnowledgePage(
+          scope: MemoryScope.assistant,
+          assistantId: widget.assistantId,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openRecentActivity() async {
+    if (PlatformUtils.isDesktopTarget) {
+      await showDesktopRecentActivityDialog(
+        context,
+        assistantId: widget.assistantId,
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RecentActivityPage(assistantId: widget.assistantId),
+      ),
+    );
+  }
+
   bool get _isDesktopPlatform {
     final platform = Theme.of(context).platform;
     return platform == TargetPlatform.macOS ||
@@ -343,6 +377,25 @@ class _MemoryTabState extends State<_MemoryTab> {
         ),
 
         _MemorySettingsNavCard(onTap: _goMemorySettings),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: MemorySectionCard(
+            padding: EdgeInsets.zero,
+            children: [
+              MemoryNavRow(
+                title: l10n.memoryKnowledgeAssistantTitle,
+                subtitle: l10n.memoryKnowledgeAssistantSubtitle,
+                onTap: _openAssistantKnowledge,
+              ),
+              _iosDivider(context),
+              MemoryNavRow(
+                title: l10n.memoryRecentActivityTitle,
+                subtitle: l10n.memoryRecentActivityAssistantSubtitle,
+                onTap: _openRecentActivity,
+              ),
+            ],
+          ),
+        ),
 
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),

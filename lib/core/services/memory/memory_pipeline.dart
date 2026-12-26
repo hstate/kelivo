@@ -189,6 +189,8 @@ class MemoryPipelineService {
 
   MemoryOrganizeStatus _lastStatus = const MemoryOrganizeStatus();
   MemoryOrganizeStatus get lastStatus => _lastStatus;
+  final ValueNotifier<MemoryOrganizeStatus> statusNotifier =
+      ValueNotifier<MemoryOrganizeStatus>(const MemoryOrganizeStatus());
 
   /// Schedule after an assistant finalize. Never awaits; never throws to chat.
   void scheduleIfNeeded({
@@ -332,6 +334,7 @@ class MemoryPipelineService {
       }
     }
     _waiters.clear();
+    statusNotifier.dispose();
   }
 
   bool _isAnyChatStreaming() {
@@ -357,6 +360,9 @@ class MemoryPipelineService {
 
   void _emitStatus(MemoryOrganizeStatus next) {
     _lastStatus = next;
+    if (!_disposed) {
+      statusNotifier.value = next;
+    }
     onStatusChanged?.call();
   }
 

@@ -453,6 +453,43 @@ class MemoryProviderV2 extends ChangeNotifier {
     return updated;
   }
 
+  Future<ConsolidateResult?> consolidateKnowledge({
+    required MemoryScope scope,
+    String? assistantId,
+    ConsolidateMode mode = ConsolidateMode.incremental,
+    bool force = true,
+  }) async {
+    final engine = consolidator;
+    if (engine == null) return null;
+    final result = await engine.consolidate(
+      scope: scope,
+      assistantId: assistantId,
+      mode: mode,
+      force: force,
+    );
+    await _refreshAfterWrite();
+    return result;
+  }
+
+  Future<int> dismissAllRecentActivities({String? assistantId}) async {
+    final targets = _recentActivities
+        .where(
+          (a) =>
+              !a.dismissed &&
+              (assistantId == null || a.assistantId == assistantId),
+        )
+        .toList(growable: false);
+    if (targets.isEmpty) return 0;
+    var count = 0;
+    for (final item in targets) {
+      if (await adaptiveStore.dismissActivity(item.conversationId)) {
+        count++;
+      }
+    }
+    if (count > 0) await _refreshAfterWrite();
+    return count;
+  }
+
   Future<void> _refreshAfterWrite() => reloadCurrentScope();
 
   static bool _isVisible(MemoryEntry entry, String? assistantId) {

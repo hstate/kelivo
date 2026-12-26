@@ -21862,4 +21862,278 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subagentSend => 'Отправить инструкции';
+
+  @override
+  String get memoryPromptEditWriterTitle => 'Запись памяти';
+
+  @override
+  String get memoryPromptEditWriterSubtitle =>
+      'Извлечение долгосрочной памяти, наблюдений, обновлений профиля и недавней активности за один проход';
+
+  @override
+  String get memoryPromptEditConsolidateTitle => 'Консолидация знаний';
+
+  @override
+  String get memoryPromptEditConsolidateSubtitle =>
+      'Объединяет сохранённую память в обновляемый профиль знаний о пользователе и активный контекст';
+
+  @override
+  String get memoryTraceStepWriter => 'Запись памяти';
+
+  @override
+  String get memoryTraceStepConsolidator => 'Консолидация знаний';
+
+  @override
+  String get memoryTraceStepRecentActivity => 'Недавняя активность';
+
+  @override
+  String get memoryTraceMutationKnowledgeUpdated =>
+      'Знания о пользователе обновлены';
+
+  @override
+  String get memoryTraceMutationKnowledgeRejected => 'Утверждение отклонено';
+
+  @override
+  String get memoryTraceMutationRecentActivityWritten =>
+      'Недавняя активность сохранена';
+
+  @override
+  String get memoryOutcomeWriterRequestFailed =>
+      'Не удалось обратиться к модели памяти при записи воспоминаний';
+
+  @override
+  String get memoryOutcomeWriterParseFailed =>
+      'Не удалось разобрать ответ записи памяти';
+
+  @override
+  String get memoryOutcomeWriterTruncated => 'Ответ записи памяти был обрезан';
+
+  @override
+  String get memoryOutcomeConsolidatorRequestFailed =>
+      'Не удалось обратиться к модели памяти при консолидации знаний';
+
+  @override
+  String get memoryOutcomeConsolidatorParseFailed =>
+      'Не удалось разобрать ответ консолидации знаний';
+
+  @override
+  String get memoryEntryEvidenceManual => 'Вручную';
+
+  @override
+  String get memoryEntryEvidenceExplicit => 'Явное';
+
+  @override
+  String get memoryEntryEvidenceRequested => 'По запросу';
+
+  @override
+  String get memoryEntryEvidenceObserved => 'Наблюдение';
+
+  @override
+  String get memoryEntryEvidenceImported => 'Импортировано';
+
+  @override
+  String get memoryEntryActionPin => 'Закрепить';
+
+  @override
+  String get memoryEntryActionUnpin => 'Открепить';
+
+  @override
+  String memoryEntryValidUntil(String date) {
+    return 'Действует до $date';
+  }
+
+  @override
+  String memoryEntryExpiredAt(String date) {
+    return 'Истекло $date';
+  }
+
+  @override
+  String get memoryKnowledgeTitle => 'Что я о вас знаю';
+
+  @override
+  String get memoryKnowledgeSubtitle =>
+      'Живая сводка о вашем опыте, предпочтениях и текущих задачах';
+
+  @override
+  String get memoryKnowledgeAssistantTitle => 'Что знает этот ассистент';
+
+  @override
+  String get memoryKnowledgeAssistantSubtitle =>
+      'Знания и активный контекст, относящиеся только к этому ассистенту';
+
+  @override
+  String get memoryKnowledgeDisclaimer =>
+      'Сформировано ИИ на основе доступных чатов и памяти; возможны неточности.';
+
+  @override
+  String get memoryKnowledgeEmptyTitle => 'Сводка ещё не сформирована';
+
+  @override
+  String get memoryKnowledgeEmptySubtitle =>
+      'По мере общения здесь постепенно появится представление о вашем опыте и предпочтениях.';
+
+  @override
+  String get memoryKnowledgeSectionBackground => 'Опыт и контекст';
+
+  @override
+  String get memoryKnowledgeSectionExpertise => 'Компетенции';
+
+  @override
+  String get memoryKnowledgeSectionWorkingStyle => 'Стиль работы';
+
+  @override
+  String get memoryKnowledgeSectionCommunication => 'Стиль общения';
+
+  @override
+  String get memoryKnowledgeSectionPreferences => 'Предпочтения и ограничения';
+
+  @override
+  String get memoryKnowledgeSectionInterestsGoals => 'Интересы и цели';
+
+  @override
+  String get memoryKnowledgeActiveContextTitle => 'Текущие задачи';
+
+  @override
+  String get memoryKnowledgeEvidenceExplicit => 'Явное';
+
+  @override
+  String get memoryKnowledgeEvidenceObserved => 'Наблюдение';
+
+  @override
+  String memoryKnowledgeSourceCount(int count) {
+    return 'На основе $count записей памяти';
+  }
+
+  @override
+  String get memoryKnowledgeEvidenceSheetTitle =>
+      'Подтверждающие записи памяти';
+
+  @override
+  String get memoryKnowledgeEvidenceEmpty =>
+      'Исходные записи памяти больше недоступны.';
+
+  @override
+  String memoryKnowledgeEvidenceMissingCount(int count) {
+    return 'Ещё $count исходных записей памяти удалено или архивировано.';
+  }
+
+  @override
+  String get memoryKnowledgeActionCorrect => 'Исправить';
+
+  @override
+  String get memoryKnowledgeActionReject => 'Отклонить';
+
+  @override
+  String get memoryKnowledgeActionDelete => 'Удалить';
+
+  @override
+  String get memoryKnowledgeCorrectTitle => 'Исправить это представление';
+
+  @override
+  String get memoryKnowledgeCorrectLabel => 'Точное описание';
+
+  @override
+  String get memoryKnowledgeCorrectHint =>
+      'Опишите, как обстоят дела на самом деле; это заменит сводку ИИ';
+
+  @override
+  String get memoryKnowledgeCorrectedToast => 'Исправление сохранено';
+
+  @override
+  String get memoryKnowledgeRejectedToast => 'Отмечено как отклонённое';
+
+  @override
+  String get memoryKnowledgeDeletedToast => 'Удалено из сводки';
+
+  @override
+  String get memoryKnowledgeActionIncremental => 'Частичное обновление';
+
+  @override
+  String get memoryKnowledgeActionRebuild => 'Полная пересборка';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmTitle =>
+      'Полностью пересобрать знания?';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmMessage =>
+      'Будут заново прочитаны все активные записи в этой области; это расходует больше токенов, чем частичное обновление. Сохранённые записи и отклонённые правила останутся.';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmButton => 'Пересобрать';
+
+  @override
+  String get memoryKnowledgeStatusRunning => 'Обновление…';
+
+  @override
+  String memoryKnowledgeStatusPending(int count) {
+    return 'Задач в очереди: $count';
+  }
+
+  @override
+  String memoryKnowledgeStatusUpdated(String time) {
+    return 'Обновлено $time';
+  }
+
+  @override
+  String get memoryKnowledgeStatusModelUnset =>
+      'Модель памяти не выбрана; автообновление недоступно';
+
+  @override
+  String memoryKnowledgeStatusError(String reason) {
+    return 'Ошибка обновления: $reason';
+  }
+
+  @override
+  String get memoryKnowledgeActionRetry => 'Повторить';
+
+  @override
+  String get memoryKnowledgeUpdatedToast => 'Знания обновлены';
+
+  @override
+  String get memoryKnowledgeNoMaterialToast =>
+      'Пока недостаточно активных записей памяти для сводки';
+
+  @override
+  String get memoryRecentActivityTitle => 'Недавняя активность';
+
+  @override
+  String get memoryRecentActivitySubtitle =>
+      'Недавние темы чатов для непрерывности между сессиями';
+
+  @override
+  String get memoryRecentActivityAssistantSubtitle =>
+      'Недавние темы этого ассистента';
+
+  @override
+  String get memoryRecentActivityNotice =>
+      'Удаление отсюда лишь скрывает тему из контекста памяти и не удаляет исходный чат.';
+
+  @override
+  String get memoryRecentActivityEmptyTitle => 'Недавней активности пока нет';
+
+  @override
+  String get memoryRecentActivityEmptySubtitle =>
+      'Активные темы из недавних чатов появятся здесь автоматически.';
+
+  @override
+  String get memoryRecentActivityDismiss => 'Убрать из недавней активности';
+
+  @override
+  String get memoryRecentActivityDismissedToast =>
+      'Убрано из недавней активности';
+
+  @override
+  String get memoryRecentActivityClearAll => 'Очистить всё';
+
+  @override
+  String get memoryRecentActivityClearAllTitle =>
+      'Очистить всю недавнюю активность?';
+
+  @override
+  String get memoryRecentActivityClearAllMessage =>
+      'Все перечисленные темы будут скрыты из контекста памяти. Исходные чаты не будут удалены.';
+
+  @override
+  String get memoryRecentActivityOpenQuestions => 'Открытые вопросы';
 }

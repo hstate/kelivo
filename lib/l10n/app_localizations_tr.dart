@@ -21551,4 +21551,278 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get subagentSend => 'Talimat gönder';
+
+  @override
+  String get memoryPromptEditWriterTitle => 'Bellek Yazıcısı';
+
+  @override
+  String get memoryPromptEditWriterSubtitle =>
+      'Uzun süreli bellekleri, gözlemleri, profil güncellemelerini ve son etkinlikleri tek geçişte çıkarır';
+
+  @override
+  String get memoryPromptEditConsolidateTitle => 'Bilgi Birleştirici';
+
+  @override
+  String get memoryPromptEditConsolidateSubtitle =>
+      'Kaydedilen bellekleri güncel bir kullanıcı anlayışı ve aktif bağlam halinde birleştirir';
+
+  @override
+  String get memoryTraceStepWriter => 'Bellek Yazıcısı';
+
+  @override
+  String get memoryTraceStepConsolidator => 'Bilgi Birleştirici';
+
+  @override
+  String get memoryTraceStepRecentActivity => 'Son etkinlik';
+
+  @override
+  String get memoryTraceMutationKnowledgeUpdated =>
+      'Kullanıcı anlayışı güncellendi';
+
+  @override
+  String get memoryTraceMutationKnowledgeRejected => 'İddia reddedildi';
+
+  @override
+  String get memoryTraceMutationRecentActivityWritten =>
+      'Son etkinlik kaydedildi';
+
+  @override
+  String get memoryOutcomeWriterRequestFailed =>
+      'Bellek yazılırken bellek modeline ulaşılamadı';
+
+  @override
+  String get memoryOutcomeWriterParseFailed =>
+      'Bellek yazıcısı yanıtı ayrıştırılamadı';
+
+  @override
+  String get memoryOutcomeWriterTruncated => 'Bellek yazıcısı yanıtı kesildi';
+
+  @override
+  String get memoryOutcomeConsolidatorRequestFailed =>
+      'Bilgi birleştirilirken bellek modeline ulaşılamadı';
+
+  @override
+  String get memoryOutcomeConsolidatorParseFailed =>
+      'Bilgi birleştirme yanıtı ayrıştırılamadı';
+
+  @override
+  String get memoryEntryEvidenceManual => 'Manuel';
+
+  @override
+  String get memoryEntryEvidenceExplicit => 'Açık';
+
+  @override
+  String get memoryEntryEvidenceRequested => 'İstenen';
+
+  @override
+  String get memoryEntryEvidenceObserved => 'Gözlemlenen';
+
+  @override
+  String get memoryEntryEvidenceImported => 'İçe aktarılan';
+
+  @override
+  String get memoryEntryActionPin => 'Sabitle';
+
+  @override
+  String get memoryEntryActionUnpin => 'Sabitlemeyi kaldır';
+
+  @override
+  String memoryEntryValidUntil(String date) {
+    return '$date tarihine kadar geçerli';
+  }
+
+  @override
+  String memoryEntryExpiredAt(String date) {
+    return '$date tarihinde süresi doldu';
+  }
+
+  @override
+  String get memoryKnowledgeTitle => 'Hakkınızda bildiklerim';
+
+  @override
+  String get memoryKnowledgeSubtitle =>
+      'Geçmişiniz, tercihleriniz ve devam eden işlerinizin güncel özeti';
+
+  @override
+  String get memoryKnowledgeAssistantTitle => 'Bu asistanın bildikleri';
+
+  @override
+  String get memoryKnowledgeAssistantSubtitle =>
+      'Bu asistana özel bilgiler ve devam eden bağlam';
+
+  @override
+  String get memoryKnowledgeDisclaimer =>
+      'Erişilebilir sohbetlerden ve belleklerden yapay zeka tarafından özetlendi; hatalı olabilir.';
+
+  @override
+  String get memoryKnowledgeEmptyTitle => 'Henüz bir özet oluşturulmadı';
+
+  @override
+  String get memoryKnowledgeEmptySubtitle =>
+      'Sohbet etmeye devam ettikçe geçmişiniz ve tercihlerinizle ilgili daha net bir tablo burada oluşacaktır.';
+
+  @override
+  String get memoryKnowledgeSectionBackground => 'Geçmiş ve deneyim';
+
+  @override
+  String get memoryKnowledgeSectionExpertise => 'Uzmanlık';
+
+  @override
+  String get memoryKnowledgeSectionWorkingStyle => 'Çalışma tarzı';
+
+  @override
+  String get memoryKnowledgeSectionCommunication => 'İletişim tercihi';
+
+  @override
+  String get memoryKnowledgeSectionPreferences => 'Tercihler ve kısıtlamalar';
+
+  @override
+  String get memoryKnowledgeSectionInterestsGoals =>
+      'İlgi alanları ve hedefler';
+
+  @override
+  String get memoryKnowledgeActiveContextTitle => 'Üzerinde çalışılanlar';
+
+  @override
+  String get memoryKnowledgeEvidenceExplicit => 'Açık';
+
+  @override
+  String get memoryKnowledgeEvidenceObserved => 'Gözlem';
+
+  @override
+  String memoryKnowledgeSourceCount(int count) {
+    return '$count bellek kaydına dayanıyor';
+  }
+
+  @override
+  String get memoryKnowledgeEvidenceSheetTitle => 'Dayanak bellekler';
+
+  @override
+  String get memoryKnowledgeEvidenceEmpty =>
+      'Orijinal dayanak bellekler artık mevcut değil.';
+
+  @override
+  String memoryKnowledgeEvidenceMissingCount(int count) {
+    return '$count kaynak bellek silindi veya arşivlendi.';
+  }
+
+  @override
+  String get memoryKnowledgeActionCorrect => 'Düzelt';
+
+  @override
+  String get memoryKnowledgeActionReject => 'Reddet';
+
+  @override
+  String get memoryKnowledgeActionDelete => 'Sil';
+
+  @override
+  String get memoryKnowledgeCorrectTitle => 'Bu çıkarımı düzelt';
+
+  @override
+  String get memoryKnowledgeCorrectLabel => 'Doğru açıklama';
+
+  @override
+  String get memoryKnowledgeCorrectHint =>
+      'Gerçek durumu yazın; bu ifade yapay zeka özetinin yerine geçer';
+
+  @override
+  String get memoryKnowledgeCorrectedToast => 'Düzeltme kaydedildi';
+
+  @override
+  String get memoryKnowledgeRejectedToast => 'Reddedildi olarak işaretlendi';
+
+  @override
+  String get memoryKnowledgeDeletedToast => 'Anlık görüntüden kaldırıldı';
+
+  @override
+  String get memoryKnowledgeActionIncremental => 'Artımlı güncelleme';
+
+  @override
+  String get memoryKnowledgeActionRebuild => 'Tam yeniden oluşturma';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmTitle =>
+      'Bilgiler sıfırdan yeniden oluşturulsun mu?';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmMessage =>
+      'Bu kapsamdaki tüm aktif bellekler yeniden okunur ve artımlı güncellemeye göre daha fazla token kullanır. Kayıtlı bellekleriniz ve reddedilen kurallarınız korunur.';
+
+  @override
+  String get memoryKnowledgeRebuildConfirmButton => 'Yeniden oluştur';
+
+  @override
+  String get memoryKnowledgeStatusRunning => 'Güncelleniyor…';
+
+  @override
+  String memoryKnowledgeStatusPending(int count) {
+    return '$count bekleyen görev';
+  }
+
+  @override
+  String memoryKnowledgeStatusUpdated(String time) {
+    return 'Güncellendi: $time';
+  }
+
+  @override
+  String get memoryKnowledgeStatusModelUnset =>
+      'Bellek modeli ayarlanmadığı için otomatik güncelleme kullanılamıyor';
+
+  @override
+  String memoryKnowledgeStatusError(String reason) {
+    return 'Güncelleme başarısız: $reason';
+  }
+
+  @override
+  String get memoryKnowledgeActionRetry => 'Yeniden dene';
+
+  @override
+  String get memoryKnowledgeUpdatedToast => 'Kullanıcı anlayışı güncellendi';
+
+  @override
+  String get memoryKnowledgeNoMaterialToast =>
+      'Henüz birleştirilecek yeterli aktif bellek yok';
+
+  @override
+  String get memoryRecentActivityTitle => 'Son etkinlikler';
+
+  @override
+  String get memoryRecentActivitySubtitle =>
+      'Oturumlar arası süreklilik için kullanılan son sohbet konuları';
+
+  @override
+  String get memoryRecentActivityAssistantSubtitle =>
+      'Bu asistanın son sohbet konuları';
+
+  @override
+  String get memoryRecentActivityNotice =>
+      'Buradan bir öğeyi kaldırmak yalnızca bellek bağlamından gizler; orijinal sohbeti silmez.';
+
+  @override
+  String get memoryRecentActivityEmptyTitle => 'Henüz son etkinlik yok';
+
+  @override
+  String get memoryRecentActivityEmptySubtitle =>
+      'Son sohbetlerdeki aktif konular burada otomatik olarak görünecektir.';
+
+  @override
+  String get memoryRecentActivityDismiss => 'Son etkinliklerden kaldır';
+
+  @override
+  String get memoryRecentActivityDismissedToast =>
+      'Son etkinliklerden kaldırıldı';
+
+  @override
+  String get memoryRecentActivityClearAll => 'Tümünü temizle';
+
+  @override
+  String get memoryRecentActivityClearAllTitle =>
+      'Tüm son etkinlikler temizlensin mi?';
+
+  @override
+  String get memoryRecentActivityClearAllMessage =>
+      'Listelenen tüm öğeler bellek bağlamından gizlenir. Orijinal sohbetleriniz silinmez.';
+
+  @override
+  String get memoryRecentActivityOpenQuestions => 'Açık sorular';
 }
