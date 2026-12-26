@@ -30,6 +30,8 @@ import 'dart:async';
 import '../../../core/models/chat_input_data.dart';
 import 'dart:collection';
 import 'package:flutter/material.dart';
+import 'package:Kelivo/core/models/automatic_figure_artifact.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_widget.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/foundation.dart'
     show
@@ -3205,6 +3207,15 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
         streaming: widget.message.isStreaming,
         conversationId: widget.message.conversationId,
       );
+      if (widget.message.role == 'assistant') {
+        assistantContent = AutomaticFigureScope(
+          revisionId: widget.message.id,
+          storedPayload: widget
+              .message
+              .providerArtifactSnapshot[automaticFigureArtifactKind],
+          child: assistantContent,
+        );
+      }
     } else {
       final text = UnicodeSanitizer.sanitize(visualContent);
       assistantContent = plainMessageText(

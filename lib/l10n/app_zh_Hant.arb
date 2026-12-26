@@ -5993,5 +5993,16 @@
   "subagentContinuePrompt": "請從現有進度繼續完成子任務，並交回結論。",
   "subagentUsagePurpose": "子任務",
   "subagentQueueAhead": "排隊中 · 前面還有 {count} 個",
-  "subagentSend": "傳送指示"
+  "subagentSend": "傳送指示",
+  "visualizationTool": "視覺化",
+  "visualizationModel": "視覺化模型",
+  "visualizationPrivacy": "所選供應商只會收到插圖的標題和說明。",
+  "visualizationChooseModel": "請在「預設模型」中選擇已啟用的文字對話模型。",
+  "visualizationThinking": "繪圖時啟用思考",
+  "visualizationPending": "正在產生插圖…",
+  "visualizationUnavailable": "目前的工作階段中沒有這張插圖。",
+  "visualizationCancelled": "插圖已取消。",
+  "visualizationFailed": "無法產生插圖。",
+  "visualizationRetry": "重試",
+  "visualizationExpand": "放大檢視"
 }

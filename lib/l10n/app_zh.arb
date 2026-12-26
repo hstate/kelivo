@@ -7389,5 +7389,16 @@
   "subagentContinuePrompt": "请从已有进度继续完成子任务，并交回结论。",
   "subagentUsagePurpose": "子任务",
   "subagentQueueAhead": "排队中 · 前面还有 {count} 个",
-  "subagentSend": "发送要求"
+  "subagentSend": "发送要求",
+  "visualizationTool": "可视化",
+  "visualizationModel": "可视化模型",
+  "visualizationPrivacy": "所选供应商只会收到配图的标题和说明。",
+  "visualizationChooseModel": "请在「默认模型」中选择已启用的文本对话模型。",
+  "visualizationThinking": "制图时开启思考",
+  "visualizationPending": "正在生成配图…",
+  "visualizationUnavailable": "当前会话中没有这张配图。",
+  "visualizationCancelled": "配图已取消。",
+  "visualizationFailed": "配图生成失败。",
+  "visualizationRetry": "重试",
+  "visualizationExpand": "放大查看"
 }

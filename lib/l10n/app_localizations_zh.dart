@@ -19647,6 +19647,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subagentSend => '发送要求';
+
+  @override
+  String get visualizationTool => '可视化';
+
+  @override
+  String get visualizationModel => '可视化模型';
+
+  @override
+  String get visualizationPrivacy => '所选供应商只会收到配图的标题和说明。';
+
+  @override
+  String get visualizationChooseModel => '请在「默认模型」中选择已启用的文本对话模型。';
+
+  @override
+  String get visualizationThinking => '制图时开启思考';
+
+  @override
+  String get visualizationPending => '正在生成配图…';
+
+  @override
+  String get visualizationUnavailable => '当前会话中没有这张配图。';
+
+  @override
+  String get visualizationCancelled => '配图已取消。';
+
+  @override
+  String get visualizationFailed => '配图生成失败。';
+
+  @override
+  String get visualizationRetry => '重试';
+
+  @override
+  String get visualizationExpand => '放大查看';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -39292,6 +39325,39 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get subagentSend => '发送要求';
+
+  @override
+  String get visualizationTool => '可视化';
+
+  @override
+  String get visualizationModel => '可视化模型';
+
+  @override
+  String get visualizationPrivacy => '所选供应商只会收到配图的标题和说明。';
+
+  @override
+  String get visualizationChooseModel => '请在「默认模型」中选择已启用的文本对话模型。';
+
+  @override
+  String get visualizationThinking => '制图时开启思考';
+
+  @override
+  String get visualizationPending => '正在生成配图…';
+
+  @override
+  String get visualizationUnavailable => '当前会话中没有这张配图。';
+
+  @override
+  String get visualizationCancelled => '配图已取消。';
+
+  @override
+  String get visualizationFailed => '配图生成失败。';
+
+  @override
+  String get visualizationRetry => '重试';
+
+  @override
+  String get visualizationExpand => '放大查看';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -59067,4 +59133,37 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get subagentSend => '傳送指示';
+
+  @override
+  String get visualizationTool => '視覺化';
+
+  @override
+  String get visualizationModel => '視覺化模型';
+
+  @override
+  String get visualizationPrivacy => '所選供應商只會收到插圖的標題和說明。';
+
+  @override
+  String get visualizationChooseModel => '請在「預設模型」中選擇已啟用的文字對話模型。';
+
+  @override
+  String get visualizationThinking => '繪圖時啟用思考';
+
+  @override
+  String get visualizationPending => '正在產生插圖…';
+
+  @override
+  String get visualizationUnavailable => '目前的工作階段中沒有這張插圖。';
+
+  @override
+  String get visualizationCancelled => '插圖已取消。';
+
+  @override
+  String get visualizationFailed => '無法產生插圖。';
+
+  @override
+  String get visualizationRetry => '重試';
+
+  @override
+  String get visualizationExpand => '放大檢視';
 }

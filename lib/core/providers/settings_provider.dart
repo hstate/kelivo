@@ -465,6 +465,8 @@ class SettingsProvider extends ChangeNotifier {
   static const String _displayCodeFontLocalAliasKey =
       'display_code_font_local_alias_v1';
   static const String _appLocaleKey = 'app_locale_v1';
+  static const _visualizationModelKey = 'visualization_model_v1';
+  static const _visualizationThinkingKey = 'visualization_thinking_v1';
   static const String _translateModelKey = 'translate_model_v1';
   static const String _translatePromptKey = 'translate_prompt_v1';
   static const String _translateTargetLangKey = 'translate_target_lang_v1';
@@ -958,6 +960,15 @@ class SettingsProvider extends ChangeNotifier {
     // load title prompt
     final tp = prefs.getString(_titlePromptKey);
     _titlePrompt = (tp == null || tp.trim().isEmpty) ? defaultTitlePrompt : tp;
+    final figureSelection = prefs.getString(_visualizationModelKey);
+    if (figureSelection != null) {
+      final delimiter = figureSelection.indexOf('::');
+      if (delimiter > 0 && delimiter + 2 < figureSelection.length) {
+        _visualizationModelProvider = figureSelection.substring(0, delimiter);
+        _visualizationModelId = figureSelection.substring(delimiter + 2);
+      }
+    }
+    _visualizationThinking = prefs.getBool(_visualizationThinkingKey) ?? false;
     // load translate model
     final translateSel = prefs.getString(_translateModelKey);
     if (translateSel != null && translateSel.contains('::')) {
@@ -4143,6 +4154,12 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.setBool(_titleGenerationEnabledKey, false);
       changed = true;
     }
+    if (_visualizationModelProvider == providerKey) {
+      _visualizationModelProvider = null;
+      _visualizationModelId = null;
+      await prefs.remove(_visualizationModelKey);
+      changed = true;
+    }
     if (_translateModelProvider == providerKey) {
       _translateModelProvider = null;
       _translateModelId = null;
@@ -4205,6 +4222,13 @@ class SettingsProvider extends ChangeNotifier {
       _titleGenerationEnabled = false;
       await prefs.remove(_titleModelKey);
       await prefs.setBool(_titleGenerationEnabledKey, false);
+      changed = true;
+    }
+    if (_visualizationModelProvider == providerKey &&
+        _visualizationModelId == modelId) {
+      _visualizationModelProvider = null;
+      _visualizationModelId = null;
+      await prefs.remove(_visualizationModelKey);
       changed = true;
     }
     if (_translateModelProvider == providerKey &&
@@ -4291,6 +4315,11 @@ class SettingsProvider extends ChangeNotifier {
       _titleGenerationEnabled = false;
       await prefs.remove(_titleModelKey);
       await prefs.setBool(_titleGenerationEnabledKey, false);
+    }
+    if (_visualizationModelProvider == key) {
+      _visualizationModelProvider = null;
+      _visualizationModelId = null;
+      await prefs.remove(_visualizationModelKey);
     }
     if (_translateModelProvider == key) {
       _translateModelProvider = null;
@@ -4608,6 +4637,36 @@ You need to summarize the conversation between user and assistant into a short t
   Future<void> resetTitlePrompt() async => setTitlePrompt(defaultTitlePrompt);
 
   // Translate model and prompt
+  String? _visualizationModelProvider;
+  String? _visualizationModelId;
+  bool _visualizationThinking = false;
+  String? get visualizationModelProvider => _visualizationModelProvider;
+  String? get visualizationModelId => _visualizationModelId;
+  bool get visualizationThinking => _visualizationThinking;
+
+  Future<void> setVisualizationModel(String providerKey, String modelId) async {
+    _visualizationModelProvider = providerKey;
+    _visualizationModelId = modelId;
+    notifyListeners();
+    await _preferences.setString(
+      _visualizationModelKey,
+      '$providerKey::$modelId',
+    );
+  }
+
+  Future<void> resetVisualizationModel() async {
+    _visualizationModelProvider = null;
+    _visualizationModelId = null;
+    notifyListeners();
+    await _preferences.remove(_visualizationModelKey);
+  }
+
+  Future<void> setVisualizationThinking(bool enabled) async {
+    _visualizationThinking = enabled;
+    notifyListeners();
+    await _preferences.setBool(_visualizationThinkingKey, enabled);
+  }
+
   String? _translateModelProvider;
   String? _translateModelId;
   String? get translateModelProvider => _translateModelProvider;
@@ -7434,6 +7493,9 @@ Requirements:
     copy._compressNewConversation = _compressNewConversation;
     copy._compressKeepUserMessages = _compressKeepUserMessages;
     copy._compressMaxChars = _compressMaxChars;
+    copy._visualizationModelProvider = _visualizationModelProvider;
+    copy._visualizationModelId = _visualizationModelId;
+    copy._visualizationThinking = _visualizationThinking;
     copy._translateModelProvider = _translateModelProvider;
     copy._translateModelId = _translateModelId;
     copy._translatePrompt = _translatePrompt;

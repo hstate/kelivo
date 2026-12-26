@@ -20939,4 +20939,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subagentSend => 'Send instructions';
+
+  @override
+  String get visualizationTool => 'Visualizations';
+
+  @override
+  String get visualizationModel => 'Visualization model';
+
+  @override
+  String get visualizationPrivacy =>
+      'The selected provider receives only the illustration title and brief.';
+
+  @override
+  String get visualizationChooseModel =>
+      'Choose an enabled text chat model in Default models.';
+
+  @override
+  String get visualizationThinking => 'Enable thinking for illustrations';
+
+  @override
+  String get visualizationPending => 'Generating illustration…';
+
+  @override
+  String get visualizationUnavailable =>
+      'This illustration is unavailable in the current session.';
+
+  @override
+  String get visualizationCancelled => 'Illustration cancelled.';
+
+  @override
+  String get visualizationFailed => 'Could not generate the illustration.';
+
+  @override
+  String get visualizationRetry => 'Retry';
+
+  @override
+  String get visualizationExpand => 'Enlarge';
 }

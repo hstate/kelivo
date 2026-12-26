@@ -20290,4 +20290,37 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get subagentSend => '지시 보내기';
+
+  @override
+  String get visualizationTool => '시각화';
+
+  @override
+  String get visualizationModel => '시각화 모델';
+
+  @override
+  String get visualizationPrivacy => '선택한 제공업체에는 그림 제목과 설명만 전송됩니다.';
+
+  @override
+  String get visualizationChooseModel => '기본 모델에서 사용 가능한 텍스트 채팅 모델을 선택하세요.';
+
+  @override
+  String get visualizationThinking => '그림 생성에 추론 사용';
+
+  @override
+  String get visualizationPending => '그림 생성 중…';
+
+  @override
+  String get visualizationUnavailable => '현재 세션에서 이 그림을 사용할 수 없습니다.';
+
+  @override
+  String get visualizationCancelled => '그림 생성이 취소되었습니다.';
+
+  @override
+  String get visualizationFailed => '그림을 생성하지 못했습니다.';
+
+  @override
+  String get visualizationRetry => '다시 시도';
+
+  @override
+  String get visualizationExpand => '확대';
 }

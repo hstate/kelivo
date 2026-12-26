@@ -21051,4 +21051,40 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get subagentSend => 'Talimat gönder';
+
+  @override
+  String get visualizationTool => 'Görselleştirme';
+
+  @override
+  String get visualizationModel => 'Görselleştirme modeli';
+
+  @override
+  String get visualizationPrivacy =>
+      'Seçilen sağlayıcıya yalnızca çizimin başlığı ve açıklaması gönderilir.';
+
+  @override
+  String get visualizationChooseModel =>
+      'Varsayılan modellerden etkin bir metin sohbet modeli seçin.';
+
+  @override
+  String get visualizationThinking => 'Çizimler için düşünmeyi etkinleştir';
+
+  @override
+  String get visualizationPending => 'Çizim oluşturuluyor…';
+
+  @override
+  String get visualizationUnavailable =>
+      'Bu çizim mevcut oturumda kullanılamıyor.';
+
+  @override
+  String get visualizationCancelled => 'Çizim iptal edildi.';
+
+  @override
+  String get visualizationFailed => 'Çizim oluşturulamadı.';
+
+  @override
+  String get visualizationRetry => 'Yeniden dene';
+
+  @override
+  String get visualizationExpand => 'Büyüt';
 }

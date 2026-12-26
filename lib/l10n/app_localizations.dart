@@ -36100,6 +36100,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send instructions'**
   String get subagentSend;
+
+  /// Name of the optional automatic illustration tool in the chat composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Visualizations'**
+  String get visualizationTool;
+
+  /// Title of the default model used to draw automatic illustrations.
+  ///
+  /// In en, this message translates to:
+  /// **'Visualization model'**
+  String get visualizationModel;
+
+  /// Privacy notice explaining what is sent to the configured illustration provider.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected provider receives only the illustration title and brief.'**
+  String get visualizationPrivacy;
+
+  /// Instruction when no eligible text model is selected for drawing illustrations.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an enabled text chat model in Default models.'**
+  String get visualizationChooseModel;
+
+  /// Label of the reasoning switch for the illustration model.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable thinking for illustrations'**
+  String get visualizationThinking;
+
+  /// Status while an illustration is queued or being generated.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating illustration…'**
+  String get visualizationPending;
+
+  /// Placeholder when an illustration does not have a stored or active result.
+  ///
+  /// In en, this message translates to:
+  /// **'This illustration is unavailable in the current session.'**
+  String get visualizationUnavailable;
+
+  /// Status after a drawing request has been cancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Illustration cancelled.'**
+  String get visualizationCancelled;
+
+  /// Status when an automatic illustration could not be generated.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not generate the illustration.'**
+  String get visualizationFailed;
+
+  /// Button to retry a single illustration.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get visualizationRetry;
+
+  /// Button to open a larger view of an illustration.
+  ///
+  /// In en, this message translates to:
+  /// **'Enlarge'**
+  String get visualizationExpand;
 }
 
 class _AppLocalizationsDelegate

@@ -5993,5 +5993,16 @@
   "subagentContinuePrompt": "d37571fabe21145b4d1c8782ec5575d74c48037c8744e59ac96a935949309269",
   "subagentUsagePurpose": "9a9ee9738e9857473ccc287ecf5cc17b8fa4854d6dc0a946bdab33e0960ff6ae",
   "subagentQueueAhead": "8327fcf1914adfb5da522e455cf932c3cabea841ecc51f9336568feeb99d9ce1",
-  "subagentSend": "52212aa066a424b151e9f08f24e8f377bd73ae33b83d04732d6dfe514113ae26"
+  "subagentSend": "52212aa066a424b151e9f08f24e8f377bd73ae33b83d04732d6dfe514113ae26",
+  "visualizationTool": "6b6a8afe5dfaf965999d9ecbc1dfbd15283704d37ea73b3c03e1cb5ef0127c50",
+  "visualizationModel": "a5124d3fff0388db614b0cf640ee50738af4b443268d76d4a30cb8629e3ce43a",
+  "visualizationPrivacy": "e5ed654c1af1447903ac25f2c2a8085b38dbe7d6cf92aa1934015bfe8dd942b2",
+  "visualizationChooseModel": "9db7afbdd498ffbb0f796ea9786f50bc7f9b8e3cd913b22a956cafffae29220c",
+  "visualizationThinking": "2463d570780a39b4c8cc517479ac6234a40c265845331c2397d6e90181cfbd1e",
+  "visualizationPending": "70dbce7f9139dfc9848024310553ae3a8afb3ff1b3e5fe7f79e73b08263cc861",
+  "visualizationUnavailable": "808f8652012439315e41836c3978bc421651901ac516985c84bd755fa846cd0e",
+  "visualizationCancelled": "18897c28ea44ec9288a858c15dcaabf66bbed26053a38786152932a1ec480983",
+  "visualizationFailed": "0c0a0a148e7e1eceea7d583bbfd9aa473c85afe7024b68bb6813b0d4c27e533d",
+  "visualizationRetry": "2a13c94d2e6052a95c8865673248974e6924afe48f028d4e1e918acdf16c9401",
+  "visualizationExpand": "b214953fc106593de8f4c08887984dde837e450497f766f6f689d9842cb0243f"
 }

@@ -26,6 +26,9 @@ import 'package:Kelivo/shared/widgets/ios_text_button.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
+import 'package:Kelivo/features/visualization/automatic_figure_protocol.dart';
+import 'package:Kelivo/features/visualization/automatic_figure_service.dart';
+import '../../../core/providers/settings_provider.dart';
 import 'tools_sheet_row.dart';
 import '../../mcp/widgets/mcp_server_avatar.dart';
 import '../../mcp/widgets/mcp_tool_connection_status.dart';
@@ -378,6 +381,9 @@ class _LocalToolsGroup extends StatelessWidget {
     if (assistant == null) return const SizedBox.shrink();
     final ids = availableLocalToolIds();
     final hasImageModel = watchHasDefaultImageModel(context);
+    final figureConfigured = context.select<SettingsProvider, bool>(
+      (settings) => automaticFigureModel(settings) != null,
+    );
     final enabled = assistant.localToolIds.toSet();
     if (!hasImageModel) enabled.remove(LocalToolNames.generateImage);
     final enabledCount = ids.where(enabled.contains).length;
@@ -395,7 +401,11 @@ class _LocalToolsGroup extends StatelessWidget {
             key: ChatToolsSheet.localToolKey(id),
             icon: localToolIcon(id),
             label: localToolTitle(l10n, id),
-            subtitle: id == LocalToolNames.generateImage && !hasImageModel
+            subtitle: id == automaticFigureToolId
+                ? (figureConfigured
+                      ? l10n.visualizationPrivacy
+                      : l10n.visualizationChooseModel)
+                : id == LocalToolNames.generateImage && !hasImageModel
                 ? l10n.creationSelectDefaultImage
                 : null,
             selected: enabled.contains(id),

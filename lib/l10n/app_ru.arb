@@ -5993,5 +5993,16 @@
   "subagentContinuePrompt": "Продолжи поставленную задачу с учётом уже проделанной работы и верни свой вывод.",
   "subagentUsagePurpose": "Подзадача",
   "subagentQueueAhead": "В очереди · впереди {count}",
-  "subagentSend": "Отправить инструкции"
+  "subagentSend": "Отправить инструкции",
+  "visualizationTool": "Визуализация",
+  "visualizationModel": "Модель визуализации",
+  "visualizationPrivacy": "Выбранный поставщик получит только название и описание иллюстрации.",
+  "visualizationChooseModel": "Выберите активную текстовую модель чата в настройках моделей по умолчанию.",
+  "visualizationThinking": "Включить рассуждение для иллюстраций",
+  "visualizationPending": "Создание иллюстрации…",
+  "visualizationUnavailable": "В этом сеансе иллюстрация недоступна.",
+  "visualizationCancelled": "Создание иллюстрации отменено.",
+  "visualizationFailed": "Не удалось создать иллюстрацию.",
+  "visualizationRetry": "Повторить",
+  "visualizationExpand": "Увеличить"
 }

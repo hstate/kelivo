@@ -25,6 +25,7 @@ import '../../models/conversation_prompt_settings.dart';
 import '../world_book_activation.dart';
 import '../../../utils/utf16_safe_cut.dart';
 import 'dart:async';
+import 'package:Kelivo/core/models/automatic_figure_artifact.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -279,6 +280,7 @@ class ChatService extends ChangeNotifier {
   /// with the message caches, so [_providerArtifactKinds] lists what is worth
   /// loading.
   static const Set<String> _providerArtifactKinds = {
+    automaticFigureArtifactKind,
     claudeContainerArtifactKind,
     claudeTurnArtifactKind,
     claudeThinkingRecoveryArtifactKind,
