@@ -6,6 +6,7 @@ import '../../models/memory_entry.dart';
 import '../../models/user_profile_field.dart';
 import '../chat/chat_service.dart';
 import '../subagent/delegation.dart';
+import 'adaptive_memory_store.dart';
 import 'memory_block_builder.dart';
 import 'memory_prompts.dart';
 import 'memory_repository.dart';
@@ -195,6 +196,7 @@ abstract final class MemoryTools {
     ChatService? chatService,
     String? conversationId,
     Future<void> Function()? onMutated,
+    AdaptiveMemoryStore? adaptiveStore,
 
     /// When provided, `memory_update` goes through real Smart Add (§12.6).
     MemorySmartAdd? smartAdd,
@@ -292,6 +294,8 @@ abstract final class MemoryTools {
             assistant: assistant,
             repository: repository,
             chatRepository: chatRepository,
+            adaptiveStore: adaptiveStore,
+            conversationId: conversationId,
             smartAdd: smartAdd,
             promptLang: promptLang,
             memoryLlmCall: memoryLlmCall,
@@ -312,6 +316,7 @@ abstract final class MemoryTools {
             assistant: assistant,
             repository: repository,
             chatRepository: chatRepository,
+            adaptiveStore: adaptiveStore,
             traceStep: step,
           );
           await onMutated?.call();
@@ -321,6 +326,7 @@ abstract final class MemoryTools {
             assistant: assistant,
             repository: repository,
             chatRepository: chatRepository,
+            adaptiveStore: adaptiveStore,
             traceStep: step,
           );
           await onMutated?.call();
@@ -329,6 +335,7 @@ abstract final class MemoryTools {
             args: args,
             repository: repository,
             chatRepository: chatRepository,
+            adaptiveStore: adaptiveStore,
             canWrite: canUseUserProfile,
             traceStep: step,
           );
@@ -509,6 +516,8 @@ abstract final class MemoryTools {
     required Assistant assistant,
     required MemoryRepository repository,
     required ChatDatabaseRepository chatRepository,
+    AdaptiveMemoryStore? adaptiveStore,
+    String? conversationId,
     MemorySmartAdd? smartAdd,
     MemoryPromptLang? promptLang,
     Future<String> Function(String prompt)? memoryLlmCall,
@@ -537,6 +546,13 @@ abstract final class MemoryTools {
     final scopeArg = args['scope']?.toString();
     final scope = resolveWriteScope(assistant.memoryWriteScope, scopeArg);
     final assistantId = scope == MemoryScope.assistant ? assistant.id : null;
+    final sources = <MemorySourceRef>[
+      if (conversationId != null && conversationId.isNotEmpty)
+        MemorySourceRef(
+          conversationId: conversationId,
+          observedAt: DateTime.now().toUtc(),
+        ),
+    ];
 
     // Real Smart Add when wired (§12.6); else exact-duplicate → SKIP / NEW.
     final adder =
@@ -548,6 +564,8 @@ abstract final class MemoryTools {
         content: content,
         scope: scope,
         assistantId: assistantId,
+        evidenceKind: MemoryEvidenceKind.explicit,
+        sources: sources,
       ),
       visibilityAssistantId: assistant.id,
       source: MemorySource.tool,
@@ -557,6 +575,13 @@ abstract final class MemoryTools {
       overrideEn: smartAddPromptEn,
       traceStep: traceStep,
     );
+    if (result.action != SmartAddAction.skip ||
+        (result.id != null && sources.isNotEmpty)) {
+      await adaptiveStore?.markKnowledgeDirty(
+        scope: scope,
+        assistantId: assistantId,
+      );
+    }
     traceStep?.setParsedJson(result.toToolJson());
     return jsonEncode(result.toToolJson());
   }
@@ -653,6 +678,7 @@ abstract final class MemoryTools {
     required Assistant assistant,
     required MemoryRepository repository,
     required ChatDatabaseRepository chatRepository,
+    AdaptiveMemoryStore? adaptiveStore,
     MemoryTraceStep? traceStep,
   }) async {
     final id = (args['id'] ?? '').toString().trim();
@@ -696,6 +722,10 @@ abstract final class MemoryTools {
             'Use memory_read or memory_search_profile to obtain a valid id, or call memory_update to write a new entry instead of editing a missing one.',
       );
     }
+    await adaptiveStore?.markKnowledgeDirty(
+      scope: updated.scope,
+      assistantId: updated.assistantId,
+    );
     traceStep?.addMutation(
       MemoryTraceMutation(
         kind: MemoryTraceMutationKind.memoryEdited,
@@ -717,6 +747,7 @@ abstract final class MemoryTools {
     required Assistant assistant,
     required MemoryRepository repository,
     required ChatDatabaseRepository chatRepository,
+    AdaptiveMemoryStore? adaptiveStore,
     MemoryTraceStep? traceStep,
   }) async {
     final id = (args['id'] ?? '').toString().trim();
@@ -750,6 +781,11 @@ abstract final class MemoryTools {
             'Use memory_read or memory_search_profile to obtain a valid id, or skip archiving a missing memory.',
       );
     }
+    await adaptiveStore?.pruneMemoryReferences({id});
+    await adaptiveStore?.markKnowledgeDirty(
+      scope: entry.scope,
+      assistantId: entry.assistantId,
+    );
     traceStep?.addMutation(
       MemoryTraceMutation(
         kind: MemoryTraceMutationKind.memoryArchived,
@@ -771,6 +807,7 @@ abstract final class MemoryTools {
     required Map<String, dynamic> args,
     required MemoryRepository repository,
     required ChatDatabaseRepository chatRepository,
+    AdaptiveMemoryStore? adaptiveStore,
     required bool Function()? canWrite,
     MemoryTraceStep? traceStep,
   }) async {
@@ -811,6 +848,7 @@ abstract final class MemoryTools {
       }
       if (value.trim().isEmpty) {
         await repository.removeProfileField(key, canWrite: canWrite);
+        await adaptiveStore?.markProfileKeyCleared(key);
         cleared.add(key);
         traceStep?.addMutation(
           MemoryTraceMutation(
@@ -820,6 +858,7 @@ abstract final class MemoryTools {
           ),
         );
       } else {
+        await adaptiveStore?.unmarkProfileKeyCleared(key);
         await repository.putProfileField(
           key,
           value,

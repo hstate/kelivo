@@ -1200,6 +1200,7 @@ class ToolHandlerService {
       conversationId: conversationId,
       // Reload without changing which assistants the open memory UI is showing.
       onMutated: memoryV2.reloadCurrentScope,
+      adaptiveStore: pipeline?.adaptiveStore,
       smartAdd: pipeline?.smartAdd,
       promptLang: settings.resolvedMemoryPromptLang,
       memoryLlmCall: memoryLlmCall,

@@ -1355,6 +1355,7 @@ class ChatService extends ChangeNotifier {
 
   Future<void> Function(String? id, {Set<String>? messages, String? group})?
   beforeRemovingSubtask;
+  Future<void> Function(String conversationId)? onConversationDeleted;
   Map<String, List<String>>? _subagentsByParent;
   int _subtaskRevision = 0;
   int get subtaskRevision => _subtaskRevision;
@@ -2589,8 +2590,18 @@ class ChatService extends ChangeNotifier {
     await _repo.deleteConversation(id);
     for (final child in children) {
       _forgetDeletedConversation(child.id);
+      try {
+        await onConversationDeleted?.call(child.id);
+      } catch (e) {
+        debugPrint('onConversationDeleted(${child.id}) failed: $e');
+      }
     }
     _forgetDeletedConversation(id);
+    try {
+      await onConversationDeleted?.call(id);
+    } catch (e) {
+      debugPrint('onConversationDeleted($id) failed: $e');
+    }
     if (bump) _bumpConversationListRevision();
     return true;
   }

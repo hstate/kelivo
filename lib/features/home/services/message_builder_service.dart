@@ -32,9 +32,11 @@ import '../../../utils/mcp_structured_image.dart';
 import '../../../core/services/chat/prompt_transformer.dart';
 import '../../../core/services/logging/context_log_models.dart';
 import '../../../core/services/memory/memory_block_builder.dart';
+import '../../../core/services/memory/memory_context_composer.dart';
 import '../../../core/services/memory/memory_profile_history.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../core/services/memory/memory_snapshot.dart';
+import '../../../core/services/memory/recent_continuity_service.dart';
 import '../../../core/models/skills_binding.dart';
 import '../../../core/providers/workspace_provider.dart';
 import '../../../core/services/search/search_tool_service.dart';
@@ -1693,6 +1695,88 @@ class MessageBuilderService {
       snapshotRevisionIds: snapshotRevisionIds
         ..addAll(injectionPass.snapshotCarriers),
     );
+
+    // Ephemeral dynamic context (Layer 3 recent activity + Layer 4 relevant
+    // memories) is attached only to the current outbound user message and is
+    // never persisted to `message_prompt_rows`, keeping prompt cache intact.
+    if (assistant != null &&
+        !_legacyMemoryMode(settings) &&
+        conversation != null &&
+        lastUserIdx >= 0 &&
+        lastUserIdx < apiMessages.length &&
+        _repo != null &&
+        (assistant.enableMemory || assistant.allowPastConversationRecall)) {
+      try {
+        final target = apiMessages[lastUserIdx];
+        final rawContent = target['content'];
+        if (rawContent is String) {
+          final split = MemoryBlockBuilder.splitInjectedPrefix(rawContent);
+          final userText = split?.rest ?? rawContent;
+          final lang = settings.resolvedMemoryPromptLang;
+          final recentActivities = assistant.allowPastConversationRecall
+              ? await RecentContinuityService.loadRecentActivity(
+                  chatRepository: _repo!,
+                  assistant: assistant,
+                  excludeConversationId: conversation.id,
+                )
+              : const <ContinuityItem>[];
+          final stable = assistant.enableMemory
+              ? await readAdaptiveStableSnapshot(
+                  repository: _repo!,
+                  assistant: assistant,
+                  lang: lang,
+                  maxItems: settings.memoryInjectionMaxItems,
+                )
+              : null;
+          final visibleMemories = assistant.enableMemory
+              ? await _repo!.queryVisibleMemories(assistantId: assistant.id)
+              : const [];
+          final dynamicBlock = MemoryContextComposer.composeDynamic(
+            visibleMemories: visibleMemories.cast(),
+            recentActivities: recentActivities,
+            userMessage: userText,
+            lang: lang,
+            excludeMemoryIds: stable?.includedMemoryIds ?? const <String>{},
+          );
+          if (dynamicBlock.isNotEmpty) {
+            if (split != null) {
+              target['content'] = '${split.prefix}$dynamicBlock${split.rest}';
+              ContextSegmentTags.write(target, [
+                ContextSegmentTags.item(
+                  source: ContextSource.memorySnapshot,
+                  length: split.prefix.length,
+                  meta: {'kind': split.kind},
+                ),
+                ContextSegmentTags.item(
+                  source: ContextSource.memorySnapshot,
+                  length: dynamicBlock.length,
+                  meta: {'kind': 'dynamic'},
+                ),
+                ContextSegmentTags.item(
+                  source: ContextSource.chatHistory,
+                  length: split.rest.length,
+                ),
+              ]);
+            } else {
+              target['content'] = '$dynamicBlock$rawContent';
+              ContextSegmentTags.write(target, [
+                ContextSegmentTags.item(
+                  source: ContextSource.memorySnapshot,
+                  length: dynamicBlock.length,
+                  meta: {'kind': 'dynamic'},
+                ),
+                ContextSegmentTags.item(
+                  source: ContextSource.chatHistory,
+                  length: rawContent.length,
+                ),
+              ]);
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('Dynamic memory compose failed: $e');
+      }
+    }
 
     // Keep execution paths out of frozen prompts so rebinding a workspace can
     // resolve them again. Only the owning message receives each descriptor;

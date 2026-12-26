@@ -63,6 +63,8 @@ import 'features/backup/external_backup_auto_scheduler.dart';
 import 'core/providers/external_backup_auto_provider.dart';
 import 'core/services/backup/backup_secure_password_store.dart';
 import 'core/services/backup/backup_partials.dart';
+import 'core/services/memory/adaptive_memory_store.dart';
+import 'core/services/memory/memory_consolidator.dart';
 import 'core/services/memory/memory_pipeline.dart';
 import 'core/services/memory/memory_repository.dart';
 import 'core/providers/s3_backup_provider.dart';
@@ -1049,10 +1051,25 @@ class MyApp extends StatelessWidget {
           create: (_) => WorldBookProvider(preferences: businessPreferences),
         ),
         ChangeNotifierProvider(
-          create: (_) => MemoryProviderV2(
-            repository: MemoryRepository(businessPreferences),
-            chatRepository: databaseLease.chatRepository,
-          ),
+          create: (ctx) {
+            final memoryRepository = MemoryRepository(businessPreferences);
+            final adaptiveStore = AdaptiveMemoryStore(
+              preferences: businessPreferences,
+              chatRepository: databaseLease.chatRepository,
+            );
+            final consolidator = MemoryConsolidator(
+              repository: memoryRepository,
+              chatRepository: databaseLease.chatRepository,
+              adaptiveStore: adaptiveStore,
+              settings: () => ctx.read<SettingsProvider>(),
+            );
+            return MemoryProviderV2(
+              repository: memoryRepository,
+              chatRepository: databaseLease.chatRepository,
+              adaptiveStore: adaptiveStore,
+              consolidator: consolidator,
+            );
+          },
         ),
         ChangeNotifierProvider(
           create: (_) => TagProvider(preferences: businessPreferences),
@@ -1166,17 +1183,36 @@ class MyApp extends StatelessWidget {
           },
         ),
         Provider<MemoryPipelineService>(
+          lazy: false,
           create: (ctx) {
             final memoryV2 = ctx.read<MemoryProviderV2>();
-            return MemoryPipelineService(
-              chatService: ctx.read<ChatService>(),
+            final chatService = ctx.read<ChatService>();
+            final consolidator = memoryV2.consolidator;
+            final pipeline = MemoryPipelineService(
+              chatService: chatService,
               repository: memoryV2.repository,
               chatRepository: memoryV2.chatRepository,
+              adaptiveStore: memoryV2.adaptiveStore,
               settings: () => ctx.read<SettingsProvider>(),
               assistants: () => ctx.read<AssistantProvider>(),
               memoryV2: () => ctx.read<MemoryProviderV2>(),
+              onConsolidate: consolidator == null
+                  ? null
+                  : (scope, assistantId, {force = false}) async {
+                      await consolidator.consolidate(
+                        scope: scope,
+                        assistantId: assistantId,
+                        force: force,
+                      );
+                      await memoryV2.reloadCurrentScope();
+                    },
             );
+            chatService.onConversationDeleted =
+                pipeline.notifyConversationDeleted;
+            pipeline.resumePendingJobs();
+            return pipeline;
           },
+          dispose: (_, pipeline) => pipeline.dispose(),
         ),
         ChangeNotifierProvider(
           create: (ctx) {

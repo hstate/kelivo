@@ -57,6 +57,7 @@ import '../models/tool_event_snapshot.dart';
 import '../utils/multimodal_input_utils.dart';
 import '../../utils/sandbox_path_resolver.dart';
 import '../../utils/kelivo_file_uri.dart';
+import '../models/adaptive_memory.dart';
 import '../models/memory_entry.dart';
 import '../models/user_profile_field.dart';
 import 'app_database.dart';
@@ -10032,6 +10033,104 @@ FROM json_each(?2) s WHERE NOT EXISTS (
       memories: await queryVisibleMemories(assistantId: assistantId),
     ),
   );
+
+  /// Read synthesized global and assistant knowledge snapshots directly from
+  /// `extension_entity_rows`. Malformed payloads are ignored fail-open.
+  Future<({UserKnowledgeSnapshot? global, UserKnowledgeSnapshot? assistant})>
+  readUserKnowledgeSnapshots({required String? assistantId}) async {
+    final hasAssistant = assistantId != null && assistantId.isNotEmpty;
+    final ids = <String>['global', if (hasAssistant) 'assistant:$assistantId'];
+    final placeholders = List.filled(ids.length, '?').join(',');
+    final rows = await _db
+        .customSelect(
+          'SELECT id, payload FROM extension_entity_rows '
+          'WHERE kind = ? AND id IN ($placeholders);',
+          variables: [
+            Variable<String>(BusinessEntityKind.userKnowledge.extensionKind!),
+            for (final id in ids) Variable<String>(id),
+          ],
+          readsFrom: {_db.extensionEntityRows},
+        )
+        .get();
+    UserKnowledgeSnapshot? global;
+    UserKnowledgeSnapshot? assistant;
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      try {
+        final decoded = jsonDecode(row.read<String>('payload'));
+        if (decoded is! Map) continue;
+        final snap = UserKnowledgeSnapshot.fromPayload(
+          decoded.cast<String, dynamic>(),
+        );
+        if (id == 'global') {
+          global = snap;
+        } else {
+          assistant = snap;
+        }
+      } catch (_) {}
+    }
+    return (global: global, assistant: assistant);
+  }
+
+  /// Read stored [RecentActivity] rows for [assistantId], newest first.
+  Future<List<RecentActivity>> readRecentActivities({
+    required String assistantId,
+    bool includeDismissed = false,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT payload FROM extension_entity_rows WHERE kind = ?;',
+          variables: [
+            Variable<String>(BusinessEntityKind.recentActivity.extensionKind!),
+          ],
+          readsFrom: {_db.extensionEntityRows},
+        )
+        .get();
+    final items = <RecentActivity>[];
+    for (final row in rows) {
+      try {
+        final decoded = jsonDecode(row.read<String>('payload'));
+        if (decoded is! Map) continue;
+        final act = RecentActivity.fromPayload(decoded.cast<String, dynamic>());
+        final matchesTombstone =
+            includeDismissed && act.dismissed && act.assistantId.isEmpty;
+        if (act.assistantId != assistantId && !matchesTombstone) continue;
+        if (!includeDismissed && act.dismissed) continue;
+        items.add(act);
+      } catch (_) {}
+    }
+    items.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return items;
+  }
+
+  /// Consistent transactional read of profile fields, visible memories, and
+  /// synthesized knowledge snapshots for adaptive prompt composition.
+  Future<
+    ({
+      List<UserProfileField> profile,
+      List<MemoryEntry> memories,
+      UserKnowledgeSnapshot? globalKnowledge,
+      UserKnowledgeSnapshot? assistantKnowledge,
+    })
+  >
+  readAdaptiveSnapshotData({
+    required String assistantId,
+    required bool includeUserProfile,
+  }) => _db.transaction(() async {
+    final profile = includeUserProfile
+        ? await readProfileFields()
+        : const <UserProfileField>[];
+    final memories = await queryVisibleMemories(assistantId: assistantId);
+    final knowledge = await readUserKnowledgeSnapshots(
+      assistantId: assistantId,
+    );
+    return (
+      profile: profile,
+      memories: memories,
+      globalKnowledge: knowledge.global,
+      assistantKnowledge: knowledge.assistant,
+    );
+  });
 
   /// Visible memories for [assistantId]: `status='active'` (unless
   /// [includeArchived]) and `(scope='global' OR (scope='assistant' AND
